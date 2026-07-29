@@ -1,0 +1,49 @@
+complaint_id,entered_business_name,entered_address,expected_entity_id,expected_outcome,test_category
+C401,Georgetown Cupcake,3301 M St NW,B14260,HIGH,exact_name_address
+C402,Georgetown Cupcake,3301 M St NE,,REVIEW,quadrant_swap_ambiguous
+C403,Georgetown Coffee,3301 M St NW,,REVIEW,generic_neighborhood_false_friend
+C404,Georgetown Smoke Shop,1015 31st St NW,B00382,HIGH,exact_name_address
+C405,Georgetown Smoke Shop,1211 Potomac St NW,,REVIEW,address_name_conflict
+C406,Cafe Georgetown,3141 N St NW,B14239,HIGH,exact_name_address
+C407,Capital One Cafe Georgetown,3150 M St NW,B08152,HIGH,legal_name_simplified
+C408,Cafe Riggs,900 F St NW,,REVIEW,subtenant_public_name
+C409,Riggs Wine,900 F St NW,,REVIEW,shared_token_wrong_address
+C410,Riggs Wine and Liquor,5581 South Dakota Ave NE,B02698,HIGH,punctuation_variation
+C411,Lincoln's Waffle Shop,504 10th St NW,,REVIEW,subtenant_public_name
+C412,Lincoln House,504-506 10th St NW,B07378,HIGH,registered_name_shortened
+C413,Dupont Pharmacy,1506 21st St NW,,REVIEW,duplicate_registry_same_business
+C414,CVS at Dupont Circle,6-7 Dupont Cir NW,,REVIEW,duplicate_registry_same_business
+C415,Dupont Pizza,2004 P St NW,B09761,HIGH,exact_name_address
+C416,Dupont Pizza,2004 P St NE,,REVIEW,quadrant_swap_ambiguous
+C417,Shaw Tavern,512 Florida Ave NW,B07944,HIGH,apostrophe_dropped
+C418,Shaw Bar,512 Florida Ave NE,,REVIEW,generic_name_wrong_quadrant
+C419,Shaw Main Streets,875 N St NW,B00707,HIGH,registered_name_shortened
+C420,Shaw Main Street,875 N St NE,,REVIEW,quadrant_swap_ambiguous
+C421,The District Fishwife,1309 5th St NE,B04736,HIGH,exact_name_address
+C422,Fishwife at Union Market,1309 Fifth Street NE,B04736,HIGH,colloquial_market_reference
+C423,Union Market fish place,1309 5th St NE,,REVIEW,multi_tenant_market_generic
+C424,Bammy's,1309 5th St NE,B00037,HIGH,exact_name_address
+C425,Bammy's,301 Water St SE,B03710,HIGH,franchise_disambiguated_by_address
+C426,Bammy's,,,REVIEW,franchise_ambiguity
+C427,Little Hiraya,1309 5th St NE,B02957,HIGH,exact_name_address
+C428,Trader Joe's,701 Monroe St NE,B02642,HIGH,franchise_disambiguated_by_address
+C429,Trader Joe's,701 Monroe St NW,,REVIEW,quadrant_swap_ambiguous
+C430,Trader Joe's,Monroe Street,,REVIEW,street_without_house_number_franchise
+C431,Trader Joe's,14th Street NW,B11823,MEDIUM,street_without_house_number
+C432,Compass Coffee,650 F St NW,B13421,HIGH,franchise_disambiguated_by_address
+C433,Compass Coffee,F Street NW,B13421,MEDIUM,street_without_house_number
+C434,Compass Coffee,650 F St NE,,REVIEW,quadrant_swap_ambiguous
+C435,Compass Coffee,555 13th St,B13854,MEDIUM,missing_quadrant
+C436,Anacostia Medical Supply,1231 Marion Barry Ave SE,D00187,HIGH,registered_name_address
+C437,Anacostia Medical Supplies,1231 Marion Barry Ave SE,D00187,HIGH,pluralization_typo_shared_address
+C438,Emergency Medical Supplies,1231 Marion Barry Ave SE,B14566,HIGH,registered_name_shortened
+C439,Medical Supplies,1231 Marion Barry Ave SE,,REVIEW,shared_address_generic_name
+C440,PUPATELLA P1ZZA,301 Massachusetts Avenue NE,B08215,HIGH,ocr_digit_substitution
+C441,Maketto LLC,1351 H Street N.E.,B02564,HIGH,legal_suffix_directional
+C442,M@ketto,1351 H St NE,B02564,MEDIUM,ocr_symbol_substitution
+C443,the restaurant at 1351 H St NE,1351 H St NE,,REVIEW,address_only_business_description
+C444,see attached receipt from Maketto,1351 H St NE,B02564,HIGH,attorney_note_context
+C445,unknown business,,,NO_MATCH,blank_or_unknown_entry
+C446,N/A,N/A,,NO_MATCH,blank_or_unknown_entry
+C447,not sure - online seller only,,,NO_MATCH,no_dc_registry_signal
+C448,see complaint narrative attached,,,NO_MATCH,no_business_name_provided

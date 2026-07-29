@@ -1,0 +1,189 @@
+# OAG Consumer Complaint Entity Cleaner
+
+A tool that standardizes the **business names** and **addresses** that consumers
+type into the Consumer Protection / Mediation complaint form, so the office's
+case data is consistent, searchable, and easier to act on.
+
+> "I think AI is helpful in case management, and making sure there are uniform
+> entries — it is very useful in tasks that take humans a lot of time, or where
+> manual entry opens up a lot of errors — for mediation/CTR — this is with the
+> manual entry of business names or addresses in the complaint form — I'd like
+> to use AI to clean up these entries, create uniformity, and make the data we
+> have more usable/relevant."
+> — project sponsor, OAG Office of Consumer Protection
+
+---
+
+## The problem this solves
+
+The same business shows up in the complaint system a dozen different ways —
+"CVS," "cvs pharmacy #402," "the CVS on 14th," "C.V.S." Addresses arrive with
+missing ZIPs, abbreviations, and typos. Because entries aren't uniform, the
+office can't easily see how many complaints target the same business, and staff
+lose time reconciling records by hand.
+
+This tool takes a spreadsheet of raw complaint entries and returns the same
+spreadsheet with two columns added: a **suggested standardized name/address**
+and a **confidence flag** telling you how sure the tool is.
+
+## What it does
+
+- Cleans obvious formatting noise (capitalization, punctuation, extra spaces).
+- Matches messy business names against a reference list of registered DC
+  businesses using fuzzy string matching.
+- Parses and standardizes addresses into a consistent format.
+- For entries too ambiguous for automatic matching, two optional fallbacks can
+  propose candidates: a **local semantic search** over the registry (free, runs
+  on this machine) and the **Foursquare Places API** (an external lookup). Both
+  are off by default, both are capped at `MEDIUM` confidence, and neither can
+  invent a business — every ID they return comes from the registry.
+- Never overwrites the original entry. It **adds suggestions**; a person decides.
+
+## What it deliberately does NOT do
+
+- It does **not** auto-edit case records. Every suggestion is reviewable.
+- It does **not** guarantee correctness. Entity matching is inherently
+  imperfect; the tool is tuned to flag uncertainty rather than hide it.
+- It does **not** run on real complaint data in this version (see Data Handling).
+- It is **not** a database or a portal — it processes a spreadsheet and hands
+  one back.
+
+## How to read the confidence flags
+
+| Flag | Meaning | Suggested action |
+|------|---------|------------------|
+| `HIGH` | Strong exact/near-exact match to the registry | Safe to accept in bulk |
+| `MEDIUM` | Probable match, minor differences | Quick human glance |
+| `REVIEW` | Ambiguous; candidates may be listed as leads | Human decides before use |
+| `NO_MATCH` | No confident candidate found | Leave as-is or research manually |
+
+---
+
+## Setup (one time)
+
+1. Install Python 3.10+.
+2. In this folder, run: `pip install -r requirements.txt`
+3. Place the reference business list at `data/reference/dc_businesses.csv`.
+4. *Only if you want the Foursquare fallback:* create a `.env` file containing
+   `FOURSQUARE_API_KEY=...`. (Ask [owner] for the office key; never share it.)
+   Everything else runs without any key.
+
+## Running it
+
+### The reviewer app (start here)
+
+```
+PYTHONPATH=. streamlit run app.py
+```
+
+Opens in a browser. The tool matches what it can automatically and leaves the
+rest for a person, so the app is built around working that review queue:
+
+- **Review a batch** — upload a complaints CSV, then work through the rows
+  needing a decision. They are ordered cheapest-first, so the rows where the
+  tool already has a candidate and just needs a yes/no come before the ones
+  you have to research. Every held-back match is explained in plain English.
+  Decisions are saved as you go and the queue can be picked up later.
+  Download a cleaned CSV when you're done.
+- **Look up one business** — type a single messy name/address and see what the
+  tool makes of it.
+- **Batch summary** — how much of a file matched automatically, how big the
+  review queue is, and how much of that queue arrives with something concrete
+  to go on.
+
+Your decisions are added to the cleaned file as `final_name`, `final_address`,
+`final_entity_id` and `review_status`. The tool's own columns are left
+untouched alongside them, so the export always shows what was suggested next
+to what a person concluded.
+
+### The batch pipeline (no UI)
+
+```
+PYTHONPATH=. python -m src.pipeline \
+    --input data/synthetic/sample_complaints.csv --output output/cleaned.csv
+```
+
+Optional fallbacks, both off unless you ask for them:
+
+```
+# local semantic search — free, no key, no network
+PYTHONPATH=. python -m src.pipeline --input ... --output ... --use-embeddings
+
+# external Foursquare lookup — needs the key sourced into the environment
+set -a && source .env && set +a
+PYTHONPATH=. python -m src.pipeline --input ... --output ... --use-foursquare
+```
+
+The module form (`-m src.pipeline`) and `PYTHONPATH=.` are both required — the
+package uses absolute imports, so running the file directly will fail.
+
+Open `output/cleaned.csv` in Excel. The new columns are
+`suggested_name`, `suggested_address`, and `confidence`. Sort by `confidence`
+to review the `REVIEW` and `NO_MATCH` rows first.
+
+## Data handling (read before using real data)
+
+This version is built and tested **only on synthetic sample data** in
+`data/synthetic/`. Real consumer complaint data is confidential and was not used.
+
+**What leaves this machine, and when:**
+
+| Mode | Network traffic |
+|------|-----------------|
+| Default | **None.** All matching is local. |
+| `--use-embeddings` | **None.** The model runs locally; weights are downloaded once at install. |
+| `--use-foursquare` | The *business name and address only* — never full complaint records — for rows the tool could not resolve on its own. |
+
+So the only mode that transmits anything is `--use-foursquare`, and only for
+unresolved rows. Before this tool touches live records, the office should
+confirm: where cleaned files are stored, who may run it, whether outbound
+lookups to a third-party API are permissible for complaint-derived fields, and
+that the Foursquare key is an office-approved account.
+
+## How it works (for a technical maintainer)
+
+Four layers, cheapest first. Each one only *proposes* candidate registry rows;
+the same address and name guardrails make every actual decision, so no layer can
+resolve a row the guardrails reject.
+
+1. **Rules + fuzzy matching** (`clean_names.py`, `clean_addresses.py`) handle the
+   large majority of entries with `rapidfuzz` and `usaddress` — no AI, fast, free.
+   Terse local nicknames ("BP", "CYM") are expanded first via `aliases.py`.
+2. **Address-assisted disambiguation** (`disambiguate.py`) resolves ambiguous
+   cases deterministically — brand-token overlap, address scoring, reverse-address
+   lookup for sub-tenants, and safety nets for quadrant conflicts and generic-word
+   false positives.
+3. **Optional fallbacks** for whatever is still `REVIEW`/`NO_MATCH`, in this
+   order because the first is free and the second is metered:
+   - `embedding_resolve.py` (`--use-embeddings`) ranks the registry by *meaning*
+     using a local `bge-small-en-v1.5` model, catching businesses recorded under
+     differently-worded names ("drugstore" → "PHARMACY"). Local, free, no key.
+   - `api_resolve.py` (`--use-foursquare`) asks the Foursquare Places API.
+     External and rate-limited (200 calls/day on the free tier).
+
+   Both cap their results at `MEDIUM` and surface anything weaker as a lead.
+4. **Human review** owns the final call on anything flagged `REVIEW`/`NO_MATCH`.
+   `review.py` + `app.py` are that step: they group queued rows by the kind of
+   decision each needs, order them so the cheapest come first, and record what
+   the reviewer concluded. When a safety net vetoes a match, the rejected
+   entity is kept in `suggested_entity_id` with the reason in
+   `resolution_notes`, so a veto reaches the reviewer as a yes/no on a named
+   business rather than as a dead end.
+
+This ordering keeps cost and error rates low and keeps a person accountable for
+the record. See `HANDOFF.md` for design rationale and development history.
+
+## Limitations & next steps
+
+- Reference list is only as current as the last registry download.
+- Franchises/subsidiaries (same brand, many locations) are disambiguated by
+  address when one is provided; entries without an address fall back to REVIEW.
+- At production scale, a probabilistic library like Splink would replace the
+  matching layer.
+- The review queue's "choose between locations" group can still offer a
+  candidate that shares an uncommon word with the complaint but is plainly a
+  different business. Rows there need a real read, not a reflex click.
+
+## Maintainer
+
+Built by Divyam Sharma. Questions: [email]. Handoff notes in `docs/`.

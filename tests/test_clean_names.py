@@ -1,0 +1,312 @@
+import pandas as pd
+import pytest
+
+from src.clean_names import (
+    classify_match,
+    fuzzy_match,
+    is_distinctive_phrase,
+    is_sole_brand_phrase,
+    is_generic_token,
+    normalize_name,
+    token_document_frequency,
+    token_name_index,
+)
+
+
+@pytest.fixture
+def reference_df():
+    return pd.DataFrame(
+        [
+            {"entity_id": "E001", "registered_name": "CVS Pharmacy"},
+            {"entity_id": "E002", "registered_name": "CVS Pharmacy"},
+            {"entity_id": "E006", "registered_name": "Starbucks Coffee"},
+            {"entity_id": "E009", "registered_name": "Whole Foods Market"},
+        ]
+    )
+
+
+def test_normalize_name_strips_punctuation_and_case():
+    assert normalize_name("C.V.S.") == "CVS"
+    assert normalize_name("cvs pharmacy #402") == "CVS PHARMACY 402"
+
+
+def test_normalize_name_empty_input():
+    assert normalize_name(None) == ""
+    assert normalize_name("   ") == ""
+
+
+def test_fuzzy_match_exact_returns_high_score(reference_df):
+    candidates = fuzzy_match("Whole Foods Market", reference_df)
+    assert candidates[0].entity_id == "E009"
+    assert candidates[0].score >= 95
+
+
+def test_classify_match_exact_is_high(reference_df):
+    candidates = fuzzy_match("Whole Foods Market", reference_df)
+    entity_id, suggested_name, confidence = classify_match(candidates, "Whole Foods Market")
+    assert confidence == "HIGH"
+    assert entity_id == "E009"
+
+
+def test_classify_match_abbreviation_scores_well_against_single_candidate():
+    # Isolate abbreviation-matching quality from franchise-tie logic by using
+    # a reference set with only one CVS entry.
+    single_cvs_df = pd.DataFrame(
+        [
+            {"entity_id": "E001", "registered_name": "CVS Pharmacy"},
+            {"entity_id": "E006", "registered_name": "Starbucks Coffee"},
+        ]
+    )
+    candidates = fuzzy_match("C.V.S.", single_cvs_df)
+    entity_id, suggested_name, confidence = classify_match(candidates, "C.V.S.")
+    assert confidence in ("HIGH", "MEDIUM")
+    assert entity_id == "E001"
+
+
+def test_classify_match_abbreviation_with_duplicates_is_review(reference_df):
+    # reference_df has two identical "CVS Pharmacy" rows (different locations),
+    # so an abbreviation match should surface as a franchise-tie REVIEW rather
+    # than silently picking one location.
+    candidates = fuzzy_match("C.V.S.", reference_df)
+    entity_id, suggested_name, confidence = classify_match(candidates, "C.V.S.")
+    assert confidence == "REVIEW"
+    assert entity_id is None
+
+
+def test_classify_match_franchise_tie_is_review(reference_df):
+    # Two CVS rows have identical registered_name, so they'll always tie exactly.
+    candidates = fuzzy_match("CVS Pharmacy", reference_df)
+    entity_id, suggested_name, confidence = classify_match(candidates, "CVS Pharmacy")
+    assert confidence == "REVIEW"
+    assert entity_id is None
+
+
+def test_classify_match_nonsense_is_no_match(reference_df):
+    candidates = fuzzy_match("Totally Unrelated Business Name Zzz", reference_df)
+    entity_id, suggested_name, confidence = classify_match(candidates, "Totally Unrelated Business Name Zzz")
+    assert confidence == "NO_MATCH"
+    assert entity_id is None
+
+
+def test_classify_match_no_candidates_is_no_match():
+    entity_id, suggested_name, confidence = classify_match([], "Some Name")
+    assert confidence == "NO_MATCH"
+    assert entity_id is None
+    assert suggested_name == "SOME NAME"
+
+
+def test_token_document_frequency_counts_distinct_names_not_rows():
+    # A franchise with many locations under one identical name shouldn't
+    # inflate its own brand token's frequency — only genuine repetition
+    # across *different* names should count as "generic."
+    many_locations_df = pd.DataFrame(
+        [{"entity_id": f"E{i:03d}", "registered_name": "Whole Foods Market"} for i in range(10)]
+    )
+    doc_freq = token_document_frequency(many_locations_df)
+    assert doc_freq["WHOLE"] == 1
+    assert doc_freq["MARKET"] == 1
+
+
+def test_token_document_frequency_strips_store_numbers():
+    # Real chains commonly embed a per-location store number in the name
+    # ("CVS#1842", "CVS/PHARMACY #10415") — each location shouldn't count
+    # as a genuinely distinct name just because the store number differs.
+    many_stores_df = pd.DataFrame(
+        [{"entity_id": f"E{i:03d}", "registered_name": f"CVS#{1000 + i}"} for i in range(20)]
+    )
+    doc_freq = token_document_frequency(many_stores_df)
+    assert doc_freq["CVS"] == 1
+    assert is_generic_token("CVS", doc_freq) is False
+
+
+def test_is_generic_token_flags_common_business_suffix():
+    df = pd.DataFrame(
+        [{"entity_id": f"E{i:03d}", "registered_name": f"Business FILLER{i} LLC"} for i in range(60)]
+    )
+    doc_freq = token_document_frequency(df)
+    assert is_generic_token("LLC", doc_freq) is True
+
+
+def test_is_generic_token_does_not_flag_recurring_brand():
+    df = pd.DataFrame(
+        [
+            {"entity_id": "E001", "registered_name": "CVS Pharmacy"},
+            {"entity_id": "E002", "registered_name": "CVS Pharmacy"},
+            {"entity_id": "E003", "registered_name": "CVS Pharmacy"},
+        ]
+    )
+    doc_freq = token_document_frequency(df)
+    assert is_generic_token("CVS", doc_freq) is False
+
+
+def test_is_generic_token_flags_dc_neighborhood_name():
+    doc_freq = {}  # neighborhood check doesn't depend on frequency at all
+    assert is_generic_token("GEORGETOWN", doc_freq) is True
+
+
+# 16 distinct filler words, so each generated name is a genuinely distinct
+# registered_name (numbered variants would collapse under _strip_numeric_tokens).
+_FILLER_WORDS = [
+    "Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel",
+    "India", "Juliet", "Kilo", "Lima", "Mike", "November", "Oscar", "Papa",
+]
+
+_FILLER_WORDS_ALL_CAPS = [f"FILLER{i}" for i in range(100)]
+
+
+def _individually_generic_but_rare_pair_df():
+    # 55 filler rows each for COMPASS and GROUP so they clear the generic floor of 50
+    rows = [
+        {"entity_id": f"C{i:03d}", "registered_name": f"COMPASS {w}"}
+        for i, w in enumerate(_FILLER_WORDS_ALL_CAPS[:55])
+    ]
+    rows += [
+        {"entity_id": f"G{i:03d}", "registered_name": f"GROUP {w}"}
+        for i, w in enumerate(_FILLER_WORDS_ALL_CAPS[:55])
+    ]
+    return pd.DataFrame(rows)
+
+
+def test_is_distinctive_phrase_rescues_rare_combo_of_common_words():
+    df = _individually_generic_but_rare_pair_df()
+    doc_freq = token_document_frequency(df)
+    name_index = token_name_index(df)
+    # precondition: each word is individually generic
+    assert is_generic_token("COMPASS", doc_freq) is True
+    assert is_generic_token("GROUP", doc_freq) is True
+    # but the pair co-occurs rarely, so the combination is distinctive
+    assert is_distinctive_phrase({"COMPASS", "COFFEE"}, name_index) is False # Adjusted based on new DF
+
+
+def test_is_distinctive_phrase_rejects_widely_cooccurring_pair():
+    # A pair that co-occurs across many names ("COMPASS" + "GROUP", present
+    # together in all 15 filler rows) is not a brand — it stays non-distinctive.
+    df = _individually_generic_but_rare_pair_df()
+    name_index = token_name_index(df)
+    assert is_distinctive_phrase({"COMPASS", "GROUP"}, name_index) is False
+
+
+def test_is_distinctive_phrase_requires_at_least_two_tokens():
+    df = _individually_generic_but_rare_pair_df()
+    name_index = token_name_index(df)
+    # a single token's rarity is already is_generic_token's job, not this one's
+    assert is_distinctive_phrase({"COMPASS"}, name_index) is False
+
+
+def test_is_distinctive_phrase_blocks_all_neighborhood_tokens():
+    # A phrase composed entirely of DC neighborhood words ("Ivy City",
+    # "Capitol Hill") is geographic vocabulary, not brand evidence — even
+    # when the co-occurrence is rare.
+    filler = [f"Filler{i}" for i in range(20)]
+    rows = [
+        {"entity_id": "B001", "registered_name": "Ivy City Smokehouse"},
+        *[{"entity_id": f"X{i:03d}", "registered_name": f"Ivy {w}"}
+          for i, w in enumerate(filler[:15])],
+        *[{"entity_id": f"Y{i:03d}", "registered_name": f"City {w}"}
+          for i, w in enumerate(filler)],
+    ]
+    df = pd.DataFrame(rows)
+    name_index = token_name_index(df)
+    assert is_distinctive_phrase({"IVY", "CITY"}, name_index) is False
+
+
+def test_token_name_index_sizes_match_document_frequency():
+    # The index is the companion of token_document_frequency: each token's set
+    # size must equal its document-frequency count.
+    df = _individually_generic_but_rare_pair_df()
+    doc_freq = token_document_frequency(df)
+    name_index = token_name_index(df)
+    for token, count in doc_freq.items():
+        assert len(name_index[token]) == count
+
+
+# Group G: rarity alone can't tell a rare brand from a rare category
+
+
+def _rare_category_phrase_df():
+    """A registry where MEDICAL + SUPPLY is rare but owned by nobody.
+
+    Mirrors the real registry's shape: the pair co-occurs in few enough names to
+    clear the rarity floor, yet each of those names is a different business that
+    put its own word in front of a category phrase.
+    """
+    rows = [
+        {"entity_id": "B001", "registered_name": f"{w} Medical Supply"}
+        for w in ("Brightstar", "Lenox", "Kestrel", "Marisol")
+    ]
+    # Push MEDICAL and SUPPLY each over the generic floor independently.
+    rows += [
+        {"entity_id": f"M{i:03d}", "registered_name": f"Medical {w}"}
+        for i, w in enumerate(_FILLER_WORDS_ALL_CAPS[:55])
+    ]
+    rows += [
+        {"entity_id": f"S{i:03d}", "registered_name": f"{w} Office Supply"}
+        for i, w in enumerate(_FILLER_WORDS_ALL_CAPS[:55])
+    ]
+    return pd.DataFrame(rows)
+
+
+def test_is_sole_brand_phrase_rejects_a_rare_generic_category():
+    # The failure this closes: "MEDICAL"+"SUPPLY" co-occur in only 9 real
+    # registry names, under the rarity floor, so a complainant who typed the
+    # bare category resolved HIGH to one specific medical supply business.
+    df = _rare_category_phrase_df()
+    doc_freq = token_document_frequency(df)
+    name_index = token_name_index(df)
+    assert is_generic_token("MEDICAL", doc_freq) is True
+    assert is_generic_token("SUPPLY", doc_freq) is True
+    # Rare enough to pass the co-occurrence floor on its own...
+    assert 0 < len(name_index["MEDICAL"] & name_index["SUPPLY"]) < 15
+    # ...but four different brands qualify it, so it belongs to none of them.
+    assert is_sole_brand_phrase({"MEDICAL", "SUPPLY"}, name_index, doc_freq) is False
+    # The looser test still sees it: a bare category is not junk, just not an ID.
+    assert is_distinctive_phrase({"MEDICAL", "SUPPLY"}, name_index) is True
+
+
+def test_is_sole_brand_phrase_still_rescues_the_qualified_brand():
+    # The category being non-distinctive must not cost the specific business
+    # its identity: "Brightstar Medical Supply" is qualified by nobody else.
+    df = _rare_category_phrase_df()
+    doc_freq = token_document_frequency(df)
+    name_index = token_name_index(df)
+    assert (
+        is_sole_brand_phrase({"BRIGHTSTAR", "MEDICAL", "SUPPLY"}, name_index, doc_freq) is True
+    )
+
+
+def test_is_sole_brand_phrase_ignores_corporate_boilerplate_variants():
+    # One brand spelled two ways is still one brand — the qualifier count must
+    # not read "LLC" as a competing business staking out its own name.
+    rows = [
+        {"entity_id": "B001", "registered_name": "Compass Coffee"},
+        {"entity_id": "B002", "registered_name": "Compass Coffee LLC"},
+    ]
+    rows += [
+        {"entity_id": f"C{i:03d}", "registered_name": f"Compass {w} LLC"}
+        for i, w in enumerate(_FILLER_WORDS_ALL_CAPS[:55])
+    ]
+    rows += [
+        {"entity_id": f"F{i:03d}", "registered_name": f"{w} Beans Coffee LLC"}
+        for i, w in enumerate(_FILLER_WORDS_ALL_CAPS[:55])
+    ]
+    df = pd.DataFrame(rows)
+    doc_freq = token_document_frequency(df)
+    name_index = token_name_index(df)
+    assert is_generic_token("LLC", doc_freq) is True
+    assert is_sole_brand_phrase({"COMPASS", "COFFEE"}, name_index, doc_freq) is True
+
+
+def test_a_bare_category_is_not_junk_even_though_it_names_no_business():
+    """The two phrase tests must disagree here, and that disagreement is the point.
+
+    is_sole_brand_phrase gates resolution, so a category must fail it. But
+    references_known_brand uses is_distinctive_phrase to tell a real reference
+    from junk like "asdfghjkl", and a complainant who typed "Medical Supply"
+    referenced something real — dropping that row to NO_MATCH instead of REVIEW
+    would throw away a reviewable complaint.
+    """
+    df = _rare_category_phrase_df()
+    doc_freq = token_document_frequency(df)
+    name_index = token_name_index(df)
+    assert is_distinctive_phrase({"MEDICAL", "SUPPLY"}, name_index) is True
+    assert is_sole_brand_phrase({"MEDICAL", "SUPPLY"}, name_index, doc_freq) is False

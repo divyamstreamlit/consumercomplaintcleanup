@@ -1,0 +1,106 @@
+# Reference data provenance
+
+Raw source files (large, re-downloadable, gitignored) live in `data/raw/`:
+`DC_Basic_Business_Licenses.csv`, `DC_Certified_Business_Enterprise_-_DSLBD.csv`,
+`DC_Corporate_Registration_Registry.csv`. (`DC_Trade_Name_registry.csv` was
+evaluated and removed — no address field, never usable for this pipeline.)
+
+`dc_businesses.csv` is a **mix of real and synthetic data**, by entity_id prefix:
+
+- **`B#####` (16,080 rows)** — real data from DC's **Basic Business
+  License (BBL)** registry (opendata.dc.gov, DLCP), built via
+  `scripts/build_reference_from_bbl.py`. Snapshot: 2026-07-22, 268,400 raw
+  records. This is the primary, current source of truth — it licenses per
+  *physical premise*, not per legal entity, so unlike the corporate
+  registry it correctly captures real DC storefronts for national chains
+  (CVS, Starbucks, Walgreens, Target, Home Depot, 7-Eleven, Google Store,
+  etc.), not just locally-headquartered businesses. Superseded and replaced
+  the `E0xx` synthetic chain rows and the single `C00001` manual entry
+  (both retired 2026-07-22 once real BBL equivalents were confirmed).
+  Filter/build logic (see script docstring for full detail): `LICENSESTATUS
+  = Active`, `LICENSETYPE = Business License` (excludes individual/personal
+  licenses), `LICENSESUBTYPE` excludes `Housing: Residential` /
+  `Housing: Transient` (DC requires a Business License to rent out
+  residential units — ~31K of ~56K raw "Business License" rows are rental
+  licenses, not storefronts). **ROADMAP item 3 tried removing this exclusion
+  2026-07-28 and reverted it the same day** — see `ROADMAP.md` and
+  `EVAL.md` scoreboard blocks 3/4; the larger, more heterogeneous registry
+  it produced degraded WRatio candidate ranking broadly, not just on
+  housing-shaped queries. Notably does **not** filter on `PREMISEINDC` —
+  spot-checking found that flag is wrong on some real DC storefronts
+  (confirmed on the actual Google Store Georgetown record); the script's
+  own address-parsing `state == 'DC'` check is used instead, since it
+  validates the address text directly.
+- **`D#####` (1,968 rows)** — real data from DSLBD's Certified Business
+  Enterprise (CBE) list, scoped to small/local/disadvantaged-certified
+  businesses, built via `scripts/build_reference_from_dslbd.py` (verified to
+  reproduce these exact rows from `data/raw/DC_Certified_Business_Enterprise_-_DSLBD.csv`).
+  Kept alongside `B#####` rather than replaced by it, since DSLBD
+  certification status isn't present in BBL and is useful metadata in its
+  own right. `scripts/build_reference_from_bbl.py` skips adding any BBL row
+  that's a near-duplicate of an existing `D#####` row (same business,
+  different source) rather than creating two rows for the same storefront.
+- **`C#####`** — real data manually pulled one row at a time from
+  `DC_Corporate_Registration_Registry.csv`, kept as a fallback for
+  businesses with no BBL license record (e.g. some professional services).
+  Expected usage is now rare given `B#####` coverage. `C00001` (Clyde's) was
+  retired in favor of its real `B#####` BBL equivalent.
+- **`E0xx`** — retired 2026-07-22. Previously held 31 hand-authored
+  synthetic chain-store rows; fully replaced by real `B#####` BBL data.
+
+## Why BBL, and known residual limitations
+
+`DC_Corporate_Registration_Registry.csv` (501K rows) and
+`DC_Trade_Name_registry.csv` (61K rows) were evaluated earlier and rejected
+as the primary source — national chains register at out-of-state HQs in the
+corporate registry, and the trade-name file has no address field at all.
+BBL's `PREMISEADDRESS` field solves this directly: confirmed live against
+Google Store Georgetown (exact match), and BBL has far more real locations
+per chain than the old hand-picked synthetic set (e.g. 47 real CVS
+locations, 42 Starbucks, vs. 3 each before).
+
+**Known residual gaps, found during the migration to BBL, not yet fixed:**
+- **Multi-tenant buildings**: a single street address can house many
+  unrelated real businesses (e.g. Union Station's food court — several
+  different vendors share the exact address `50 Massachusetts Ave NE`).
+  Street-level address matching correctly ties/declines to guess in most
+  such cases, but at least one case (`1231 Marion Barry Ave SE`, two
+  unrelated businesses sharing a building) was confirmed to resolve
+  confidently to the *wrong* one when only one of the two names' tokens
+  cleared the generic-token bar. Suite/unit-level parsing would fix this;
+  not yet built.
+- **Generic-vocabulary business names**: at ~18K reference rows, some
+  legitimate business names (e.g. "District Electrical Services") are now
+  composed entirely of words common enough across other real DC businesses
+  to be flagged generic by `is_generic_token` (see `src/config.py`,
+  `GENERIC_TOKEN_MIN_ROWS`), so they correctly fall to `REVIEW` rather than
+  a confident match. This is intentional caution, not a bug, but means some
+  real, resolvable businesses now require human review that didn't before.
+
+## Generic-token detection at this scale
+
+`src/clean_names.py`'s `token_document_frequency`/`is_generic_token` and
+`src/config.py`'s `DC_NEIGHBORHOOD_WORDS`/`COMMON_NONBRAND_WORDS` were
+extended during the BBL migration after two real false-collision bugs were
+found against the larger dataset:
+1. Real chains commonly embed a per-location store number in their BBL
+   trade name ("CVS#1842", "CVS/PHARMACY #10415") — naive distinct-name
+   counting treated every location as a genuinely different name, pushing
+   "CVS" itself over the generic-token floor. Fixed by stripping purely
+   numeric tokens before counting distinct names (see
+   `_strip_numeric_tokens` in `clean_names.py`).
+2. DC's diagonal avenues are named after states, so a real business naming
+   itself after its own street ("Connecticut Avenue Amoco") could
+   coincidentally outrank the actually-intended business at a nearby
+   address on the same avenue. Fixed by reusing the existing state-name
+   table from `src/clean_addresses.py` (`STATE_NAMES`) as an additional
+   generic-token signal, rather than maintaining a second list.
+
+## Refresh cadence
+
+BBL refreshes regularly (`DATAREFRESHEDON` field present in the source);
+re-run `scripts/build_reference_from_bbl.py` periodically against a fresh
+download. The DSLBD CBE list should also be re-downloaded periodically
+(certifications expire — see `EXPIRATIONDATE` in the source file, not
+currently carried into `dc_businesses.csv`). No fixed cadence committed for
+either yet.

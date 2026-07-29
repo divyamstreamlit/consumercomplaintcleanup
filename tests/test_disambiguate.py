@@ -1,0 +1,1022 @@
+import pandas as pd
+import pytest
+
+from src.disambiguate import (
+    _distinctive_overlap,
+    _has_unaccounted_known_distinctive_token,
+    _name_leads_candidate,
+    _significant_tokens,
+    address_consistency_check,
+    build_address_index,
+    build_street_suffix_index,
+    conflicts_with_entered_address,
+    disambiguate_by_address,
+    find_colocated_businesses,
+    suffix_conflict_shared_basename,
+)
+from src.entity_group_mapping import MappingEntry
+
+
+@pytest.fixture
+def reference_df():
+    return pd.DataFrame(
+        [
+            {
+                "entity_id": "E001",
+                "registered_name": "CVS Pharmacy",
+                "address_line1": "1403 14th St NW",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20005,
+            },
+            {
+                "entity_id": "E002",
+                "registered_name": "CVS Pharmacy",
+                "address_line1": "3401 Connecticut Ave NW",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20008,
+            },
+            {
+                "entity_id": "E006",
+                "registered_name": "Starbucks Coffee",
+                "address_line1": "1801 Connecticut Ave NW",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20009,
+            },
+            {
+                "entity_id": "E008",
+                "registered_name": "Starbucks Coffee",
+                "address_line1": "2221 I St NW",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20037,
+            },
+        ]
+    )
+
+
+def test_colloquial_name_resolved_by_street_name(reference_df):
+    # "the CVS on 14th" doesn't fuzzy-match "CVS Pharmacy" well as a whole
+    # string, but the street name narrows it to the one CVS on 14th St.
+    result = disambiguate_by_address("the CVS on 14th", "14th St NW", reference_df)
+    assert result is not None
+    assert result.entity_id == "E001"
+    assert result.confidence == "MEDIUM"  # no street number entered, so not fully confirmed
+
+
+def test_colloquial_name_resolved_with_street_number_is_high(reference_df):
+    result = disambiguate_by_address("the CVS on 14th", "1403 14th St NW", reference_df)
+    assert result is not None
+    assert result.entity_id == "E001"
+    assert result.confidence == "HIGH"
+
+
+def test_landmark_reference_resolved_for_starbucks(reference_df):
+    result = disambiguate_by_address("the Starbucks near GWU", "2221 I St NW", reference_df)
+    assert result is not None
+    assert result.entity_id == "E008"
+
+
+def test_still_ambiguous_when_address_does_not_narrow_it_down(reference_df):
+    # No address information that distinguishes between the two CVS locations.
+    result = disambiguate_by_address("CVS", "", reference_df)
+    assert result is None
+
+
+def test_no_brand_match_returns_none(reference_df):
+    result = disambiguate_by_address("Totally Unrelated Business", "1403 14th St NW", reference_df)
+    assert result is None
+
+
+def test_typo_in_brand_word_still_resolves(reference_df):
+    # "Starbux" is a typo, not an extra word — exact token overlap alone
+    # would miss it, so this needs the fuzzy per-token comparison.
+    result = disambiguate_by_address("Starbux", "1801 Connecticut Ave NW", reference_df)
+    assert result is not None
+    assert result.entity_id == "E006"
+
+
+def test_quadrant_conflict_blocks_resolution(reference_df):
+    # There's only one CVS on Connecticut Ave, but it's NW; entering SE for
+    # the same street/number should not be silently corrected to NW — DC
+    # reuses street numbers across quadrants for unrelated addresses.
+    result = disambiguate_by_address("CVS", "3401 Connecticut Ave SE", reference_df)
+    assert result is None
+
+
+def test_disjunctive_address_is_not_resolved(reference_df):
+    # An explicit "or" in the address means the complainant named two
+    # possible locations — refuse to silently pick one.
+    result = disambiguate_by_address(
+        "Starbucks", "1801 Connecticut Ave NW or 2221 I St NW", reference_df
+    )
+    assert result is None
+
+
+def test_possessive_stripping_resolves_unambiguous_apostrophe_variant():
+    # "Grubb Pharmacy" (entered) vs "Grubb's Care Pharmacy" (registry):
+    # neither the literal apostrophe form nor the generic "PHARMACY" token
+    # alone is enough evidence; possessive-stripped "GRUBB" is the real
+    # distinctive overlap.
+    ref = pd.DataFrame(
+        [
+            {
+                "entity_id": "G001",
+                "registered_name": "Grubb's Care Pharmacy",
+                "address_line1": "326 East Capitol St NE",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20003,
+            }
+        ]
+    )
+    result = disambiguate_by_address("Grubb Pharmacy", "326 East Capitol St NE", ref)
+    assert result is not None
+    assert result.entity_id == "G001"
+
+
+def test_possessive_phrase_resolves_when_both_words_generic():
+    # "Shaw Tavern" vs registry "Shaw's Tavern": SHAW is a DC neighborhood word
+    # and TAVERN clears the generic-token floor, so neither word alone is brand
+    # evidence and possessive-stripping can't surface a non-generic token. But
+    # {SHAW, TAVERN} co-occurs in only one registry name, so the possessive-
+    # aware phrase rescue recognizes the combination as distinctive. The ranged
+    # registry address ("512 520 ...") covers the entered 512 → HIGH.
+    ref = pd.DataFrame(
+        [
+            {
+                "entity_id": "B0c7569c3635f",
+                "registered_name": "Shaw's Tavern",
+                "address_line1": "512 520 Florida Ave NW",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20001,
+            }
+        ]
+    )
+    result = disambiguate_by_address("Shaw Tavern", "512 Florida Ave NW", ref)
+    assert result is not None
+    assert result.entity_id == "B0c7569c3635f"
+    assert result.confidence == "HIGH"
+
+
+def test_possessive_phrase_does_not_collide_on_shared_neighborhood_word():
+    # Guard: the possessive-aware phrase rescue must not treat two unrelated
+    # businesses that share only the neighborhood word "Shaw" as the same brand.
+    # "Shaw Tavern" vs "Shaw's Barbershop" share SHAW (generic) but the pair
+    # {SHAW, TAVERN} never co-occurs with the barbershop, so no phrase credit.
+    ref = pd.DataFrame(
+        [
+            {
+                "entity_id": "Z001",
+                "registered_name": "Shaw's Barbershop",
+                "address_line1": "1900 7th St NW",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20001,
+            }
+        ]
+    )
+    result = disambiguate_by_address("Shaw Tavern", "1900 7th St NW", ref)
+    assert result is None
+
+
+def test_possessive_stripping_does_not_enable_fuzzy_typo_collision():
+    # Regression guard: stripping "JOE'S" -> "JOE" must not feed into the
+    # fuzzy per-token typo check, where it would collide with "JOSE"
+    # (fuzz.ratio("JOE", "JOSE") == 85.7, above the typo threshold). This is
+    # the same failure mode as the reverted normalize_name-level attempt,
+    # now guarded at the narrower _significant_tokens/_distinctive_overlap
+    # scope.
+    input_tokens = _significant_tokens("Trader Joe's")
+    ref_tokens = _significant_tokens("San Jose Construction Group, Inc.")
+    from src.clean_names import token_document_frequency
+
+    doc_freq = token_document_frequency(
+        pd.DataFrame([{"registered_name": "San Jose Construction Group, Inc."}])
+    )
+    has_distinctive, _ = _distinctive_overlap(input_tokens, ref_tokens, doc_freq)
+    assert has_distinctive is False
+
+
+def test_generic_word_only_overlap_is_not_resolved():
+    # "Clyde's Georgetown" isn't in the registry at all; two unrelated real
+    # businesses happen to share only the neighborhood name "Georgetown" —
+    # that's not brand evidence, and shouldn't get resolved to either one,
+    # even when one of them has a matching house number.
+    georgetown_df = pd.DataFrame(
+        [
+            {
+                "entity_id": "D001",
+                "registered_name": "Georgetown Technologies LLC DBA The Georgetown Firm",
+                "address_line1": "3006 P Street NW",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20007,
+            },
+            {
+                "entity_id": "D002",
+                "registered_name": "NPB Group LLC t/a Georgetown Piano Bar",
+                "address_line1": "3287 M Street NW",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20007,
+            },
+        ]
+    )
+    result = disambiguate_by_address("Clyde's Georgetown", "3287 M St NW", georgetown_df)
+    assert result is None
+
+
+def test_multiword_brand_of_individually_common_words_resolves():
+    # "Compass Coffee" is a real brand whose every word is individually
+    # common: "COMPASS" and "COFFEE" each recur across many unrelated
+    # businesses, so a per-token generic check blocks the match entirely.
+    # But the two words *co-occur* in only a couple of distinct names, so the
+    # combination is distinctive brand evidence and should still resolve.
+    # Distinct filler words, so each name is a genuinely distinct
+    # registered_name (numbered variants collapse under _strip_numeric_tokens).
+    filler = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf",
+              "Hotel", "India", "Juliet", "Kilo", "Lima", "Mike", "November", "Oscar"]
+    unrelated = [f"Compass Group {w}" for w in filler] + [f"{w} Beans Coffee" for w in filler]
+    compass_df = pd.DataFrame(
+        [
+            # The real brand, plus enough unrelated "COMPASS"/"COFFEE" users to
+            # push each word individually over the generic-token floor.
+            {"entity_id": "B001", "registered_name": "Compass Coffee",
+             "address_line1": "1401 Okie St NE", "city": "Washington", "state": "DC", "zip": 20002},
+            *[
+                {"entity_id": f"X{i:03d}", "registered_name": name,
+                 "address_line1": f"{100 + i} K St NW", "city": "Washington", "state": "DC", "zip": 20001}
+                for i, name in enumerate(unrelated)
+            ],
+        ]
+    )
+    result = disambiguate_by_address("Compass Coffee", "1401 Okie St NE", compass_df)
+    assert result is not None
+    assert result.entity_id == "B001"
+
+
+# --- All-generic name resolved by address uniqueness -------------------------
+
+
+@pytest.fixture
+def generic_name_df():
+    return pd.DataFrame(
+        [
+            # An all-generic name (neighborhood word + neighborhood word +
+            # category word) that can never clear the distinctive-token bar.
+            {"entity_id": "G100", "registered_name": "Dupont Circle Pharmacy",
+             "address_line1": "1506 21st St NW", "city": "Washington", "state": "DC", "zip": 20009},
+            # Unrelated business elsewhere — the address is what disambiguates.
+            {"entity_id": "G200", "registered_name": "Georgetown Auto Repair LLC",
+             "address_line1": "3500 M St NW", "city": "Washington", "state": "DC", "zip": 20007},
+        ]
+    )
+
+
+def test_all_generic_name_resolves_by_unique_colocation(generic_name_df):
+    # "Dupont Circle" is entirely generic (two DC neighborhood words), so no
+    # distinctive token and no phrase rescue (all-neighborhood phrases are
+    # vetoed). But the entered address pins down exactly one registry business
+    # whose name contains both entered tokens — the address does the
+    # identifying work. Capped at MEDIUM: the name evidence is weak.
+    result = disambiguate_by_address("Dupont Circle", "1506 21st St NW", generic_name_df)
+    assert result is not None
+    assert result.entity_id == "G100"
+    assert result.confidence == "MEDIUM"
+
+
+def test_all_generic_name_not_resolved_without_house_number(generic_name_df):
+    # A bare street with no house number can't pin down a single co-located
+    # business, so an all-generic name stays unresolved.
+    result = disambiguate_by_address("Dupont Circle", "21st St NW", generic_name_df)
+    assert result is None
+
+
+def test_all_generic_name_not_resolved_when_tokens_not_subset(generic_name_df):
+    # The single co-located business at the entered address is a different
+    # business ("Georgetown Auto Repair") — the entered generic tokens are not
+    # a subset of its name, so this is a neighbor/landlord, not a match.
+    result = disambiguate_by_address("Dupont Circle Pharmacy", "3500 M St NW", generic_name_df)
+    assert result is None
+
+
+def test_single_generic_token_name_is_not_resolved_by_colocation():
+    # A lone generic word ("Georgetown", a DC neighborhood) at an address is too
+    # vague to auto-resolve even when one business whose name contains it is
+    # registered there — it must stay REVIEW (returns None) for a human to
+    # confirm. Enforces the two-token generic-phrase floor.
+    ref = pd.DataFrame(
+        [
+            {"entity_id": "S001", "registered_name": "Georgetown Cafe LLC",
+             "address_line1": "3500 O St NW", "city": "Washington", "state": "DC", "zip": 20007},
+        ]
+    )
+    result = disambiguate_by_address("Georgetown", "3500 O St NW", ref)
+    assert result is None
+
+
+def test_all_generic_name_not_resolved_when_colocation_not_unique():
+    # Two businesses share the entered address, so co-location proves nothing
+    # (landlord, neighbor, prior tenant) — an all-generic name stays REVIEW.
+    ref = pd.DataFrame(
+        [
+            {"entity_id": "M001", "registered_name": "Dupont Circle Pharmacy",
+             "address_line1": "1500 21st St NW", "city": "Washington", "state": "DC", "zip": 20009},
+            {"entity_id": "M002", "registered_name": "Dupont Circle Wellness Group",
+             "address_line1": "1500 21st St NW", "city": "Washington", "state": "DC", "zip": 20009},
+        ]
+    )
+    result = disambiguate_by_address("Dupont Circle", "1500 21st St NW", ref)
+    assert result is None
+
+
+# --- Reverse-address (sub-tenant) fallback ------------------------------------
+
+
+@pytest.fixture
+def colocation_df():
+    return pd.DataFrame(
+        [
+            # A double-lot address, as the registry stores it — the sub-tenant's
+            # parent (a waffle shop licensed under a restaurant's name).
+            {
+                "entity_id": "Bd39cb9667ce8",
+                "registered_name": "Lincoln House Restaurant",
+                "address_line1": "504 506 10TH ST NW",
+                "city": "Washington", "state": "DC", "zip": 20004,
+            },
+            # Same street, different number — must NOT come back for 504.
+            {
+                "entity_id": "Bc69362a6a63e",
+                "registered_name": "Ford's Theatre Society",
+                "address_line1": "514 10TH ST NW",
+                "city": "Washington", "state": "DC", "zip": 20004,
+            },
+            # Same number and street, opposite quadrant — a different place in DC.
+            {
+                "entity_id": "B99999",
+                "registered_name": "Some SE Business",
+                "address_line1": "504 10TH ST SE",
+                "city": "Washington", "state": "DC", "zip": 20003,
+            },
+        ]
+    )
+
+
+def test_reverse_lookup_finds_parent_at_ranged_address(colocation_df):
+    index = build_address_index(colocation_df)
+    hits = find_colocated_businesses("504 10th st NW", index)
+    assert [r.entity_id for r in hits] == ["Bd39cb9667ce8"]  # 504 falls inside 504-506
+
+
+def test_reverse_lookup_requires_a_house_number(colocation_df):
+    # A bare street spans too many unrelated businesses to be a usable lead.
+    index = build_address_index(colocation_df)
+    assert find_colocated_businesses("10th St NW", index) == []
+
+
+def test_reverse_lookup_respects_quadrant(colocation_df):
+    # 504 10th St NW must not pull in the SE registration at the same number.
+    index = build_address_index(colocation_df)
+    hits = find_colocated_businesses("504 10th St NW", index)
+    assert "B99999" not in {r.entity_id for r in hits}
+
+
+def test_reverse_lookup_returns_empty_when_street_absent(colocation_df):
+    index = build_address_index(colocation_df)
+    assert find_colocated_businesses("900 F St NW", index) == []
+
+
+# --- Geographic-phrase guard -------------------------------------------------
+
+
+def test_geographic_phrase_does_not_earn_brand_credit():
+    # "Ivy City" is a DC neighborhood — two geographic words that co-occur
+    # rarely in registry names. Without the guard, the phrase rescue treats
+    # it as a distinctive brand (like "Compass Coffee"), creating spurious
+    # brand candidates that tie against the real match.
+    ivy_df = pd.DataFrame(
+        [
+            {"entity_id": "D001", "registered_name": "Americas Auto Parts inc",
+             "address_line1": "1200 FLORIDA AVE NE", "city": "Washington", "state": "DC", "zip": 20002},
+            {"entity_id": "B001", "registered_name": "Ivy City Valet",
+             "address_line1": "418 FLORIDA AVE NE", "city": "Washington", "state": "DC", "zip": 20002},
+        ]
+    )
+    result = disambiguate_by_address(
+        "auto parts place over in ivy city", "Florida Ave NE near 12th", ivy_df
+    )
+    assert result is not None
+    assert result.entity_id == "D001"
+
+
+# --- Competitor-aware quadrant-missing check ---------------------------------
+
+
+def test_missing_quadrant_blocked_when_competitor_exists():
+    # A franchise row with no quadrant on file should still be blocked
+    # when a competing same-brand row exists in the entered quadrant.
+    ref = pd.DataFrame(
+        [
+            {"entity_id": "B1", "registered_name": "Brand X #1",
+             "address_line1": "100 MAIN ST", "city": "Washington", "state": "DC", "zip": 20001},
+            {"entity_id": "B2", "registered_name": "Brand X #2",
+             "address_line1": "200 OAK ST NW", "city": "Washington", "state": "DC", "zip": 20001},
+        ]
+    )
+    row = ref.iloc[0]
+    assert conflicts_with_entered_address("100 Main St NW", row, ref) is True
+
+
+def test_missing_quadrant_allowed_when_no_competitor():
+    # A single-location business with no quadrant on file should not be
+    # blocked when no same-brand competitor exists in the entered quadrant.
+    ref = pd.DataFrame(
+        [
+            {"entity_id": "B1", "registered_name": "Unique Bistro",
+             "address_line1": "100 MAIN ST", "city": "Washington", "state": "DC", "zip": 20001},
+        ]
+    )
+    row = ref.iloc[0]
+    assert conflicts_with_entered_address("100 Main St NW", row, ref) is False
+
+
+def test_missing_quadrant_conservative_without_reference_df():
+    # Without reference_df to check, missing-quadrant defaults to conflict.
+    ref = pd.DataFrame(
+        [
+            {"entity_id": "B1", "registered_name": "Unique Bistro",
+             "address_line1": "100 MAIN ST", "city": "Washington", "state": "DC", "zip": 20001},
+        ]
+    )
+    row = ref.iloc[0]
+    assert conflicts_with_entered_address("100 Main St NW", row) is True
+
+
+# --- Suffix-conflict shared-basename rule ------------------------------------
+
+
+@pytest.fixture
+def suffix_variant_df():
+    return pd.DataFrame(
+        [
+            {"entity_id": "B1", "registered_name": "Adilas Tech",
+             "address_line1": "916 PENNSYLVANIA AVE SE", "city": "Washington", "state": "DC", "zip": 20003},
+            {"entity_id": "B2", "registered_name": "Some Repair Shop",
+             "address_line1": "200 PENNSYLVANIA ST NW", "city": "Washington", "state": "DC", "zip": 20001},
+            {"entity_id": "B3", "registered_name": "Wisconsin Bakery",
+             "address_line1": "1545 WISCONSIN AVE NW", "city": "Washington", "state": "DC", "zip": 20007},
+        ]
+    )
+
+
+def test_suffix_conflict_fires_when_both_variants_exist(suffix_variant_df):
+    suffix_idx = build_street_suffix_index(suffix_variant_df)
+    assert suffix_conflict_shared_basename(
+        "916 Pennsylvania St SE", "916 PENNSYLVANIA AVE SE", suffix_idx
+    ) is True
+
+
+def test_suffix_conflict_silent_when_only_one_variant_exists(suffix_variant_df):
+    # suffix_conflict_shared_basename stays narrow: it only reports the
+    # genuine both-variants-exist ambiguity, so a single-variant mismatch is
+    # False here. The broader "any suffix mismatch is a discrepancy" rule lives
+    # in address_consistency_check (see
+    # test_address_consistency_flags_single_variant_suffix_mismatch).
+    suffix_idx = build_street_suffix_index(suffix_variant_df)
+    assert suffix_conflict_shared_basename(
+        "1545 Wisconsin St NW", "1545 WISCONSIN AVE NW", suffix_idx
+    ) is False
+
+
+def test_address_consistency_flags_single_variant_suffix_mismatch(suffix_variant_df):
+    # Registry has only "Wisconsin Ave" on file; an entered "Wisconsin St" is a
+    # wrong-suffix discrepancy that must force REVIEW rather than resolve HIGH
+    # (adversarial wrong_street_suffix cases C703/C714/C722/C725).
+    suffix_idx = build_street_suffix_index(suffix_variant_df)
+    assert address_consistency_check(
+        "1545 Wisconsin St NW", "1545 WISCONSIN AVE NW", suffix_idx
+    ) == "suffix_conflict"
+
+
+def test_suffix_conflict_silent_when_suffixes_match(suffix_variant_df):
+    suffix_idx = build_street_suffix_index(suffix_variant_df)
+    assert suffix_conflict_shared_basename(
+        "916 Pennsylvania Ave SE", "916 PENNSYLVANIA AVE SE", suffix_idx
+    ) is False
+
+
+# --- Address-consistency check -----------------------------------------------
+
+
+def test_address_consistency_catches_wrong_state_street(suffix_variant_df):
+    suffix_idx = build_street_suffix_index(suffix_variant_df)
+    assert address_consistency_check(
+        "322 Maryland Ave NE", "322 MASSACHUSETTS AVE NE", suffix_idx
+    ) == "street_name_mismatch"
+
+
+def test_address_consistency_catches_wrong_adjacent_letter(suffix_variant_df):
+    suffix_idx = build_street_suffix_index(suffix_variant_df)
+    assert address_consistency_check(
+        "1351 I St NE", "1351 H ST NE", suffix_idx
+    ) == "street_name_mismatch"
+
+
+def test_address_consistency_catches_transposed_house_number(suffix_variant_df):
+    suffix_idx = build_street_suffix_index(suffix_variant_df)
+    assert address_consistency_check(
+        "310 Massachusetts Ave NE", "301 MASSACHUSETTS AVE NE", suffix_idx
+    ) == "house_number_mismatch"
+
+
+def test_address_consistency_ok_on_street_name_typo(suffix_variant_df):
+    suffix_idx = build_street_suffix_index(suffix_variant_df)
+    assert address_consistency_check(
+        "301 Massachusets Ave NE", "301 MASSACHUSETTS AVE NE", suffix_idx
+    ) == "ok"
+
+
+def test_address_consistency_ok_on_exact_match(suffix_variant_df):
+    suffix_idx = build_street_suffix_index(suffix_variant_df)
+    assert address_consistency_check(
+        "916 Pennsylvania Ave SE", "916 PENNSYLVANIA AVE SE", suffix_idx
+    ) == "ok"
+
+
+# Group C: two same-brand candidates at one address, separated by name shape
+
+
+@pytest.fixture
+def colocated_same_brand_df():
+    """Two pharmacies sharing a street address, as the real registry has them:
+    "Grubb's Pharmacy of DC, Inc." and "GRUBB'S CARE PHARMACY" are both filed at
+    326 East Capitol St NE, so address overlap cannot tell them apart."""
+    return pd.DataFrame(
+        [
+            {
+                "entity_id": "D81f452a5e366",
+                "registered_name": "Grubb's Pharmacy of DC, Inc.",
+                "address_line1": "326 EAST CAPITOL STREET NE",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20003,
+            },
+            {
+                "entity_id": "B095f2fdd7e0b",
+                "registered_name": "GRUBB'S CARE PHARMACY",
+                "address_line1": "326 EAST CAPITOL ST NE",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20003,
+            },
+        ]
+    )
+
+
+def test_name_leads_candidate_accepts_trailing_boilerplate():
+    assert _name_leads_candidate("Grubb's Pharmacy", "Grubb's Pharmacy of DC, Inc.") is True
+    # Apostrophe style must not matter: one word typed two ways.
+    assert _name_leads_candidate("Grubbs Pharmacy", "Grubb's Pharmacy of DC, Inc.") is True
+
+
+def test_name_leads_candidate_rejects_an_inserted_word():
+    assert _name_leads_candidate("Grubb's Pharmacy", "GRUBB'S CARE PHARMACY") is False
+
+
+def test_name_leads_candidate_rejects_another_organizations_prefix():
+    # The regression that anchoring at the start exists to prevent: the entered
+    # phrase runs uninterrupted through the *middle* of this name, but the
+    # business is a different organization's bookstore inside the restaurant,
+    # registered at the same address as the restaurant itself.
+    assert (
+        _name_leads_candidate(
+            "Busboys and Poets", "TEACHING FOR CHANGE'S BUSBOYS AND POETS BOOKSTORE"
+        )
+        is False
+    )
+
+
+def test_colocated_same_brand_tie_resolves_to_the_leading_name(colocated_same_brand_df):
+    result = disambiguate_by_address(
+        "Grubb's Pharmacy", "326 East Capitol St NE", colocated_same_brand_df
+    )
+    assert result is not None
+    assert result.entity_id == "D81f452a5e366"
+    # The house number is confirmed, so the existing evidence check still decides
+    # HIGH on its own terms — the tie-break only chose which candidate.
+    assert result.confidence == "HIGH"
+
+
+def test_colocated_same_brand_tie_without_a_house_number_stays_medium(colocated_same_brand_df):
+    result = disambiguate_by_address(
+        "Grubb's Pharmacy", "East Capitol St NE between 3rd and 4th", colocated_same_brand_df
+    )
+    assert result is not None
+    assert result.entity_id == "D81f452a5e366"
+    assert result.confidence == "MEDIUM"
+
+
+def test_colocated_tie_stays_ambiguous_when_neither_name_leads():
+    """Two businesses at one address, neither of which the entered name leads —
+    the row is genuinely ambiguous and must stay that way."""
+    df = pd.DataFrame(
+        [
+            {
+                "entity_id": "B9ca3a42c0025",
+                "registered_name": "BUSBOYS AND POETS-14 & V",
+                "address_line1": "1390 V ST NW",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20009,
+            },
+            {
+                "entity_id": "B4bc33ba517ab",
+                "registered_name": "TEACHING FOR CHANGE'S BUSBOYS AND POETS BOOKSTORE",
+                "address_line1": "1390 V ST NW",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20009,
+            },
+        ]
+    )
+    assert disambiguate_by_address("Busboys and Poets", "1390 V St NW", df) is None
+
+
+@pytest.fixture
+def tied_no_name_lead_df():
+    """Two same-brand rows at one address that _name_leads_candidate cannot
+    separate (mirrors test_colocated_tie_stays_ambiguous_when_neither_name_leads,
+    factored into a fixture so the approved-mapping tests below can reuse it)."""
+    return pd.DataFrame(
+        [
+            {
+                "entity_id": "B9ca3a42c0025",
+                "registered_name": "BUSBOYS AND POETS-14 & V",
+                "address_line1": "1390 V ST NW",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20009,
+            },
+            {
+                "entity_id": "B4bc33ba517ab",
+                "registered_name": "TEACHING FOR CHANGE'S BUSBOYS AND POETS BOOKSTORE",
+                "address_line1": "1390 V ST NW",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20009,
+            },
+        ]
+    )
+
+
+def test_approved_mapping_resolves_tie_when_no_name_lead(tied_no_name_lead_df):
+    # Both tied candidates are reviewer-approved aliases of the same canonical
+    # id -- the resolver may now pick the canonical entity even though neither
+    # registered name led the entered phrase. No house number is entered here
+    # (cross-street form), so confidence follows the existing matched_number
+    # rule unchanged -- MEDIUM, not invented as HIGH (see the companion
+    # HIGH-confidence test below for the exact-house-number case).
+    mapping = {
+        "B9ca3a42c0025": MappingEntry(canonical_entity_id="B4bc33ba517ab", group_id="GRP-TEST"),
+        "B4bc33ba517ab": MappingEntry(canonical_entity_id="B4bc33ba517ab", group_id="GRP-TEST"),
+    }
+    result = disambiguate_by_address(
+        "Busboys and Poets", "V St NW between 13th and 14th", tied_no_name_lead_df, mapping=mapping
+    )
+    assert result is not None
+    assert result.entity_id == "B4bc33ba517ab"
+    assert result.suggested_name == "TEACHING FOR CHANGE'S BUSBOYS AND POETS BOOKSTORE"
+    assert result.resolution_note == "approved_entity_group_tie_break:GRP-TEST"
+    assert result.confidence == "MEDIUM"
+
+
+def test_approved_mapping_resolves_tie_with_house_number_is_high(tied_no_name_lead_df):
+    mapping = {
+        "B9ca3a42c0025": MappingEntry(canonical_entity_id="B4bc33ba517ab", group_id="GRP-TEST"),
+        "B4bc33ba517ab": MappingEntry(canonical_entity_id="B4bc33ba517ab", group_id="GRP-TEST"),
+    }
+    result = disambiguate_by_address(
+        "Busboys and Poets", "1390 V St NW", tied_no_name_lead_df, mapping=mapping
+    )
+    assert result is not None
+    assert result.confidence == "HIGH"
+
+
+def test_approved_mapping_does_not_fire_when_one_tied_candidate_is_unmapped(tied_no_name_lead_df):
+    # Only one of the two tied candidates is in the mapping -- the other is an
+    # unreviewed entity that could be the complainant's actual business, so
+    # this must stay exactly as ambiguous as it was before the mapping existed.
+    mapping = {
+        "B4bc33ba517ab": MappingEntry(canonical_entity_id="B4bc33ba517ab", group_id="GRP-TEST"),
+    }
+    result = disambiguate_by_address(
+        "Busboys and Poets", "1390 V St NW", tied_no_name_lead_df, mapping=mapping
+    )
+    assert result is None
+
+
+def test_approved_mapping_does_not_fire_when_tied_candidates_split_canonical_ids(tied_no_name_lead_df):
+    # The two tied candidates map to two DIFFERENT canonical ids -- coincidentally
+    # tied unrelated approved groups. Not the single-group case this exists for.
+    mapping = {
+        "B9ca3a42c0025": MappingEntry(canonical_entity_id="B9ca3a42c0025", group_id="GRP-A"),
+        "B4bc33ba517ab": MappingEntry(canonical_entity_id="B4bc33ba517ab", group_id="GRP-B"),
+    }
+    result = disambiguate_by_address(
+        "Busboys and Poets", "1390 V St NW", tied_no_name_lead_df, mapping=mapping
+    )
+    assert result is None
+
+
+def test_approved_mapping_none_preserves_current_behavior(tied_no_name_lead_df):
+    # No mapping passed at all (the default) -- byte-identical to the
+    # zero-mapping baseline this function had before the tie-break existed.
+    assert disambiguate_by_address("Busboys and Poets", "1390 V St NW", tied_no_name_lead_df) is None
+
+
+def test_approved_mapping_empty_dict_preserves_current_behavior(tied_no_name_lead_df):
+    # An empty mapping (e.g. src/entity_group_mapping.py failed closed) must
+    # behave identically to no mapping at all.
+    result = disambiguate_by_address(
+        "Busboys and Poets", "1390 V St NW", tied_no_name_lead_df, mapping={}
+    )
+    assert result is None
+
+
+def test_name_lead_tie_break_takes_precedence_over_approved_mapping(colocated_same_brand_df):
+    # _name_leads_candidate already picks a unique winner here (see
+    # test_colocated_same_brand_tie_resolves_to_the_leading_name). Even when a
+    # mapping is *also* supplied and would resolve the tie to the OTHER
+    # candidate, the existing name-lead tie-break must still win -- the
+    # approved-mapping check is a last resort, tried only when name-lead
+    # already failed to pick exactly one candidate.
+    mapping = {
+        "D81f452a5e366": MappingEntry(canonical_entity_id="B095f2fdd7e0b", group_id="GRP-TEST"),
+        "B095f2fdd7e0b": MappingEntry(canonical_entity_id="B095f2fdd7e0b", group_id="GRP-TEST"),
+    }
+    result = disambiguate_by_address(
+        "Grubb's Pharmacy", "326 East Capitol St NE", colocated_same_brand_df, mapping=mapping
+    )
+    assert result is not None
+    assert result.entity_id == "D81f452a5e366"  # the name-lead answer, not the mapping's
+    assert result.resolution_note == ""  # not the approved-mapping provenance marker
+
+
+# --- Exact-overlap vs. fuzzy-overlap tie-break (Design A) --------------------
+#
+# Mirrors the real "Tatte Vaker" diagnostic: "1545 Wisconsin Ave NW" (Tatte
+# Bakery & Cafe, exact TATTE token overlap) and "3601 Wisconsin Ave NW"
+# (Magic Maker Solutions, Inc, admitted only via the fuzzy-typo fallback:
+# fuzz.ratio("VAKER", "MAKER") == 80.0 >= _TOKEN_TYPO_THRESHOLD). Entered
+# without a house number, both score 100 on address overlap and neither name
+# leads the entered phrase, so this used to be an unresolved tie.
+
+
+@pytest.fixture
+def tatte_wisconsin_style_df():
+    return pd.DataFrame(
+        [
+            {
+                "entity_id": "T_EXACT",
+                "registered_name": "Tatte Bakery & Cafe",
+                "address_line1": "1545 Wisconsin Ave NW",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20007,
+            },
+            {
+                "entity_id": "T_FUZZY",
+                "registered_name": "Magic Maker Solutions, Inc",
+                "address_line1": "3601 Wisconsin Ave NW",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20016,
+            },
+        ]
+    )
+
+
+def test_exact_overlap_resolves_mixed_tie_over_fuzzy_overlap(tatte_wisconsin_style_df):
+    result = disambiguate_by_address("Tatte Vaker", "Wisconsin Avenue", tatte_wisconsin_style_df)
+    assert result is not None
+    assert result.entity_id == "T_EXACT"
+    assert result.confidence == "MEDIUM"  # no house number entered
+    assert result.resolution_note == ""  # ordinary disambiguation, not the mapping tie-break
+
+
+@pytest.fixture
+def two_exact_tied_df():
+    """Two candidates both admitted via EXACT distinctive-token overlap
+    (both literally contain TATTE), tied on address, neither name-leading the
+    entered phrase. More than one exact candidate is exactly as ambiguous as
+    before -- this must not resolve."""
+    return pd.DataFrame(
+        [
+            {
+                "entity_id": "E1",
+                "registered_name": "Tatte Bakery Cafe",
+                "address_line1": "1545 Wisconsin Ave NW",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20007,
+            },
+            {
+                "entity_id": "E2",
+                "registered_name": "Tatte Express Kitchen",
+                "address_line1": "1600 Wisconsin Ave NW",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20007,
+            },
+        ]
+    )
+
+
+def test_two_exact_candidates_stay_unresolved_without_approved_mapping(two_exact_tied_df):
+    result = disambiguate_by_address("Tatte Vaker", "Wisconsin Avenue", two_exact_tied_df)
+    assert result is None
+
+
+@pytest.fixture
+def all_fuzzy_tied_df():
+    """Two candidates both admitted only via the fuzzy-typo fallback (neither
+    shares an exact distinctive token with the entered name), tied on
+    address. Zero exact candidates is exactly as ambiguous as before."""
+    return pd.DataFrame(
+        [
+            {
+                "entity_id": "F1",
+                "registered_name": "Magic Maker Solutions",
+                "address_line1": "1600 Wisconsin Ave NW",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20007,
+            },
+            {
+                "entity_id": "F2",
+                "registered_name": "Faker Bakery Company",
+                "address_line1": "1700 Wisconsin Ave NW",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20007,
+            },
+        ]
+    )
+
+
+def test_all_fuzzy_candidates_stay_unresolved_without_approved_mapping(all_fuzzy_tied_df):
+    result = disambiguate_by_address("Tatte Vaker", "Wisconsin Avenue", all_fuzzy_tied_df)
+    assert result is None
+
+
+def test_approved_mapping_still_resolves_all_fuzzy_tie_when_exact_rule_declines(all_fuzzy_tied_df):
+    # The new exact-overlap rule sees zero exact candidates here and declines
+    # (see test_all_fuzzy_candidates_stay_unresolved_without_approved_mapping) --
+    # confirm the approved-mapping tie-break, tried after it, still fires on
+    # this all-fuzzy shape exactly as it did before the new rule existed.
+    mapping = {
+        "F1": MappingEntry(canonical_entity_id="F1", group_id="GRP-FUZZY-TEST"),
+        "F2": MappingEntry(canonical_entity_id="F1", group_id="GRP-FUZZY-TEST"),
+    }
+    result = disambiguate_by_address(
+        "Tatte Vaker", "Wisconsin Avenue", all_fuzzy_tied_df, mapping=mapping
+    )
+    assert result is not None
+    assert result.entity_id == "F1"
+    assert result.resolution_note == "approved_entity_group_tie_break:GRP-FUZZY-TEST"
+    assert result.confidence == "MEDIUM"
+
+
+def test_unique_name_lead_still_wins_over_exact_overlap_rule():
+    # A three-way address tie: one candidate uniquely leads the entered name
+    # (existing behavior), a second shares the exact TATTE token but doesn't
+    # lead, and a third is admitted only via the fuzzy-typo fallback. The
+    # existing name-lead branch must still pick the leader outright -- the new
+    # exact-overlap code is gated inside "no unique name-lead" and must never
+    # run at all here.
+    df = pd.DataFrame(
+        [
+            {
+                "entity_id": "L_LEADS",
+                "registered_name": "Tatte Vaker Bakery LLC",
+                "address_line1": "1545 Wisconsin Ave NW",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20007,
+            },
+            {
+                "entity_id": "E_EXACT_NO_LEAD",
+                "registered_name": "Tatte Express Kitchen",
+                "address_line1": "1600 Wisconsin Ave NW",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20007,
+            },
+            {
+                "entity_id": "F_FUZZY_NO_LEAD",
+                "registered_name": "Magic Maker Solutions",
+                "address_line1": "1700 Wisconsin Ave NW",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20007,
+            },
+        ]
+    )
+    result = disambiguate_by_address("Tatte Vaker", "Wisconsin Avenue", df)
+    assert result is not None
+    assert result.entity_id == "L_LEADS"
+    assert result.resolution_note == ""
+
+
+# --- unaccounted-known-distinctive-token guard (Design A) --------------------
+#
+# Prevents a fuzzy-only winner from earning HIGH purely off an exact house-
+# number match when it leaves some OTHER known, non-generic entered token
+# completely unexplained -- the real "Tatte Vaker" @ "3601 Wisconsin Ave NW"
+# false positive (Magic Maker Solutions admitted only via VAKER~MAKER, with
+# TATTE, a real registry-known brand word, accounted for by nothing).
+
+
+def test_tatte_wisconsin_style_exact_house_number_stays_high(tatte_wisconsin_style_df):
+    # Same fixture, same name, at Tatte's OWN address: top_is_exact is True
+    # here (exact TATTE overlap, no tie to break), so the guard's precondition
+    # never applies and HIGH stands.
+    result = disambiguate_by_address(
+        "Tatte Vaker", "1545 Wisconsin Ave NW", tatte_wisconsin_style_df
+    )
+    assert result is not None
+    assert result.entity_id == "T_EXACT"
+    assert result.confidence == "HIGH"
+
+
+def test_tatte_wisconsin_style_wrong_exact_house_number_declines(tatte_wisconsin_style_df):
+    # Same fixture, same name, at the fuzzy-only candidate's address instead:
+    # matched_number picks Magic Maker outright (no tie), top_is_exact is
+    # False, and TATTE is left unaccounted -- the guard must decline rather
+    # than hand back Magic Maker at HIGH.
+    result = disambiguate_by_address(
+        "Tatte Vaker", "3601 Wisconsin Ave NW", tatte_wisconsin_style_df
+    )
+    assert result is None
+
+
+def test_has_unaccounted_known_distinctive_token_true_for_tatte_vaker_vs_magic_maker():
+    doc_freq = {"TATTE": 3, "MAGIC": 3, "MAKER": 3, "SOLUTIONS": 20, "INC": 20}
+    assert (
+        _has_unaccounted_known_distinctive_token(
+            "Tatte Vaker", "Magic Maker Solutions, Inc", doc_freq
+        )
+        is True
+    )
+
+
+def test_has_unaccounted_known_distinctive_token_false_for_wallgreens_typo():
+    doc_freq = {"WALLGREENS": 5}
+    assert (
+        _has_unaccounted_known_distinctive_token(
+            "Wallgreens", "Walgreens Specialty Pharmacy #15298", doc_freq
+        )
+        is False
+    )
+
+
+def test_has_unaccounted_known_distinctive_token_false_for_starbcuks_typo():
+    doc_freq = {"STARBCUKS": 3, "COFFEE": 20}
+    assert (
+        _has_unaccounted_known_distinctive_token(
+            "Starbcuks Coffee", "STARBUCKS COFFEE COMPANY", doc_freq
+        )
+        is False
+    )
+
+
+def test_has_unaccounted_known_distinctive_token_false_when_every_token_fuzzy_accounted():
+    # Mirrors the real "Grubbs Pharmacy" vs "Grubb's Pharmacy ..." shape: the
+    # candidate fuzzily accounts for every meaningful (non-generic) entered
+    # token, so nothing is left unaccounted for.
+    doc_freq = {"GRUBBS": 3, "PHARMACY": 20}
+    assert (
+        _has_unaccounted_known_distinctive_token(
+            "Grubbs Pharmacy", "Grubb's Pharmacy of DC Inc", doc_freq
+        )
+        is False
+    )
+
+
+def test_has_unaccounted_known_distinctive_token_ignores_unknown_typo_tokens():
+    # VAKER has doc_freq == 0 (unknown to the registry -- the misspelling
+    # itself) and is left unmatched by "Tatte Express Kitchen", but that must
+    # NOT trigger the guard: only doc_freq >= 1 entered tokens count. TATTE
+    # (doc_freq 3) is exactly matched, so the whole call returns False.
+    doc_freq = {"TATTE": 3}
+    assert (
+        _has_unaccounted_known_distinctive_token(
+            "Tatte Vaker", "Tatte Express Kitchen", doc_freq
+        )
+        is False
+    )

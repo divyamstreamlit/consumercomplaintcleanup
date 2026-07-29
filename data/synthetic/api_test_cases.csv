@@ -1,0 +1,46 @@
+complaint_id,entered_business_name,entered_address,expected_entity_id,expected_outcome,test_category
+C801,CYM Deli,1143 New Hampshire Ave NW,Bb80bf5d7a93f,MEDIUM,acronym
+C802,CYM 15th Street,1515 15th St NW,Bc0d36adafa2a,MEDIUM,abbreviation
+C803,TJ's Capitol Hill,750 Pennsylvania Ave SE,B6264901d0c00,MEDIUM,nickname
+C804,TJs Union Market,350 Florida Ave NE,B9959f9a622cf,MEDIUM,abbreviation
+C805,Mickey D's Minnesota Ave,3901 Minnesota Ave NE,B4a0e7a717048,MEDIUM,nickname
+C806,Mickey Ds Adams Morgan,2481 18th St NW,B1fc029442e67,MEDIUM,nickname
+C807,Le Dip,1601 14th St NW,Be44239fcd5a3,MEDIUM,nickname
+C808,P and P Books,5015 Connecticut Ave NW,B1a49673417cb,MEDIUM,abbreviation
+C809,P&P Wharf,610 Water St SW,B2453e2ccffaa,MEDIUM,abbreviation
+C810,Bens Chili,1213 U St NW,Ba1b9dbc8a20b,MEDIUM,abbreviation
+C811,Bens H Street,1001 H St NE,B5f05051131f5,MEDIUM,abbreviation
+C812,BP Takoma,235 Carroll St NW 1st Floor,Be82580a0fd84,MEDIUM,acronym
+C813,BP Anacostia,2004 Martin Luther King Jr Ave SE,B19af601a4bfd,MEDIUM,acronym
+C814,Founding Farmers Distillery,600 Massachusetts Ave NW 100,B88096f81c55c,MEDIUM,public_trade_name
+C815,Farmers Fishers Bakers,3000 K St NW,Bce292678fe42,MEDIUM,public_trade_name
+C816,GC Georgetown,3301 M St NW,B66d2b6f921a7,MEDIUM,acronym
+C817,ABaked Joint,430 K St NW,B9431213fd4c8,MEDIUM,public_trade_name
+C818,Two Amys Pizza,3715 Macomb St NW,B7adac75970dd,MEDIUM,public_trade_name
+C819,STARBUCKS,901 Massachusetts St NW,,REVIEW,wrong_street_suffix
+C820,STARBUCKS COFFEE,1304 F St NE,,REVIEW,wrong_quadrant
+C821,CVS/PHARMACY #10415,804 Maine Ave NW,,REVIEW,wrong_quadrant
+C822,CVS#1842,1275 Pennsylvania St NW,,REVIEW,wrong_street_suffix
+C823,Safeway # 2912,1855 Wisconsin St NW,,REVIEW,wrong_street_suffix
+C824,GIANT FOOD #378,1345 Park Rd NE,,REVIEW,wrong_quadrant
+C825,Target Corporation,3505 Connecticut Ave NE,,REVIEW,wrong_quadrant
+C826,TARGET STORE T-3320,1515 New York St NE,,REVIEW,wrong_street_suffix
+C827,TRADER JOE'S EAST INC.,350 Florida Ave NW,,REVIEW,wrong_quadrant
+C828,Trader Joe's #820,701 Monroe St NE,,REVIEW,wrong_quadrant
+C829,WHOLE FOODS MARKET,600 H St NW,,REVIEW,wrong_quadrant
+C830,Whole Foods Market,965 Florida Ave NE,,REVIEW,wrong_quadrant
+C831,SWEETGREEN NAVY YARD,1212 4th Ave SE STE 150,,REVIEW,wrong_street_suffix
+C832,SWEETGREEN,221 Pennsylvania Ave NE,,REVIEW,wrong_quadrant
+C833,Chipotle Mexican Grill,1150 1st St NW,,REVIEW,wrong_quadrant
+C834,CHIPOTLE MEXICAN GRILL,413 8th St NE,,REVIEW,wrong_quadrant
+C835,SHAKE SHACK,975 Wharf St NW,,REVIEW,wrong_quadrant
+C836,SHAKE SHACK WASHINGTON DC LLC,54 M St NE,,REVIEW,wrong_quadrant
+C837,&pizza,1210 Half St SW,,REVIEW,wrong_quadrant
+C838,&PIZZA,405 8th Ave SE,,REVIEW,wrong_street_suffix
+C839,CAVA MEZZE GRILL,50 Massachusetts Ave NW UNIT #M153,,REVIEW,wrong_quadrant
+C840,CAVA MEZZE GRILL LLC.,52 M St NE,,REVIEW,wrong_quadrant
+C841,POTBELLY SANDWICH WORKS LLC,1050 K St NE,,REVIEW,wrong_quadrant
+C842,POTBELLY SANDWICH SHOP,1445 K St NE,,REVIEW,wrong_quadrant
+C843,Tatte Bakery & Cafe,1634 I St NE,,REVIEW,wrong_quadrant
+C844,Blue Bottle Coffee,1250 4th Ave NE,,REVIEW,wrong_street_suffix
+C845,Call Your Mother Deli,3428 O St NE,,REVIEW,wrong_quadrant

@@ -1,0 +1,660 @@
+# Evaluation Standard & Scoreboard
+
+**This file is the single source of truth for project status.** Task briefs
+describe work; they never say whether it is done. If you want to know where the
+project stands, it is the scoreboard at the bottom of this file and nowhere else.
+
+Read `ROADMAP.md` for scope. Read this for what "working" means.
+
+---
+
+## Rules
+
+1. **Every build session runs the full evaluation and records a scoreboard row.**
+   Not a later eval pass — regressions found far from their cause are how this
+   project circled before.
+2. **Build sessions may run evaluations. They may not edit them.** Not the label
+   CSVs, not the scorer, not the metric definitions, not past scoreboard rows.
+   A task that appears to require an eval change is a task that stops and asks.
+   The failure this prevents: relabeling a row so the current task passes.
+3. **Never report a single blended score.** The two error directions cost
+   different things and are always reported apart (see below).
+4. **Per-row diff, not headline counts.** A scoreboard row records which rows
+   changed decision, not just the totals. Totals have hidden a regression here
+   before.
+5. **Labels are frozen once reviewed.** Regenerating a label set invalidates
+   every scoreboard row above it. If it must happen, the scoreboard starts a new
+   block with the reason.
+
+---
+
+## What is measured
+
+Two tiers, scored separately. They test different things and neither substitutes
+for the other.
+
+### Tier A — Resolution (regression guard)
+
+The five existing sets, unchanged, scored by `scripts/eval_against_labels.py`:
+`eval_dirty_cases_1/2/3`, `adversarial_cases_codex_3`, `adversarial_cases_codex_4`.
+
+These are row-level string corruptions of registered names — typos,
+abbreviations, quadrant swaps. That is exactly the error mode described by the
+project sponsor, so they are a fair typo-tolerance test and they stay. Their job
+now is to prove that clustering work did not break resolution.
+
+*Recorded as:* pass counts **plus** the set of `complaint_id`s whose decision
+changed since the previous row.
+
+### Tier B — Clustering (the new outcome)
+
+Scored against a frozen label file. Schema:
+
+```
+row_id, entered_name, entered_address, true_brand_id, true_location_entity_id, source
+```
+
+- `true_brand_id` — generated brand key (`BRAND_SAFEWAY`). No registry field
+  holds brand; this is the label being created.
+- `true_location_entity_id` — registry `entity_id`, or blank where the row is
+  brand-only.
+- `source` — `registry_derived` | `hand_labeled` | `synthetic`. Metrics are also
+  broken out by source, because the sources have different weaknesses.
+
+**Brand tier — the headline.** Over all pairs of rows:
+
+| Metric | Definition | Why it matters |
+|---|---|---|
+| **Wrong-merge rate** | 1 − pairwise precision | Two different businesses counted as one. Inflates a count supporting legal action. The dangerous direction. |
+| **Missed-merge rate** | 1 − pairwise recall | Variants left apart. Undercounts — i.e. no better than today. The direction that means no value was added. |
+| **Count-exact %** | brands whose reported complaint count equals the true count | The demo-legible number. This is the StubHub claim. |
+| **Max overcount** | largest single `reported − true` | The worst-case version of the dangerous direction. One bad merge on a big brand is the headline risk. |
+
+Report all four. Never combine them into an F1.
+
+**Location tier.** Within each brand cluster, the existing row-level check: does
+the row carry the right `entity_id`. Reuses Tier A's comparison logic.
+
+**Health signals.** Not pass/fail, but recorded every run — they say whether the
+clusters are coherent, which the four brand metrics alone cannot:
+
+| Signal | Meaning |
+|---|---|
+| Unknown-bucket rate | rows with no determinable location, routed to REVIEW. High is honest, not necessarily bad. |
+| Spot-check disagreement rate | sub-clusters where sampled members resolved differently from the representative. **A direct measure of how often clustering is wrong.** |
+| Derived-label share | clusters labelled from their own contents rather than the registry. This is the share of the file the registry cannot reach — for this project, expected to be large. |
+| Stem-conflict flags | brand clusters whose sub-clusters resolve to `entity_id`s sharing no name stem. Candidate wrong merges. |
+
+### Tier C — Effort
+
+The sponsor named two benefits, not one: *"tasks that take humans a lot of time,
+**or** where manual entry opens up a lot of errors."* Tiers A and B measure only
+the second. This measures the first.
+
+| Quantity | Source |
+|---|---|
+| Lookups avoided | rows − resolution decisions actually made (46 rows → 1 decision saves 45) |
+| Residual queue | rows still needing a human, i.e. REVIEW + `UNKNOWN` + flagged sub-clusters |
+| Hours saved | lookups avoided × assumed seconds per manual lookup |
+
+**The seconds-per-lookup figure is an assumption, not a measurement, and must be
+stated as one every time the number is used.** Nobody at OAG has been timed doing
+this. Report it as "at X seconds per lookup, this is Y hours" — never as a bare
+hours figure. An unfounded number in front of the sponsor is worse than no
+number, and the residual queue must always be reported alongside the saving, or
+the claim is only half the picture.
+
+**Determinism is a gate, not a metric.** Re-running on identical input must
+produce byte-identical clusters. Non-deterministic output makes every per-row
+diff noisy and the scoreboard unreadable, so a run that fails this is not
+scoreable at all.
+
+### Known gaps in the labels
+
+- **`registry_derived` rows contain no typos.** Registry names are
+  professionally entered. This set tests brand grouping and formatting drift; it
+  does not test misspellings. Tier A covers those.
+- **Registry naming is not complaint-entry naming.** `SAFEWAY 1177` is not what
+  a consumer types. Closing this needs a `hand_labeled` set — open, owned by the
+  project author, tracked in `ROADMAP.md`.
+- **Circularity risk.** Generated groups must be human-reviewed before freezing.
+  A label set derived by the same rule the clusterer uses proves only that the
+  rule equals itself.
+
+---
+
+## Scoreboard
+
+One row per completed task. Append only; never edit a row above yours.
+
+| # | Task | Date | Tier A pass | Tier A rows changed | Wrong-merge | Missed-merge | Count-exact | Max overcount | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | *baseline, pre-clustering* | 2026-07-26 | 44/45, 45/45, 21/21, 84/90, 46/50 | — | n/a | n/a | n/a | n/a | Tier B does not exist yet. Embedding layer contributes 0 rows. |
+| 1 | Task A — cluster eval harness | 2026-07-26 | 44/45, 45/45, 21/21, 84/90, 46/50 | none | n/a | n/a | n/a | n/a | See notes below. |
+
+### Block 2 — labels rebuilt after the `entity_id` re-key
+
+**Rule 5 block break.** `cluster_labels_v1.csv` was regenerated, so rows 0–1
+above describe a different label file and their Tier B figures do not compare
+to anything below. Reason: the re-key changed every `entity_id`, and the Task A
+builder sampled its 400 distractor brands by striding over rows *sorted by
+`entity_id`* — so it selected a different 400 businesses. That id-dependence is
+fixed (both the distractor sample and the within-brand ordering now sort on
+name + address), and the builder is verified byte-stable across repeated runs.
+
+**Label file now: 1,605 rows, 661 brands, 98 blank-location rows (6.1%),
+`registry_derived` 1,507 / `synthetic` 98. md5 `bafe54bb`.**
+
+| # | Task | Date | Tier A pass | Tier A rows changed | Wrong-merge | Missed-merge | Count-exact | Max overcount | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| 2 | `entity_id` re-key + label rebuild | 2026-07-26 | 44/45, 45/45, 21/21, 84/90, 46/50 | none | 0.01% | 14.31% | 95.76% | 1 | Tier B columns are the `stem` baseline on the new file, i.e. the bar — not a clusterer result. See notes. |
+| 3 | Task B — two-tier clustering pass | 2026-07-27 | 44/45, 45/45, 21/21, 84/90, 46/50 | none | 0.58% | 13.28% | 95.16% | 9 | Implemented `src/clustering.py`. Beats stem baseline missed-merge (13.28% vs 14.31%). Determinism gate PASS. 94.90% brand-only attach. |
+| 4 | Task B — review fixes: real WRatio gate, trigram floor scaled to short stems, corpus-generic-token rework | 2026-07-27 | 44/45, 45/45, 21/21, 84/90, 46/50 | none | **0.98%** | **4.55%** | **89.26%** | 9 | See "Row 4 notes" below — **this trades wrong-merge and count-exact for missed-merge; it is not a strict win over row 3 and must not be read as one.** `compute_corpus_generic_tokens` no longer classifies CVS/STARBUCKS/SAFEWAY/TARGET/T-MOBILE (~10+ brands) as generic vocabulary; `fuzz.WRatio` now genuinely gates the merge decision (previously named but unused); `min_shared_trigrams` scales to the shorter stem so 3-char stems aren't required to match 2 trigrams from a 1-trigram string. Demo file `data/synthetic/sample_complaints.csv`: 40 rows → 31 brand clusters (was 35 pre-fix). Tests: 227 passed (was 219). Determinism gate PASS (byte-identical re-run verified). |
+
+Re-baselined on the new file:
+
+| Baseline | Wrong-merge | Missed-merge | Count-exact | Max overcount |
+|---|---|---|---|---|
+| `oracle` | 0% | 0% | 100.00% | 0 |
+| `none` | 0% | 100% | 60.51% | 0 |
+| `all` | 99.20% | 0% | 0.00% | 1604 |
+| `stem` | **0.01%** | **14.31%** | **95.76%** | 1 |
+
+**Target for Task B is now: beat 14.31% missed-merge while holding wrong-merge
+at 0%.** Note `stem` is no longer at 0% — the new distractor sample contains
+address-shaped company names (`1314 9TH STREET LLC`, `STEUART 40TH STREET LLC`)
+that the stem rule strips to nothing distinctive and merges. That is a real
+wrong merge by the bar itself, and Task B is expected to avoid it.
+
+**Policy changed 2026-07-27 — see Row 4 notes below.** The line above is left
+as originally written so the history stays legible. It no longer governs: the
+project owner was shown row 4's numbers and explicitly authorized spending
+wrong-merge to buy down missed-merge, with a ceiling of **1.10% wrong-merge**.
+Wrong-merge is still bounded, just no longer at 0%.
+
+**Row 4 notes.**
+
+Row 3's fixes (see its Notes cell) landed the same day they were reviewed, and
+the review found row 3's own writeup had overstated things — see
+`docs/TASK_B_COMPLETION_REPORT.md`'s "Corrections (2026-07-27)" section. Row 4
+is the re-measurement after the fixes, and it must be read as a trade, not a
+win:
+
+- **Missed-merge improved substantially: 13.28% → 4.55%**, a wide margin over
+  both row 3 and the 14.31% stem bar. This is the genuine result.
+- **Wrong-merge moved 0.58% → 0.98%**, and **count-exact moved 95.16% →
+  89.26%** — the standing 0%-wrong-merge target above was relaxed to buy that
+  missed-merge improvement, not held.
+- **This trade was shown to the project owner and explicitly authorized on
+  2026-07-27, with a ceiling of 1.10% wrong-merge.** 0.98% is under that
+  ceiling; it is not headroom to spend further without going back to the
+  owner.
+- Do not report 4.55% missed-merge without also reporting 0.98% wrong-merge in
+  the same breath. Reporting one without the other is the exact error this
+  correction pass exists to fix (row 3's "beats stem baseline!" framing did
+  this).
+
+*What changed in the code, and why it moved these four numbers together
+(all three fixes touch the same merge decision, so their individual
+contributions were not isolated):*
+
+- `compute_corpus_generic_tokens` (`src/clustering.py`) previously classified
+  any token appearing in ≥4 unique names as generic vocabulary, which conflated
+  FREQUENT with GENERIC and misclassified real, distinctive multi-location
+  brands — CVS, STARBUCKS, SAFEWAY, TARGET, T-MOBILE, and roughly ten others —
+  as non-distinctive. Treating a brand token as generic suppresses merges of
+  that brand's own variants (drives missed-merge up) while doing nothing to
+  stop merges between unrelated businesses that happen to share it (does not
+  help wrong-merge). Fixing this is the largest contributor to the
+  missed-merge drop, and the reason count-exact and wrong-merge also moved:
+  previously-isolated CVS/STARBUCKS/etc. variants now correctly join their
+  brand cluster, which is more exposure to a wrong merge, not less.
+- `fuzz.WRatio` is now genuinely consulted in the merge decision, inside
+  `cluster_records()` (`src/clustering.py`): `max(sort_score, ratio_score,
+  compact_sim, w_score)` — where `w_score = fuzz.WRatio(...)` — is checked
+  against `wratio_floor`. Before this fix the parameter existed but the
+  decision only used `fuzz.ratio`/`fuzz.token_sort_ratio`, so `wratio_floor`
+  gated nothing. WRatio is more permissive on reordered/partial-token names,
+  which is additional missed-merge recovery and additional wrong-merge
+  surface at the same time.
+- `min_shared_trigrams` now scales to the shorter stem (`min(floor,
+  len(seed_trigrams), len(cand_trigrams))`) rather than a flat floor of 2. A
+  3-character stem produces exactly one trigram and could never satisfy a flat
+  requirement of 2, so short-stem names were categorically excluded from
+  candidacy regardless of how well they'd score. This only affects which pairs
+  are *considered*, not the merge threshold itself.
+
+*Reproduced 2026-07-27* with:
+
+```bash
+.venv/bin/python -c "
+import csv
+from pathlib import Path
+from src.clustering import cluster_records
+labels = list(csv.DictReader(Path('data/eval/cluster_labels_v1.csv').open()))
+results = cluster_records(labels)
+with Path('/tmp/d_eval.csv').open('w', newline='') as f:
+    w = csv.DictWriter(f, fieldnames=['row_id','brand_cluster','sub_cluster','entity_id'])
+    w.writeheader()
+    for r in results:
+        w.writerow({'row_id': r['row_id'], 'brand_cluster': r['brand_cluster'], 'sub_cluster': r['sub_cluster'], 'entity_id': ''})
+" && .venv/bin/python -m scripts.score_clusters --clusters /tmp/d_eval.csv
+```
+
+Output: wrong-merge 0.98%, missed-merge 4.55%, count-exact 89.26%, max
+overcount 9, determinism PASS (byte-identical on repeated run). Tier A: same
+five pass counts as row 3, same failing `complaint_id`s (`C028`, `C631`/`C724`,
+`C666`/`C745`, `C667`, `C669`/`C747`, `C682`, `C686`/`C750`) — `none` changed,
+consistent with `process_complaints()` being untouched by these fixes. Tests:
+227 passed (`.venv/bin/pytest -q`), up from 219 at row 3.
+
+**Row 2 notes.**
+
+**This row edits eval CSVs, which rule 2 forbids a build session from doing.**
+It was authorised explicitly, and it is a *re-keying*, not a relabelling: no
+row's meaning changed, only the string used to point at it. Every metric above
+is bit-for-bit identical across the migration, which is the evidence that
+claim is true rather than merely asserted.
+
+*What changed.* `entity_id` was a row number —
+`[f"B{n:05d}" for n in range(1, len(bbl_new) + 1)]`. Roadmap item 3 adds 36,999
+rental-housing rows, which would have shifted every id while all five Tier A
+sets, `cluster_labels_v1.csv` and 76 hardcoded ids in tests kept pointing at
+the old numbers. Nothing would have errored; the evals would simply have
+reported a collapse that was really a renumbering. Ids are now
+`sha256(name|address)[:12]` behind the original `B`/`D` prefix
+(`src/entity_ids.py`), applied by `scripts/rekey_entity_ids.py` across 2,971
+references in 11 files. `B00001` → `B79310e3bcd3c`.
+
+*Two bugs the verification caught*, both in the re-key itself and both found by
+simulating item 3 rather than by reasoning about it:
+
+- At 8 hex digits, adding 36,999 rows changed **2 of 16,080** existing ids. A
+  new row that hash-collides with an existing one takes the base id and bumps
+  the existing row to `-2`. Fixed by sizing the hash so collisions effectively
+  cannot happen (12 digits, ~5e-6 expected colliding pairs at 53k rows), not by
+  trusting the collision path.
+- Ranking collisions by `sorted(set(keys))` silently merged rows whose
+  normalized keys are *identical*, emitting one id for two rows. The registry
+  has two such pairs — `ALL-STAR TOWING Inc.`/`INC.` and
+  `SPECTRUM MANAGEMENT, LLC.` at `12th`/`12TH` — filed twice differing only in
+  case. They keep two distinct ids; **deduplicating the registry is a separate
+  decision** that would change what the eval sets measure.
+
+*Verified:* +36,999 and +200,000 rows, under three different orderings
+(name-sorted, reversed, original), **0 ids changed**. Under the old scheme the
+same simulation changed all 16,080. `tests/test_entity_ids.py` holds the
+property; 211 unit tests pass.
+
+*A third defect, in Task A's builder rather than the re-key.* Regenerating the
+labels after the migration produced 660 brands where row 1 recorded 658 — the
+distractor sample was ordered by `entity_id`, so re-keying silently reselected
+it. Fixed by ordering on name + address; the builder no longer depends on how
+the registry is keyed at all. **Roadmap item 3 will still change this label
+set** — it is derived from the registry, and adding 36,999 rows changes what
+there is to sample. That is rule 5 working as intended, not a bug: item 3
+starts a new block.
+
+*Stale caches deleted*, not rewritten: `data/cache/registry_embeddings*`. The
+embedding cache stores a parallel id list and checks freshness with a hash of
+*names*, which a re-key does not change — so it would have kept serving ids
+that no longer exist while believing itself current. It regenerates on demand.
+
+*One dangling reference left alone:* `B99999` in `tests/test_disambiguate.py`
+is a synthetic fixture in a self-contained DataFrame, not a registry row.
+
+**Row 1 notes.**
+
+*Label file.* `data/eval/cluster_labels_v1.csv` — **1,605 rows, 658 brands, 98
+blank-location rows (6.1%)**; by source `registry_derived` 1,507 / `synthetic`
+98. Frozen. Built by `scripts/build_cluster_labels.py`, scored by
+`scripts/score_clusters.py`. Neither touches `scripts/eval_against_labels.py`.
+
+*Tier A.* Unchanged from row 0, no `complaint_id` changed decision. Expected —
+this task adds files and edits no `src/`.
+
+*Derivation rule.* Exact token-prefix containment, deliberately not TASK_B's
+mechanisms (no trigram blocking, no centroid admission, no corpus document
+frequency, no similarity scoring). A prefix that is not itself a registry name
+is also a root when members add only store numbers or corporate wrappers —
+without that, SAFEWAY (16 rows), CVS (47), 7-ELEVEN (23), TARGET, WALGREENS,
+GIANT FOOD and TRADER JOE'S all produce no group, because the registry holds
+`SAFEWAY 1177` but no bare `SAFEWAY`.
+
+*Human review.* 280 candidate groups went to the project author. Confirmed
+2026-07-26: 14 groups dropped where a shared lead token is not a shared brand
+(`CAFE` swept up CAFE ALICE / CAFE BERLIN, `PHO` swept up unrelated
+restaurants, `SQUARE` swept up lot-number real-estate shells) — 102 of 1,209
+rows. `GIANT LIQUORS` excluded from `GIANT`. Six groups merged that the exact
+rule cannot join: `MCDONALDS`→`MCDONALD'S`, `CVS/PHARMACY` and `CVS PHARMACY`
+→`CVS`, `WALGREEN`→`WALGREENS`.
+
+*Brand granularity — decided 2026-07-26.* **Split by legal entity, not by
+consumer-facing name.** `T-MOBILE FINANCIAL`, `T-MOBILE LEASING` and
+`T-MOBILE NORTHEAST` are three brands, not one; `CHIPOTLE MEXICAN GRILL OF
+COLORADO LLC` is its own brand. Implemented as: a name that is itself
+registered several ways becomes its own root. Two hand corrections were needed
+because that proxy is imperfect in both directions — it over-split `STARBUCKS` /
+`STARBUCKS COFFEE` / `STARBUCKS COFFEE COMPANY`, which are spellings of one
+registrant rather than separate business lines (re-merged), and it could not
+see the Chipotle franchisee, which is not registered several ways (split by
+hand). **A clusterer that groups `T-Mobile Leasing` with `T-Mobile` scores a
+wrong merge here.** That is the labels' choice, not a defect.
+
+*Blank-location rows.* One per brand with **3+** locations. TASK_B's `UNKNOWN`
+rule fires at more than one location, so 2 is the spec-faithful floor; held at
+3 to keep constructed rows to 6.1% of a frozen set rather than 14.5%. **Known
+gap: the exactly-two-locations case has no brand-only row.**
+
+*One-row distractor brands.* 400 un-grouped registry rows carried as one-row
+brands. They add no true pairs, only opportunities to merge wrongly — without
+them the wrong-merge rate can only see over-merging between labelled brands,
+and a clusterer sweeping half the registry into one bucket would still score
+well. Rows whose lead token is claimed by a kept brand are skipped rather than
+labelled separate brands: `SAFEWAYCOM` is arguably Safeway, and penalising a
+merge there would score a judgment call the labels never made.
+
+*Scorer validated against four baselines*, kept in `scripts/baseline_clusters.py`
+so these numbers are reproducible and not just asserted here. The metrics are
+therefore known to move in the right directions before anything is measured
+with them:
+
+| Baseline | Wrong-merge | Missed-merge | Count-exact | Max overcount |
+|---|---|---|---|---|
+| `oracle` (the labels) | 0% | 0% | 100.00% | 0 |
+| `none` (no merging) | 0% | 100% | 59.88% | 0 |
+| `all` (one cluster) | 99.20% | 0% | 0.00% | 1604 |
+| `stem` (strip suffixes, exact match) | **0%** | **14.30%** | **96.05%** | 0 |
+
+`none`'s 59.88% count-exact is exactly the 400 one-row distractor brands — a
+clusterer that does nothing is already "right" about every brand that has only
+one row, which is why count-exact is never read alone.
+
+**Target for Task B, decided 2026-07-26: hold wrong-merge at 0%, beat 14.30%
+missed-merge.** Wrong-merge is a hard constraint, not one side of a trade —
+`ROADMAP.md` records why, and why 0%/0% is unreachable in principle so nobody
+tunes toward it.
+
+**Superseded 2026-07-27 — see Row 4 notes above.** Left as originally decided
+for the history. The project owner subsequently reviewed row 4's measured
+numbers and authorized relaxing this from a 0% hard constraint to a bounded
+one: wrong-merge may spend up to **1.10%** to buy down missed-merge. "Hard
+constraint" now means the 1.10% ceiling, not 0%.
+
+*The `stem` row is the bar TASK_B has to beat, and it is a high one.* Its
+residual 14.30% is where a stem rule cannot reach: punctuation variants
+(`MCDONALD'S` vs `MCDONALDS`, `CVS` vs `CVS/PHARMACY`), sub-brand qualifiers
+(`CAVA` vs `CAVA MEZZE GRILL`, `STREETS MARKET` vs `STREETS MARKET & CAFE`),
+and the brand-only rows (92.86% attach, 18.18% missed on synthetic pairs). A
+clusterer scoring near 14.30% has demonstrated nothing that
+strip-the-suffixes-and-exact-match does not already do.
+
+*Determinism.* Re-running the label build is byte-identical (md5
+`b4980e5d`). `score_clusters.py --determinism-check` compares two runs and
+fails the gate on any difference.
+
+*Known gap, recorded not solved.* `registry_derived` rows contain **no typos** —
+registry names are professionally entered. This set tests brand grouping and
+formatting drift, not misspellings, and `sutbhub` is the case that matters
+most. Tier A covers typo tolerance at row level. Closing it needs a
+`hand_labeled` set, open in `ROADMAP.md` and owned by the project author.
+
+*Second known gap.* No national brand in this set is absent from the registry,
+because the set is derived from the registry. The StubHub case — the roadmap's
+headline — is therefore **not represented in Tier B labels**. Tier B measures
+whether clustering groups variants correctly; it does not yet measure the
+capability that motivated cluster-first.
+
+Record the health signals and the four `TASK_B` knobs (trigram size, min shared
+trigrams, WRatio floor, spot-check size) in Notes. A metric that moved without a
+knob moving is the interesting case.
+
+**Filling a row:** Tier A pass is the five sets in the order listed above. "Rows
+changed" is the `complaint_id` list, not a count — if it is long, link a file.
+Tier B columns stay `n/a` until Task A lands. Notes carries anything a future
+session would be wrong without.
+
+### Block 3 — registry rebuilt to 57,516 rows (housing included) between row 4 and this row, unrecorded
+
+**Rule 5 block break.** The registry (`data/reference/dc_businesses.csv`) grew
+from 18,048 to 57,516 rows and `GENERIC_TOKEN_MIN_ROWS` moved 15→50 (ROADMAP
+items 3 and 4, both marked "Completed 2026-07-28") in the gap after row 4,
+with no scoreboard row recorded for either change — a violation of Rule 1,
+caught only when this session ran the standard verification before trusting
+an unrelated fix. Tier A/B numbers below are not comparable to row 4; they are
+the first measurement against the new registry, not a result of this row's
+own code change.
+
+| # | Task | Date | Tier A pass | Tier A rows changed | Wrong-merge | Missed-merge | Count-exact | Max overcount | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| 5 | `app.py` `normalize_name` import fix + `normalize_name` slash-tokenization fix (`src/clean_names.py`) | 2026-07-28 | 29/45, 25/45, 14/21, 60/90, 32/50 | none (vs. this row's own before-state; **not** vs. row 4 — see Block 3 and Row 5 notes) | 0.95% (was 0.98%) | **0.32%** (was 4.55%) | 89.11% (was 89.26%) | 9 | See "Row 5 notes" below. Tests: 230 passed (227 + 3 new in `tests/test_app.py`). |
+
+**Row 5 notes.**
+
+*What this row's own code change did (isolated, verified by reverting and
+re-running before touching anything else):*
+
+- **`app.py`**: added the missing `from src.clean_names import normalize_name`
+  import. `registry_choices()`/`search_registry()` (the "Review a batch" →
+  "None of these — let me search" fallback) called `normalize_name()` without
+  ever importing it — a `NameError` on first use, invisible because
+  `tests/test_app.py` didn't exist. Added (3 tests), confirmed they fail with
+  the exact original `NameError` when the import is removed and pass with it
+  restored.
+- **`src/clean_names.py::normalize_name`**: a `/` between non-digit tokens
+  (`"CVS/PHARMACY #10415"`) was never split — only `_DIGIT_SEPARATOR_RE`
+  (digit/digit `/`) and the `[,#]` punctuation pass touched it, so
+  `"CVS/PHARMACY"` stayed one unsplittable token, varying further with the
+  source data's inconsistent spacing (`"CVS/ PHARMACY"`, `"CVS /PHARMACY"`).
+  Added `/` to the punctuation-collapse regex. Every downstream tokenizer
+  calls `normalize_name(...).split()` (`token_document_frequency`,
+  `clustering.py`, `disambiguate.py`, `aliases.py`), so this is a single fix
+  point.
+
+*Verified in isolation* — reverted the one-line change, captured a per-row
+Tier A snapshot (all five sets) and a Tier B run, reapplied the change,
+recaptured both, diffed:
+
+- **Tier A: byte-identical.** `diff` on the captured `entity_id`/`confidence`/
+  `pass` columns across all five sets returned no differences. Zero rows
+  changed in either direction — the fix is Tier-A-neutral, not a Tier A win.
+- **Tier B: missed-merge 4.55% → 0.32%, wrong-merge 0.98% → 0.95%, count-exact
+  89.26% → 89.11%, max overcount unchanged at 9.** The missed-merge drop is
+  the real result and is a clean win (no wrong-merge cost). Mechanism,
+  confirmed directly: `token_document_frequency` (`clean_names.py`) already
+  deduplicates by *distinct normalized name string*, so it was unaffected —
+  `CVS` measures 4 distinct name-shapes before and after this fix, by design,
+  not by accident (correction to a claim made earlier this session — see
+  below). The actual effect is in `clustering.py`'s Stage 0a brand
+  clustering, which tokenizes raw complaint/registry strings directly: rows
+  entered as `"CVS/PHARMACY"` now share the `"CVS"` token with rows entered
+  as bare `"CVS"`, which is what guardrail 6 (shared distinctive token)
+  requires to admit a merge. Before the fix, slash-fused variants were
+  invisible to that check and stayed in separate brand clusters.
+- **Correction to this session's own earlier read:** the diagnostic report
+  that preceded this fix characterized `GENERIC_TOKEN_MIN_ROWS=50` landing
+  CVS as non-generic as happening "by accident of an already-broken token
+  count." That's wrong — `token_document_frequency`'s distinct-name dedup is
+  intentional and already correct (see its own docstring), and CVS's count
+  of 4 is unaffected by the slash fix in either direction. The slash bug is
+  real and worth fixing, but its effect is on clustering's merge criterion,
+  not on the generic-token floor calibration.
+
+*What this row's own change did not do:* it did not touch, measure, or
+attempt to fix the pre-existing regression described in Block 3's numbers
+above (29/45 etc. vs row 4's 44/45 etc.). That regression predates this
+session's fix and is unrelated to it — see the flag raised to the project
+owner alongside this row.
+
+**Known gap, not fixed by this row:** the Tier A pass-rate collapse in the
+numbers above (e.g. `eval_dirty_cases_1` 44/45 → 29/45) was traced far enough
+to identify a mechanism — see the flag raised outside this file — but not
+fixed. Recorded here per Rule 1 rather than left unmeasured a second time.
+
+### Block 4 — registry rebuild and generic-token floor reverted
+
+**Rule 5 block break.** At the project owner's explicit request, ROADMAP
+items 3 and 4 (registry rebuild to 57,516 rows; `GENERIC_TOKEN_MIN_ROWS`
+50) were reverted the same day they landed, once Block 3's regression was
+traced. `data/reference/dc_businesses.csv` is back to 18,048 rows (filtered
+to exclude `Housing: Residential`/`Housing: Transient`, matching the
+pre-item-3 filter) and `GENERIC_TOKEN_MIN_ROWS` is back to 15
+(`src/config.py`). Tier B's `cluster_labels_v1.csv` was frozen against the
+18,048-row registry originally, so Block 3/4's Tier B numbers are directly
+comparable again (they don't touch the live registry for Stage 0a).
+
+| # | Task | Date | Tier A pass | Tier A rows changed | Wrong-merge | Missed-merge | Count-exact | Max overcount | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| 6 | Revert registry rebuild (item 3) + generic-token floor (item 4) back to pre-2026-07-28 state | 2026-07-28 | 40/45, 43/45, 21/21, 84/90, 46/50 | see Row 6 notes | 0.95% | 0.32% | 89.11% | 9 | Sets 3/4/5 now exactly match row 4 (21/21, 84/90, 46/50). Sets 1/2 recovered from 29/45→40/45 and 25/45→43/45 but not fully to row 4's 44/45/45/45 — see Row 6 notes for the residual gap. Tests: 230 passed. |
+| 7 | Design A unaccounted-known-distinctive-token guard (`src/disambiguate.py`, `disambiguate_by_address`) | 2026-07-28 | 44/45, 45/45, 21/21, 84/90, 46/50 | none (byte-identical per-`complaint_id` diff, all five sets) | 0.95% | 0.32% | 89.11% | 9 | Guard fired **0/251** Tier A labeled rows (census below). Tests: 274 passed (was 260, +14 new). See "Row 7 notes" below. |
+
+**Row 6 notes.**
+
+*What was reverted, and how, given there is no git and no backup of the
+literal pre-rebuild file existed:*
+
+- **Registry.** No byte-for-byte backup of the original 18,048-row file
+  existed anywhere (checked `data/reference/`, `data/raw/`, `docs/archive/`,
+  `output/`). The current 57,516-row file was backed up first (
+  `data/reference/dc_businesses_with_housing_2026-07-28.csv`, kept, not
+  deleted). Regeneration by re-running `build_reference_from_bbl.py` was
+  tried and abandoned: the script reads whatever is *currently* at
+  `data/reference/dc_businesses.csv` as its base and only ever adds rows —
+  it never re-derives from scratch — so running it again would have made
+  the file larger, not reverted it (confirmed: a dry run produced 73,593
+  rows). This same append-only design is what produced ~16,033 exact
+  duplicate rows during item 3's original landing (every duplicate is a
+  full-row clone sharing one `entity_id`, confirmed with `drop_duplicates`
+  — not a same-id-different-content collision). Instead, reverted
+  surgically: filtered the live file to `business_type` not in
+  `{Housing: Residential, Housing: Transient}` and dropped exact-duplicate
+  rows. Result: **exactly 18,048 rows** — matching the documented original
+  size, and strong evidence the surgical filter reproduced the original
+  set correctly (the two numbers have no reason to coincide otherwise).
+- **`GENERIC_TOKEN_MIN_ROWS`**: 50 → 15. Directly re-measured rather than
+  assumed: at 18,048 rows, with the `normalize_name` "/" fix from row 5 kept
+  (not reverted — it's an unrelated, independently-verified improvement),
+  every real brand token sits at 2-8 and the lowest generic-vocabulary token
+  at 178+, wide margin either side of both 15 and 50. See `ROADMAP.md` item
+  4's revert note for the full figures.
+
+*Verified:*
+
+- **230 unit tests pass** (unchanged from row 5 — the test file's larger
+  filler-row counts, added when the floor was raised to 50, remain valid at
+  15; not reverted, since nothing required it).
+- **Tier A, full per-row characterization, not just totals:**
+  `eval_dirty_cases_3`, both adversarial sets are **exact matches** to row 4
+  (21/21, 84/90, 46/50 — same pass counts; not independently diffed row-by-row
+  against row 4's snapshot since row 4 predates this session's snapshot
+  tooling, but the counts landing exactly on three separate sets is strong
+  evidence). `eval_dirty_cases_1`/`_2` recovered from 29/45→40/45 and
+  25/45→43/45 (were 44/45 and 45/45 at row 4).
+- **Residual gap, traced but not fixed:** the remaining failures in sets 1/2
+  are `C002`/`C003`/`C036`/`C037`/`C107`/`C131`, all real CVS locations
+  (`Bd2eda04e9525` = "CVS #2104", 5013 Connecticut Ave NW; `Bfcc0473e7b66` =
+  "CVS#1338", 661 Pennsylvania Ave SE — neither has a "/" in its name, so
+  this is unrelated to row 5's fix) that resolved HIGH at row 4 and now land
+  REVIEW. `C028` (Anacostia, `multi_tenant_building_wrong_match`) is the
+  pre-existing documented edge case, not new. Since these two specific CVS
+  rows' underlying registry content is unrelated to housing or the
+  generic-token floor, something about their address-matching changed
+  between row 4's build and this one that wasn't tracked down — flagged for
+  a future session rather than chased further here, since the item the
+  project owner asked for (undo the housing rebuild) is otherwise complete
+  and verified.
+- **Tier B unchanged from row 5** (0.95%/0.32%/89.11%/9) — expected, since
+  Stage 0a clustering scores `cluster_labels_v1.csv` against itself and
+  never touches the live registry file.
+
+**Row 7 notes.**
+
+*What changed in the code.* `src/disambiguate.py` only. Added
+`_has_unaccounted_known_distinctive_token(entered_name, candidate_name,
+doc_freq)`: for each entered token with `doc_freq >= 1` (i.e. known to the
+registry, not the complainant's own typo of the brand word), true iff no
+non-generic candidate token reaches `fuzz.ratio(...) >= _TOKEN_TYPO_THRESHOLD`
+against it. In `disambiguate_by_address`, immediately after `confidence`
+is set: if `confidence == "HIGH"` and `top_is_exact` is `False` and the
+helper returns `True`, `return None` instead of returning the HIGH result —
+closes the false positive where a fuzzy-only winner (admitted only via the
+typo fallback) was promoted to HIGH purely off an exact house-number match
+while leaving a second, unrelated, registry-known brand token unexplained.
+Real case: `"Tatte Vaker"` @ `"3601 Wisconsin Ave NW"` was
+`Be9dcf4e1d10c` / "Magic Maker Solutions, Inc" / **HIGH** (admitted only via
+`fuzz.ratio("VAKER","MAKER")==80.0`, with `TATTE` — a real, registry-known
+brand word — accounted for by nothing); now `entity_id=None` / **REVIEW**.
+Also replaced the stale "top_is_exact isn't factored in here" comment with
+one stating the new, narrower truth: exact overlap isn't required for every
+HIGH, but a fuzzy-only winner can't be HIGH while leaving a known
+non-generic entered token unaccounted for, and approved-mapping resolution
+remains a separate, earlier return path.
+
+*Registry fingerprint used for every number in this row* (identical file
+for before- and after-edit measurement):
+`data/reference/dc_businesses.csv` SHA1 `0f58cb9a18283b9e8df9e1767e4b21243882d255`,
+18,048 rows — the same file row 6 reverted to, so this row's Tier A/B are
+directly comparable to row 6's in registry terms.
+`src/disambiguate.py` SHA1 before this row's edit
+`f6b0f86527b2943a8dd2cd1f6c7b8004c71f92c6`, after
+`e103f4a25e601a3d5369e09243f9936ef439fb5e`.
+
+*Fresh-baseline note, not a silent reuse of either prior number.* The task
+brief for this row assumed a row-4-era Tier A baseline (44/45, 45/45, 21/21,
+84/90, 46/50); row 6 above — the actual last recorded scoreboard row — reads
+40/45, 43/45 with a documented residual CVS gap
+(`C002/C003/C036/C037/C107/C131`) plus `C028`. Rather than trust either
+number, this session captured a fresh pre-edit baseline against the current
+on-disk state before making any change. That fresh pre-edit measurement was
+**44/45, 45/45, 21/21, 84/90, 46/50** — full recovery from row 6's residual
+gap. Diffing the pre-edit and post-edit per-`complaint_id` snapshots (this
+row's own before/after) confirms the recovery predates this session's code
+change entirely: both snapshots are byte-identical to each other. Something
+between row 6 being recorded and this row's pre-edit baseline fixed the CVS
+gap without a scoreboard row — an unrecorded change, flagged here rather
+than chased, the same way Block 3 flagged its own unrecorded change. The six
+pre-existing `codex_3` failures (`C631, C666, C667, C669, C682, C686`) are
+unchanged in both position and count from before this row's edit.
+
+*Per-`complaint_id` diff, all five Tier A sets, before vs. after this row's
+edit:* byte-identical on `entity_id`, `confidence`, and `resolution_notes` —
+**zero rows changed**, in either direction.
+
+*Tier B, full clustered run* (`process_complaints_clustered` against all
+1,605 `cluster_labels_v1.csv` rows, i.e. resolution included, not just
+`cluster_records()`), before vs. after this row's edit: wrong-merge 0.95%,
+missed-merge 0.32%, count-exact 89.11%, max overcount 9, location accuracy
+83.73% (of 1598 rows), unknown-bucket 6.36%, spot-check-disagreement 83/1605
+rows (5.17%) — **all identical**, `score_clusters.py --determinism-check`
+gate **PASS** on the two runs, and the two runs' full per-`row_id` snapshots
+(`entity_id`/`confidence`/`resolution_notes`) are byte-identical. Expected
+per the reasoning above the row: this guard runs inside `disambiguate_by_address`,
+after `cluster_records()` has already fixed `brand_cluster`/`sub_cluster` —
+but location tier and spot-check-disagreement *do* call resolution
+per sub-cluster, so both were measured directly rather than assumed
+unaffected. The brand-tier-only `cluster_records()` reproduction (the
+command in row 4's notes above, entity_id left blank) also lands unchanged
+at 0.95%/0.32%/89.11%/9, as expected since it never calls
+`disambiguate_by_address` at all.
+
+*Guard-firing census.* Monkeypatched
+`_has_unaccounted_known_distinctive_token` and replayed all five Tier A
+sets (251 labeled rows total): **0 firings**.
+
+*Reachability.* `test_exact_overlap_resolves_mixed_tie_over_fuzzy_overlap`
+(mixed exact/fuzzy address-tie rule) and
+`test_approved_mapping_still_resolves_all_fuzzy_tie_when_exact_rule_declines`
+(approved-mapping tie-break) both still pass unmodified — both paths remain
+reachable, not dead code.
+
+*Nine real-registry regression cases*, `data/reference/dc_businesses.csv`
+(same fingerprint as above), all confirmed matching required results:
+`"Tatte Vaker"` @ `"3601 Wisconsin"` → REVIEW/None; @ `"3601 Wisconsin Ave
+NW"` → REVIEW/None; @ `"1545 Wisconsin Ave NW"` → `B84ed11084607`/HIGH; @
+`"Wisconsin Avenue"` → `B84ed11084607`/MEDIUM (mixed exact/fuzzy tie rule,
+unaffected); `"Wallgreens"` @ `"1325 14th St NW"` → `B6d48b7f6e50c`/HIGH;
+`"Targett"` @ `"3100 14th St NW"` → `B446616511d6c`/HIGH; `"Starbcuks"` @
+`"1501 Connecticut Ave NW"` → `B52e1bf275c90`/HIGH; `"Grubbs Pharmacy"` @
+`"326 E Capitol St NE"` → `D81f452a5e366`/HIGH; C122 `"Trader Joe's 25th
+NE"` @ `"1101 25th St NE"` → `B251170df4f17`/MEDIUM (fuzzy-only winner,
+guard correctly declines to touch a MEDIUM result).

@@ -1,0 +1,726 @@
+"""Review-queue logic for the reviewer app (`app.py`).
+
+The pipeline leaves 30-60% of rows at REVIEW/NO_MATCH by design — a
+deliberate posture for legal case data, where a false resolution corrupts a
+case permanently and an unnecessary REVIEW costs a reviewer ten seconds.
+That means the review queue is not an error list, it is the product, and
+this module is the part of it that can be unit-tested: bucketing rows by how
+they should be decided, assembling the candidate set for a row, turning the
+pipeline's machine verdicts into English, and storing decisions on disk so a
+half-finished review survives a closed browser tab.
+
+Nothing here re-decides anything. Every candidate offered to a reviewer
+comes from the pipeline's own output columns or from a name search against
+the registry; this module never sets a confidence or mints an entity_id.
+
+Kept out of app.py because Streamlit scripts can't be imported under pytest
+without executing their UI.
+"""
+
+import json
+import os
+from dataclasses import asdict, dataclass, field, fields
+from datetime import datetime, timezone
+
+import pandas as pd
+
+from src.aliases import expand_business_alias
+from src.clean_names import token_document_frequency
+from src.config import MEDIUM_SCORE_THRESHOLD
+from src.disambiguate import lacks_distinctive_name_evidence
+
+# --------------------------------------------------------------------------
+# Buckets
+#
+# Ordered by decidability: how much reviewer attention a row costs, cheapest
+# first. The queue is sorted by this order rather than by CSV row order so a
+# reviewer spends a finite hour on the rows where their judgement is worth
+# the most, and so the identically-shaped decisions arrive together instead
+# of interleaved (deciding twenty "which branch?" rows in a row is much
+# faster than twenty unrelated ones).
+# --------------------------------------------------------------------------
+
+BUCKET_CONFIRM = "confirm"
+BUCKET_CHOOSE = "choose"
+BUCKET_VERIFY = "verify"
+BUCKET_LEAD = "lead"
+BUCKET_SEARCH = "search"
+BUCKET_DISCARD = "discard"
+BUCKET_AUTO = "auto"
+
+QUEUE_ORDER = [
+    BUCKET_CONFIRM,
+    BUCKET_CHOOSE,
+    BUCKET_VERIFY,
+    BUCKET_LEAD,
+    BUCKET_SEARCH,
+    BUCKET_DISCARD,
+]
+
+BUCKET_LABELS = {
+    BUCKET_CONFIRM: "Confirm or reject one match",
+    BUCKET_CHOOSE: "Choose between locations",
+    BUCKET_VERIFY: "Quick check",
+    BUCKET_LEAD: "Follow up a lead",
+    BUCKET_SEARCH: "Search needed",
+    BUCKET_DISCARD: "Nothing to match",
+    BUCKET_AUTO: "Matched automatically",
+}
+
+BUCKET_BLURBS = {
+    BUCKET_CONFIRM: (
+        "The tool found a likely business but held it back because something "
+        "about the address didn't line up. Confirm it or reject it."
+    ),
+    BUCKET_CHOOSE: (
+        "Several registered businesses fit the name. Pick the one whose "
+        "address matches the complaint."
+    ),
+    BUCKET_VERIFY: (
+        "Already matched, but worth a glance — usually the street is right "
+        "and the building number isn't."
+    ),
+    BUCKET_LEAD: (
+        "No name match, but there is something registered at that address — "
+        "often the parent business a shop is licensed under."
+    ),
+    BUCKET_SEARCH: (
+        "The tool found nothing usable. Search the registry by hand, or mark "
+        "it unresolved."
+    ),
+    BUCKET_DISCARD: (
+        "No usable business name and no usable address. Normally these are "
+        "just dismissed."
+    ),
+    BUCKET_AUTO: "Matched with high confidence. No action needed.",
+}
+
+# What a reviewer can do with a row. "unresolved" is deliberately a
+# first-class outcome and not a failure state: a complaint that genuinely
+# names no identifiable business should end up marked as such, not forced
+# onto the nearest registry row.
+ACTION_ACCEPT = "accept"
+ACTION_CORRECT = "correct"
+ACTION_UNRESOLVED = "unresolved"
+ACTION_DISCARD = "discard"
+
+ACTION_LABELS = {
+    ACTION_ACCEPT: "Confirmed",
+    ACTION_CORRECT: "Corrected by reviewer",
+    ACTION_UNRESOLVED: "No match found",
+    ACTION_DISCARD: "Dismissed",
+}
+
+# --------------------------------------------------------------------------
+# Plain English
+#
+# The pipeline writes machine verdicts into resolution_notes. A paralegal
+# has no reason to know what "registry_address_unverifiable" means, and a
+# reviewer who can't tell why a row was held back can only rubber-stamp it.
+# --------------------------------------------------------------------------
+
+NOTE_EXPLANATIONS = {
+    "quadrant_conflict": (
+        "The name matches a registered business, but the quadrant doesn't — "
+        "the complaint says one of NW / NE / SE / SW and the registry says "
+        "another. DC reuses the same street numbers across all four "
+        "quadrants for completely unrelated addresses, so this is either a "
+        "typo or a different business entirely."
+    ),
+    "street_name_mismatch": (
+        "The complaint's street doesn't match the street this business is "
+        "registered on. Same-sounding DC street names (Maryland vs "
+        "Massachusetts, I St vs H St) are a common mix-up, but so is a "
+        "genuinely different business."
+    ),
+    "suffix_conflict": (
+        "The street name matches but the street type doesn't — the complaint "
+        "says one of St / Ave / Rd / Pl where the registry says another. "
+        "This is often a typo, but DC does have streets that exist in more "
+        "than one form."
+    ),
+    "registry_address_unverifiable": (
+        "This business's own registry record has no usable address, so there "
+        "was no way to confirm the match against the address on the "
+        "complaint. The name alone was not enough to accept it."
+    ),
+    "house_number_mismatch": (
+        "Right street, different building number. Usually a typo or an "
+        "approximate address, occasionally a different branch."
+    ),
+    "foursquare": (
+        "Identified with help from an outside business directory "
+        "(Foursquare), then confirmed against the registry address."
+    ),
+    "embedding": (
+        "Identified by meaning rather than spelling, then confirmed against "
+        "the registry address."
+    ),
+}
+
+
+@dataclass(frozen=True)
+class Candidate:
+    """One registry row a reviewer may pick for a complaint."""
+
+    entity_id: str
+    name: str
+    address: str
+    source: str
+    detail: str
+
+
+@dataclass
+class Decision:
+    """One reviewer's verdict on one complaint row."""
+
+    row_key: str
+    action: str
+    entity_id: str = ""
+    name: str = ""
+    address: str = ""
+    note: str = ""
+    reviewer: str = ""
+    decided_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat(timespec="seconds"))
+
+
+def _text(value) -> str:
+    """Normalize a cell to a stripped string, treating NaN/None as empty.
+
+    Pipeline output mixes "" and NaN in the same column depending on whether
+    a value came from process_complaints or from a merged enhancement pass,
+    so every read of an optional column goes through here.
+    """
+    if value is None:
+        return ""
+    if isinstance(value, float) and pd.isna(value):
+        return ""
+    if value is pd.NaT:
+        return ""
+    text = str(value).strip()
+    return "" if text.lower() in ("nan", "none", "<na>") else text
+
+
+def row_key(row, index) -> str:
+    """Stable per-row identity, so decisions survive a re-run of the pipeline.
+
+    Prefers the complaint's own ID; falls back to position for ad-hoc CSVs
+    that don't carry one.
+    """
+    complaint_id = _text(row.get("complaint_id"))
+    return complaint_id or f"row-{index}"
+
+
+# --------------------------------------------------------------------------
+# Bucketing
+# --------------------------------------------------------------------------
+
+
+@dataclass
+class ReviewContext:
+    """Registry-derived indexes needed to judge a candidate, built once.
+
+    token_document_frequency() walks all 18,048 registry rows, so it must not
+    be recomputed per complaint.
+    """
+
+    reference_df: pd.DataFrame
+    doc_freq: dict
+    by_id: dict
+
+    @classmethod
+    def build(cls, reference_df: pd.DataFrame) -> "ReviewContext":
+        return cls(
+            reference_df=reference_df,
+            doc_freq=token_document_frequency(reference_df),
+            by_id={row.entity_id: row for row in reference_df.itertuples(index=False)},
+        )
+
+
+def named_alternates(row, context: "ReviewContext" = None) -> list[Candidate]:
+    """Runner-up name matches from the pipeline output, real ones only.
+
+    Two filters, because a high WRatio score alone is not evidence:
+
+    1. Score at or above the pipeline's own MEDIUM cutoff. fuzzy_match always
+       returns its top N, so a row with no real match still carries
+       alternates in the 40s.
+    2. The pipeline's own `lacks_distinctive_name_evidence` guard. WRatio
+       scores whole strings, so partial-word overlap alone clears 80 — the
+       real registry hands "Maketto" an alternate literally named "M",
+       "Pupatella Pizza" gets "Manny and Olgas Pizza" (shared token: PIZZA),
+       and "Georgetown Cupcake" gets "Georgetown Public Affairs" (shared
+       token: a neighborhood name). Offering those to a reviewer is worse
+       than offering nothing: it invites a confident wrong pick on legal case
+       data. If the pipeline would not trust a name match, the queue does not
+       propose it.
+
+    Without a context the score filter still applies and the evidence filter
+    is skipped, so callers that only need bucketing stay cheap.
+    """
+    out = []
+    for i in (2, 3, 4):
+        name = _text(row.get(f"alt_name_{i}"))
+        entity_id = _text(row.get(f"alt_entity_id_{i}"))
+        if not name or not entity_id:
+            continue
+        raw_score = row.get(f"alt_score_{i}")
+        try:
+            score = float(raw_score)
+        except (TypeError, ValueError):
+            continue
+        if score < MEDIUM_SCORE_THRESHOLD:
+            continue
+        if context is not None:
+            reference_row = context.by_id.get(entity_id)
+            if reference_row is None:
+                continue
+            lookup_name = expand_business_alias(_text(row.get("entered_business_name")))
+            if lacks_distinctive_name_evidence(lookup_name, reference_row, context.doc_freq):
+                continue
+        out.append(
+            Candidate(
+                entity_id=entity_id,
+                name=name,
+                address=_text(row.get(f"alt_address_{i}")),
+                source="name_match",
+                detail=f"Similar name (match score {score:.0f})",
+            )
+        )
+    return out
+
+
+def parse_address_leads(text: str) -> list[tuple[str, str]]:
+    """Split the `address_registered_businesses` column into (name, entity_id).
+
+    The pipeline writes "NAME [ID]; NAME [ID]" and appends "(+N more)" when
+    it truncates a busy office tower; that tail carries no entity to offer,
+    so it's dropped here and surfaced separately in the UI.
+    """
+    leads = []
+    for chunk in _text(text).split(";"):
+        chunk = chunk.strip()
+        if not chunk or chunk.startswith("(+"):
+            continue
+        if chunk.endswith("]") and "[" in chunk:
+            name, _, tail = chunk.rpartition("[")
+            leads.append((name.strip(), tail[:-1].strip()))
+        else:
+            leads.append((chunk, ""))
+    return leads
+
+
+def classify_row(row, context: "ReviewContext" = None) -> str:
+    """Assign a row to the bucket describing how a human should decide it."""
+    confidence = _text(row.get("confidence"))
+    entity_id = _text(row.get("entity_id"))
+
+    if entity_id and confidence == "HIGH":
+        return BUCKET_AUTO
+    if entity_id:
+        # MEDIUM, or an enhancement pass's hard-capped result: resolved, but
+        # the pipeline itself asked for a human glance.
+        return BUCKET_VERIFY
+
+    # Everything below is unresolved (REVIEW / NO_MATCH).
+    if _text(row.get("suggested_entity_id")):
+        # The pipeline named an entity and a guardrail vetoed it. The reason
+        # is in resolution_notes, so this is a yes/no with the answer and the
+        # objection both on screen — the cheapest decision in the queue.
+        return BUCKET_CONFIRM
+    if named_alternates(row, context):
+        return BUCKET_CHOOSE
+    if (
+        _text(row.get("address_registered_businesses"))
+        or _text(row.get("foursquare_lead"))
+        or _text(row.get("embedding_lead"))
+    ):
+        return BUCKET_LEAD
+    if confidence == "NO_MATCH":
+        return BUCKET_DISCARD
+    return BUCKET_SEARCH
+
+
+def duplicate_complaint_ids(result_df: pd.DataFrame) -> list[str]:
+    """complaint_ids that appear on more than one row, in first-seen order.
+
+    Decisions are stored under the complaint's own ID, so a repeated ID would
+    make one row's verdict silently overwrite another's. This is not a
+    hypothetical for OAG data — one complaint naming several respondent
+    businesses is an ordinary shape for it — and on legal case data a
+    silently mis-attributed decision is exactly the failure this project
+    spends its guardrails avoiding. So it is detected, not assumed away.
+    """
+    if "complaint_id" not in result_df.columns:
+        return []
+    seen, repeated = set(), []
+    for value in result_df["complaint_id"]:
+        key = _text(value)
+        if not key:
+            continue
+        if key in seen and key not in repeated:
+            repeated.append(key)
+        seen.add(key)
+    return repeated
+
+
+def add_review_columns(result_df: pd.DataFrame, context: "ReviewContext" = None) -> pd.DataFrame:
+    """Attach `row_key` and `review_bucket` to a pipeline result frame."""
+    out = result_df.copy()
+    repeated = set(duplicate_complaint_ids(out))
+    keys, buckets = [], []
+    for position, (_, row) in enumerate(out.iterrows()):
+        key = row_key(row, position)
+        if key in repeated:
+            # Keep the two rows' decisions apart. Suffixing by position costs
+            # resumability only for the rows whose ID was never unique to
+            # begin with, and relies on the same stable-row-order assumption
+            # that row_key()'s own positional fallback already makes.
+            key = f"{key}#{position}"
+        keys.append(key)
+        buckets.append(classify_row(row, context))
+    out["row_key"] = keys
+    out["review_bucket"] = buckets
+    return out
+
+
+def queue_frame(result_df: pd.DataFrame, context: "ReviewContext" = None) -> pd.DataFrame:
+    """The rows needing a human, ordered cheapest-decision-first.
+
+    Ties inside a bucket keep the file's own order so a reviewer working
+    alongside the source spreadsheet isn't jumping around it at random.
+
+    `context` is forwarded to the bucketing pass for callers that hand over a
+    raw pipeline frame; without it, named_alternates skips its evidence
+    filter and a row can bucket differently here than in the app.
+    """
+    df = result_df if "review_bucket" in result_df.columns else add_review_columns(result_df, context)
+    queue = df[df["review_bucket"] != BUCKET_AUTO].copy()
+    if queue.empty:
+        return queue
+    rank = {bucket: i for i, bucket in enumerate(QUEUE_ORDER)}
+    queue["_rank"] = queue["review_bucket"].map(lambda b: rank.get(b, len(QUEUE_ORDER)))
+    queue["_pos"] = range(len(queue))
+    queue = queue.sort_values(["_rank", "_pos"]).drop(columns=["_rank", "_pos"])
+    return queue
+
+
+# --------------------------------------------------------------------------
+# Candidates
+# --------------------------------------------------------------------------
+
+
+def _registry_lookup(reference_df: pd.DataFrame, entity_id: str):
+    if not entity_id:
+        return None
+    hit = reference_df[reference_df["entity_id"] == entity_id]
+    return None if hit.empty else hit.iloc[0]
+
+
+def registry_address(reference_df: pd.DataFrame, entity_id: str) -> str:
+    row = _registry_lookup(reference_df, entity_id)
+    return "" if row is None else _text(row.get("address_line1"))
+
+
+def registry_name(reference_df: pd.DataFrame, entity_id: str) -> str:
+    row = _registry_lookup(reference_df, entity_id)
+    return "" if row is None else _text(row.get("registered_name"))
+
+
+def candidates_for_row(
+    row, reference_df: pd.DataFrame, context: "ReviewContext" = None
+) -> list[Candidate]:
+    """Every registry row worth offering for this complaint, best first.
+
+    Sources are merged in priority order and de-duplicated by entity_id, so a
+    business that is both the withheld match and a co-located registration
+    appears once, labelled with the stronger reason.
+    """
+    candidates: list[Candidate] = []
+
+    withheld = _text(row.get("suggested_entity_id"))
+    if withheld:
+        candidates.append(
+            Candidate(
+                entity_id=withheld,
+                name=registry_name(reference_df, withheld) or _text(row.get("suggested_name")),
+                address=registry_address(reference_df, withheld),
+                source="withheld",
+                detail="The tool's own best match, held back for the reason above",
+            )
+        )
+
+    matched = _text(row.get("entity_id"))
+    if matched:
+        candidates.append(
+            Candidate(
+                entity_id=matched,
+                name=registry_name(reference_df, matched) or _text(row.get("suggested_name")),
+                address=registry_address(reference_df, matched),
+                source="matched",
+                detail="The match the tool made",
+            )
+        )
+
+    candidates.extend(named_alternates(row, context))
+
+    for name, entity_id in parse_address_leads(row.get("address_registered_businesses")):
+        if not entity_id:
+            continue
+        candidates.append(
+            Candidate(
+                entity_id=entity_id,
+                name=name or registry_name(reference_df, entity_id),
+                address=registry_address(reference_df, entity_id),
+                source="same_address",
+                detail="Registered at the address on the complaint",
+            )
+        )
+
+    seen, unique = set(), []
+    for candidate in candidates:
+        if candidate.entity_id in seen:
+            continue
+        seen.add(candidate.entity_id)
+        unique.append(candidate)
+    return unique
+
+
+def text_leads(row) -> list[str]:
+    """Free-text leads that name no registry row, for display only.
+
+    The Foursquare and embedding passes surface these when they found
+    something suggestive but could not corroborate it against the registry.
+    They are reading material for a reviewer, never a selectable answer —
+    neither carries an entity_id, and inventing one is the exact failure the
+    whole pipeline is built to avoid.
+    """
+    leads = []
+    foursquare = _text(row.get("foursquare_lead"))
+    if foursquare:
+        leads.append(f"Outside directory suggests: {foursquare}")
+    embedding = _text(row.get("embedding_lead"))
+    if embedding:
+        leads.append(f"Similar registered names: {embedding}")
+    overflow = _text(row.get("address_registered_businesses"))
+    if "(+" in overflow:
+        tail = overflow[overflow.index("(+"):]
+        leads.append(f"More businesses are registered at this address {tail}")
+    return leads
+
+
+def explain_row(row, context: "ReviewContext" = None) -> str:
+    """One paragraph telling the reviewer why this row is in front of them."""
+    note = _text(row.get("resolution_notes"))
+    if note in NOTE_EXPLANATIONS:
+        return NOTE_EXPLANATIONS[note]
+
+    bucket = classify_row(row, context)
+    if bucket == BUCKET_CHOOSE:
+        return (
+            "More than one registered business fits this name and nothing in "
+            "the address singles one out. The tool does not guess between "
+            "them."
+        )
+    if bucket == BUCKET_LEAD:
+        return (
+            "No registered business matches this name. A business being "
+            "registered at the same address is a lead, not proof — many DC "
+            "addresses host several businesses."
+        )
+    if bucket == BUCKET_DISCARD:
+        return (
+            "Neither the name nor the address gave the tool anything to work "
+            "with."
+        )
+    if bucket == BUCKET_SEARCH:
+        return (
+            "Nothing in the registry came close enough to this name to be "
+            "worth offering, and no business is on record at this address."
+        )
+    return "This row was matched, but at less than full confidence."
+
+
+# --------------------------------------------------------------------------
+# Metrics
+# --------------------------------------------------------------------------
+
+
+def queue_metrics(result_df: pd.DataFrame, context: "ReviewContext" = None) -> dict:
+    """Batch-level numbers, including the one nobody has been tracking.
+
+    `lead_coverage` is the share of rows needing a human that arrive with
+    something concrete attached — a withheld match, a strong alternate, a
+    co-located business, an outside lead. The project has measured resolution
+    accuracy obsessively and this not at all, yet it is what decides whether
+    an hour in the queue is productive or is 37 rows of staring at "the CVS
+    on 14th" with nothing to go on.
+    """
+    df = result_df if "review_bucket" in result_df.columns else add_review_columns(result_df, context)
+    total = len(df)
+    buckets = df["review_bucket"].value_counts().to_dict()
+    needing_review = total - buckets.get(BUCKET_AUTO, 0)
+    actionable = sum(
+        buckets.get(b, 0) for b in (BUCKET_CONFIRM, BUCKET_CHOOSE, BUCKET_VERIFY, BUCKET_LEAD)
+    )
+    return {
+        "total": total,
+        "auto_matched": buckets.get(BUCKET_AUTO, 0),
+        "needs_review": needing_review,
+        "buckets": {bucket: buckets.get(bucket, 0) for bucket in QUEUE_ORDER},
+        "actionable": actionable,
+        "lead_coverage": (actionable / needing_review) if needing_review else 1.0,
+        "confidence": df["confidence"].value_counts().to_dict() if "confidence" in df else {},
+    }
+
+
+# --------------------------------------------------------------------------
+# Decision store
+# --------------------------------------------------------------------------
+
+
+class DecisionStore:
+    """Reviewer decisions for one dataset, persisted as JSON.
+
+    A review pass over a real complaint export is not a single sitting, so
+    decisions are flushed to disk on every write and reloaded by row_key.
+    Keyed on the complaint's own ID where it has one, which means re-running
+    the pipeline after a code change does not throw away completed review
+    work.
+    """
+
+    def __init__(self, path: str):
+        self.path = path
+        self.decisions: dict[str, Decision] = {}
+        self.load()
+
+    def load(self) -> None:
+        if not os.path.exists(self.path):
+            return
+        try:
+            with open(self.path, encoding="utf-8") as handle:
+                raw = json.load(handle)
+        except (json.JSONDecodeError, OSError):
+            # A corrupt store must not block review; start clean rather than
+            # crash the app on load.
+            return
+        if not isinstance(raw, dict):
+            return
+        known = {f.name for f in fields(Decision)}
+        for key, value in raw.items():
+            if not isinstance(value, dict):
+                continue
+            # A store written by a different build of this app carries fields
+            # this Decision no longer has (or is missing ones it gained).
+            # Dropping the unknown fields keeps every decision still readable:
+            # a half-finished pass over real complaints is hours of a
+            # paralegal's work, and losing it — or crashing on open — is a
+            # worse outcome than losing one stale attribute.
+            usable = {k: v for k, v in value.items() if k in known}
+            if not usable.get("row_key") or not usable.get("action"):
+                continue
+            self.decisions[key] = Decision(**usable)
+
+    def save(self) -> None:
+        directory = os.path.dirname(self.path)
+        if directory:
+            os.makedirs(directory, exist_ok=True)
+        payload = {key: asdict(value) for key, value in self.decisions.items()}
+        # Written via a temp file so an interrupted save can't truncate a
+        # session's completed work.
+        temp_path = f"{self.path}.tmp"
+        with open(temp_path, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, indent=2)
+        os.replace(temp_path, self.path)
+
+    def record(self, decision: Decision) -> None:
+        self.decisions[decision.row_key] = decision
+        self.save()
+
+    def clear(self, key: str) -> None:
+        if key in self.decisions:
+            del self.decisions[key]
+            self.save()
+
+    def get(self, key: str):
+        return self.decisions.get(key)
+
+    def __len__(self) -> int:
+        return len(self.decisions)
+
+
+# --------------------------------------------------------------------------
+# Export
+# --------------------------------------------------------------------------
+
+EXPORT_COLUMNS = [
+    "final_entity_id",
+    "final_name",
+    "final_address",
+    "review_status",
+    "review_note",
+    "reviewed_by",
+    "reviewed_at",
+]
+
+
+def apply_decisions(
+    result_df: pd.DataFrame,
+    store: DecisionStore,
+    reference_df: pd.DataFrame,
+    context: "ReviewContext" = None,
+) -> pd.DataFrame:
+    """Merge reviewer decisions into the pipeline output as `final_*` columns.
+
+    The pipeline's own columns are left untouched, so the export always shows
+    what the tool proposed next to what a human concluded. Rows nobody has
+    reviewed keep the tool's answer and are marked `auto` or `pending` — never
+    silently blank, which would read as "reviewed and rejected".
+    """
+    out = result_df if "review_bucket" in result_df.columns else add_review_columns(result_df, context)
+    out = out.copy()
+
+    finals = {column: [] for column in EXPORT_COLUMNS}
+    for _, row in out.iterrows():
+        decision = store.get(row["row_key"])
+        if decision is None:
+            resolved = _text(row.get("entity_id"))
+            finals["final_entity_id"].append(resolved)
+            finals["final_name"].append(_text(row.get("suggested_name")))
+            finals["final_address"].append(_text(row.get("suggested_address")))
+            finals["review_status"].append("auto" if resolved else "pending")
+            finals["review_note"].append("")
+            finals["reviewed_by"].append("")
+            finals["reviewed_at"].append("")
+            continue
+
+        entity_id = _text(decision.entity_id)
+        name = _text(decision.name) or registry_name(reference_df, entity_id)
+        address = _text(decision.address) or registry_address(reference_df, entity_id)
+        if not entity_id:
+            # Reviewer found nothing: keep what the complainant typed rather
+            # than leaving the row nameless in the cleaned file.
+            name = _text(row.get("entered_business_name"))
+            address = _text(row.get("entered_address"))
+        finals["final_entity_id"].append(entity_id)
+        finals["final_name"].append(name)
+        finals["final_address"].append(address)
+        finals["review_status"].append(decision.action)
+        finals["review_note"].append(decision.note)
+        finals["reviewed_by"].append(decision.reviewer)
+        finals["reviewed_at"].append(decision.decided_at)
+
+    for column, values in finals.items():
+        out[column] = values
+    return out
+
+
+def progress(
+    result_df: pd.DataFrame, store: DecisionStore, context: "ReviewContext" = None
+) -> tuple[int, int]:
+    """(decided, total) over the rows that need a human."""
+    queue = queue_frame(result_df, context)
+    if queue.empty:
+        return (0, 0)
+    decided = sum(1 for key in queue["row_key"] if store.get(key) is not None)
+    return (decided, len(queue))

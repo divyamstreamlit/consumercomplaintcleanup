@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.DS_Store
+.venv/
+output/
+.env
+data/raw/
+data/reference/dc_businesses_proposed.csv
+data/cache/
+.pytest_cache/
+.claude/settings.local.json
+# Pipeline output belongs in output/; these are stray runs that landed at root.
+*_CLEANED*.csv

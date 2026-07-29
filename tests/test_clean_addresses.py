@@ -1,0 +1,290 @@
+from src.clean_addresses import (
+    is_intersection_address,
+    names_no_street,
+    normalize_whitespace_punctuation,
+    parse_address,
+    standardize_address,
+)
+
+
+def test_normalize_whitespace_punctuation_collapses_spaces():
+    assert normalize_whitespace_punctuation("123   Elm   St") == "123 Elm St"
+
+
+def test_normalize_whitespace_punctuation_strips_trailing_punctuation():
+    assert normalize_whitespace_punctuation("123 Elm St.") == "123 Elm St"
+
+
+def test_normalize_whitespace_punctuation_empty_input():
+    assert normalize_whitespace_punctuation(None) == ""
+    assert normalize_whitespace_punctuation("   ") == ""
+
+
+def test_parse_address_basic_quadrant():
+    parsed = parse_address("123 Elm St NW")
+    assert parsed["AddressNumber"] == "123"
+    assert parsed["StreetName"] == "Elm"
+    assert parsed["StreetNamePostDirectional"] == "NW"
+
+
+def test_parse_address_with_unit():
+    parsed = parse_address("220 7th St SW Suite 100")
+    assert parsed["OccupancyType"] == "Suite"
+    assert parsed["OccupancyIdentifier"] == "100"
+
+
+def test_parse_address_missing_zip_still_parses():
+    parsed = parse_address("789 Georgia Ave NW")
+    assert "UNPARSED" not in parsed
+    assert parsed["AddressNumber"] == "789"
+
+
+def test_parse_address_falls_back_on_garbage_input():
+    parsed = parse_address("asdkjhasd not an address at all !!!")
+    assert "UNPARSED" in parsed
+
+
+def test_standardize_address_formats_quadrant_and_abbreviations():
+    parsed = parse_address("123 Elm Street Northwest")
+    result = standardize_address(parsed)
+    assert "ST" in result
+    assert "NW" in result
+    assert "WASHINGTON, DC" in result
+
+
+def test_standardize_address_includes_zip_when_present():
+    parsed = parse_address("1000 H St SE Washington DC 20003")
+    result = standardize_address(parsed)
+    assert "20003" in result
+
+
+def test_standardize_address_fallback_flags_uncertain_parse():
+    parsed = parse_address("totally not parseable !!!")
+    result = standardize_address(parsed)
+    assert "ADDRESS PARSE UNCERTAIN" in result
+
+
+def test_standardize_address_street_without_house_number_is_not_flagged_uncertain():
+    # A street + quadrant with no house number ("13th St NW") is flagged
+    # UNPARSED by parse_address (missing core fields), but usaddress still
+    # captured a usable StreetName, so it renders cleanly and must NOT carry
+    # the "uncertain" label — matching already trusts these structured fields.
+    for raw in ("13th St NW", "Pennsylvania Ave NW"):
+        result = standardize_address(parse_address(raw))
+        assert "ADDRESS PARSE UNCERTAIN" not in result
+        assert "NW" in result
+        assert "WASHINGTON, DC" in result
+
+
+def test_standardize_address_bare_text_without_street_still_flagged_uncertain():
+    # A bare neighborhood word has no StreetName at all — nothing structured
+    # to reassemble — so it should still be flagged uncertain.
+    result = standardize_address(parse_address("Georgetown"))
+    assert "ADDRESS PARSE UNCERTAIN" in result
+
+
+def test_parse_address_strips_cross_street_between_clause():
+    # "H St NE between 8th and 9th" previously confused usaddress into
+    # mistagging the directional as a Subaddress field and raising
+    # RepeatedLabelError, losing the NE quadrant entirely.
+    parsed = parse_address("H St NE between 8th and 9th")
+    assert parsed["StreetName"] == "H"
+    assert parsed["StreetNamePostDirectional"] == "NE"
+    assert "AddressNumber" not in parsed
+
+
+def test_parse_address_strips_cross_street_clause_preserves_quadrant_variants():
+    parsed = parse_address("F St NW between 9th and 10th")
+    assert parsed["StreetName"] == "F"
+    assert parsed["StreetNamePostDirectional"] == "NW"
+
+
+def test_standardize_address_cross_street_between_clause_not_flagged_uncertain():
+    result = standardize_address(parse_address("H St NE between 8th and 9th"))
+    assert "ADDRESS PARSE UNCERTAIN" not in result
+    assert "H ST NE" in result
+
+
+def test_parse_address_house_number_with_between_clause_still_parses():
+    # A house number preceding the cross-street clause should still parse
+    # normally once the clause is stripped.
+    parsed = parse_address("814 H St NE between 8th and 9th")
+    assert parsed["AddressNumber"] == "814"
+    assert parsed["StreetName"] == "H"
+    assert parsed["StreetNamePostDirectional"] == "NE"
+
+
+def test_parse_address_between_clause_preserves_trailing_quadrant():
+    # "Wisconsin between P and Q NW": the quadrant appears AFTER the cross
+    # streets, not attached to the primary street name — the original
+    # between-clause strip discarded it along with "and Q NW". It must survive.
+    parsed = parse_address("Wisconsin between P and Q NW")
+    assert "NW" in parsed.get("UNPARSED", "") or parsed.get("StreetNamePostDirectional") == "NW"
+
+
+def test_parse_address_strips_corner_of_clause():
+    # usaddress merges both cross streets into one unusable StreetName
+    # ("M and 33rd") for "corner of M and 33rd NW" — stripping the clause
+    # keeps the real street (M) and the trailing quadrant.
+    parsed = parse_address("corner of M and 33rd NW")
+    assert parsed["StreetName"] == "M"
+    assert parsed["StreetNamePostDirectional"] == "NW"
+
+
+def test_parse_address_ocr_house_number_letters_corrected():
+    cases = {
+        "135I H St NE": "1351",
+        "8I4 H St NE": "814",
+        "65O F St NW": "650",
+        "9OO F St NW": "900",
+        "330I M St NW": "3301",
+    }
+    for raw, expected in cases.items():
+        parsed = parse_address(raw)
+        assert parsed["AddressNumber"] == expected, raw
+
+
+def test_parse_address_does_not_corrupt_real_letter_suffix_house_number():
+    # A real letter-suffix house number ("1350A") must not be OCR-"corrected"
+    # — "A" is outside the O/I/l substitution set precisely so this survives.
+    parsed = parse_address("1350A Elm St NW")
+    assert parsed["AddressNumber"] == "1350A"
+
+
+def test_is_intersection_address_true_cases():
+    for addr in (
+        "corner of M and 33rd NW",
+        "H St NE between 8th and 9th",
+        "Pennsylvania Ave SE at 3rd",
+    ):
+        assert is_intersection_address(addr) is True, addr
+
+
+def test_is_intersection_address_false_cases():
+    # A bare street, a landmark-proximity mention ("by 6th St"), and a plain
+    # house-numbered street must NOT be flagged — only a literal intersection
+    # description should cap confidence, not any address lacking a house
+    # number.
+    for addr in (
+        "Montana Ave NE",
+        "N St NW by 6th St",
+        "1403 14th St NW",
+        "Corcoran St NW & 17th",
+    ):
+        assert is_intersection_address(addr) is False, addr
+
+
+# Group E: usaddress mistags DC's single-compass-letter streets
+
+
+def test_parse_address_recovers_a_compass_letter_street_name():
+    # usaddress reads the lone "E" as a directional, collides it with the "NW"
+    # quadrant and raises RepeatedLabelError, yielding no StreetName at all.
+    # That silently disables address_consistency_check, which treats a missing
+    # entered StreetName as "nothing to contradict the name match" — so a
+    # precise wrong-street address gets the same free pass a vague one does.
+    parsed = parse_address("650 E St NW")
+    assert parsed["StreetName"] == "E"
+    assert parsed["AddressNumber"] == "650"
+    assert parsed["StreetNamePostType"] == "St"
+    assert parsed["StreetNamePostDirectional"] == "NW"
+    assert "error" not in parsed
+
+
+def test_parse_address_recovers_compass_letter_streets_at_any_house_number():
+    # Whether usaddress mistags depends on the house number, not just the
+    # letter ("1200 N St NW" parses on its own, "650 N St NW" does not), so
+    # this is not a fixed set of addresses that could be special-cased.
+    for letter in ("E", "N", "S", "W"):
+        for number in ("9", "40", "650", "1200", "1875"):
+            for quadrant in ("NW", "NE", "SE", "SW", ""):
+                raw = f"{number} {letter} St {quadrant}".strip()
+                parsed = parse_address(raw)
+                assert parsed.get("StreetName") == letter, raw
+                assert parsed.get("AddressNumber") == number, raw
+
+
+def test_parse_address_recovery_survives_a_unit_designator():
+    parsed = parse_address("70 N St SE Unit 301")
+    assert parsed["StreetName"] == "N"
+    assert parsed["OccupancyIdentifier"] == "301"
+
+
+def test_parse_address_leaves_a_genuine_leading_directional_alone():
+    # The recovery must not fire on a real pre-directional: usaddress tags
+    # these StreetNamePreDirectional, which is exactly why keying on a
+    # *post*-directional sitting before the street type is safe.
+    for raw, street in (
+        ("1200 N Capitol St NW", "Capitol"),
+        ("1 E Capitol St SE", "Capitol"),
+        ("2000 W Virginia Ave NE", "Virginia"),
+        ("650 East St NW", "East"),
+    ):
+        parsed = parse_address(raw)
+        assert parsed["StreetName"] == street, raw
+        assert "StreetNamePostDirectional" in parsed or raw.endswith("St"), raw
+
+
+def test_parse_address_still_rejects_a_directional_with_no_street_type():
+    # "650 E NW" is genuinely ambiguous — no street type means nothing pins the
+    # letter down as a name — so it must stay unparsed rather than be guessed.
+    parsed = parse_address("650 E NW")
+    assert "StreetName" not in parsed
+    assert parsed["error"] == "missing_core_fields"
+
+
+def test_parse_address_recovery_does_not_disturb_unparseable_registry_junk():
+    # ~0.7% of the registry is junk like these; address_consistency_check
+    # depends on them still failing to parse so it can return
+    # "registry_address_unverifiable" instead of a silent "ok".
+    for raw in ("NW", "0 NW", "P.O. Box 1234"):
+        assert "StreetName" not in parse_address(raw), raw
+
+
+# Group D: cross-street proximity and landmark-only addresses
+
+
+def test_is_intersection_address_matches_a_trailing_near_cross_street():
+    # "near 14th" says the same thing "at 3rd" already said — the cross street
+    # is the last thing named and no house number is given.
+    for addr in ("H Street NE near 14th", "Florida Ave NE near 12th", "Pennsylvania Ave SE near 7th"):
+        assert is_intersection_address(addr) is True, addr
+
+
+def test_is_intersection_address_ignores_proximity_beside_a_real_house_number():
+    # The proximity word is incidental when a confirmable house number is
+    # present; these are precise addresses and must stay eligible for HIGH.
+    for addr in (
+        "near 3100 14th St NW",
+        "3000 Connecticut Avenue NW (near Woodley Park)",
+        "1403 14th St NW",
+    ):
+        assert is_intersection_address(addr) is False, addr
+
+
+def test_names_no_street_true_for_a_landmark_only_address():
+    for addr in ("Union Market near 5th and Neal", "DC", "Wisconsin between P and Q NW"):
+        assert names_no_street(addr) is True, addr
+
+
+def test_names_no_street_false_when_the_text_names_streets():
+    # usaddress cannot tag "N St NW by 6th St", but it plainly names streets, so
+    # it is a vague address rather than a landmark — and it is a labeled
+    # resolve-confidently case. The street-type token is what separates them.
+    for addr in (
+        "N St NW by 6th St",
+        "Massachusetts Ave NE or H St NE",
+        "P St NW or I St NW",
+        "701 Monroe St or 1914 14th St NW",
+        "650 E St NW",
+        "H St NE between 8th and 9th",
+    ):
+        assert names_no_street(addr) is False, addr
+
+
+def test_names_no_street_false_for_an_empty_address():
+    # Naming no location at all is a different situation from naming one that
+    # can't be checked; folding them together would reach far beyond this
+    # predicate's purpose.
+    for addr in (None, "", "   ", float("nan")):
+        assert names_no_street(addr) is False, repr(addr)

@@ -1,0 +1,51 @@
+complaint_id,entered_business_name,entered_address,expected_entity_id,expected_outcome,test_category
+C701,Pupatella Pizza,301 Massachusets Ave NE,B5d69095a278e,HIGH,street_name_typo
+C702,Pupatella Pizza,310 Massachusetts Ave NE,B5d69095a278e,MEDIUM,transposed_house_number
+C703,Pupatella Pizza,301 Massachusetts St NE,,REVIEW,wrong_street_suffix
+C704,Maketto,135I H St NE,Bbf450df33cfa,HIGH,ocr_digit_letter_substitution
+C705,Maketto,1531 H St NE,Bbf450df33cfa,MEDIUM,transposed_house_number
+C706,Maketto,1351 I St NE,,REVIEW,wrong_adjacent_street
+C707,Georgetown Cupcake,330I M St NW,B66d2b6f921a7,HIGH,ocr_digit_letter_substitution
+C708,Georgetown Cupcake,3310 M St NW,B66d2b6f921a7,MEDIUM,transposed_house_number
+C709,Georgetown Cupcake,3301 N St NW,,REVIEW,wrong_adjacent_street
+C710,Georgetown Cupcake,corner of M and 33rd NW,B66d2b6f921a7,MEDIUM,intersection_nearby
+C711,Compass Coffee,65O F St NW,B2ac46c61006e,HIGH,ocr_digit_letter_substitution
+C712,Compass Coffee,605 F St NW,B2ac46c61006e,MEDIUM,transposed_house_number
+C713,Compass Coffee,650 E St NW,,REVIEW,wrong_adjacent_street
+C714,Compass Coffee,650 F Ave NW,,REVIEW,wrong_street_suffix
+C715,Compass Coffee,F between 6th and 7th NW,B2ac46c61006e,MEDIUM,cross_street_between_two_streets
+C716,Cafe Berlin,322 Massachusets Ave NE,B4f9775ffdd31,HIGH,street_name_typo
+C717,Cafe Berlin,232 Massachusetts Ave NE,B4f9775ffdd31,MEDIUM,transposed_house_number
+C718,Cafe Berlin,322 Maryland Ave NE,,REVIEW,wrong_state_named_street
+C719,Cafe Berlin,Mass Ave NE between 3rd and 4th,B4f9775ffdd31,MEDIUM,cross_street_between_two_streets
+C720,Tatte Bakery Cafe,1545 Wisconson Ave NW,B84ed11084607,HIGH,street_name_typo
+C721,Tatte Bakery Cafe,1455 Wisconsin Ave NW,B84ed11084607,MEDIUM,transposed_house_number
+C722,Tatte Bakery Cafe,1545 Wisconsin St NW,,REVIEW,wrong_street_suffix
+C723,Tatte Bakery Cafe,Wisconsin between P and Q NW,,REVIEW,cross_street_insufficient_for_chain
+C724,Dupont Circle Pharmacy,1506 2lst St NW,Bd401980ff7d6,HIGH,ocr_digit_letter_substitution
+C725,Dupont Circle Pharmacy,1506 21st Ave NW,,REVIEW,wrong_street_suffix
+C726,Dupont Circle Pharmacy,21st St between P and Q NW,Bd401980ff7d6,MEDIUM,cross_street_between_two_streets
+C727,Shaw Tavern,512 Flordia Ave NW,B0c7569c3635f,HIGH,street_name_typo
+C728,Shaw Tavern,520 Florida Ave NW,B0c7569c3635f,HIGH,address_range_endpoint
+C729,Shaw Tavern,512 Georgia Ave NW,,REVIEW,wrong_state_named_street
+C730,Shaw Tavern,Florida Ave NW between 5th and 6th,B0c7569c3635f,MEDIUM,cross_street_between_two_streets
+C731,Taqueria Los Perez,1344 H Steet NE,B700fbda894d6,HIGH,street_suffix_typo
+C732,Taqueria Los Perez,1434 H St NE,B700fbda894d6,MEDIUM,transposed_house_number
+C733,Taqueria Los Perez,1344 I St NE,,REVIEW,wrong_adjacent_street
+C734,Taqueria Los Perez,H St NE between 13th and 14th,B700fbda894d6,MEDIUM,cross_street_between_two_streets
+C735,Santa Rosa Taqueria,301 Pennsylvnia Ave SE,B701ee9d3ff0e,HIGH,street_name_typo
+C736,Santa Rosa Taqueria,310 Pennsylvania Ave SE,B701ee9d3ff0e,MEDIUM,transposed_house_number
+C737,Santa Rosa Taqueria,301 Pennsylvania Ave NE,,REVIEW,quadrant_swap_ambiguous
+C738,Santa Rosa Taqueria,Pennsylvania Ave SE at 3rd,B701ee9d3ff0e,MEDIUM,intersection_nearby
+C739,Ledo Pizza,8I4 H St NE,B555224eccdcd,HIGH,ocr_digit_letter_substitution
+C740,Ledo Pizza,841 H St NE,B555224eccdcd,MEDIUM,transposed_house_number
+C741,Ledo Pizza,814 I St NE,,REVIEW,wrong_adjacent_street
+C742,Ledo Pizza,H St NE between 8th and 9th,B555224eccdcd,MEDIUM,cross_street_between_two_streets
+C743,Manny and Olgas Pizza,1490 H St NE,B5cc994c3e187,MEDIUM,transposed_house_number
+C744,Manny and Olgas Pizza,1409 I St NE,,REVIEW,wrong_adjacent_street
+C745,Riggs Washington DC,9OO F St NW,Bf0bc1dce1a61,HIGH,ocr_digit_letter_substitution
+C746,Riggs Washington DC,900 E St NW,,REVIEW,wrong_adjacent_street
+C747,Riggs Washington DC,F St NW between 9th and 10th,Bf0bc1dce1a61,MEDIUM,cross_street_between_two_streets
+C748,Anacostia Medical Supply,1231 Marion Berry Ave SE,D19a8c9ddc3bd,HIGH,street_name_typo_person_name
+C749,Medical Supply,1231 Marion Barry Ave SE,,REVIEW,generic_name_shared_address
+C750,Trader Joe's,701 Monore St NE,B63c2ee098c92,HIGH,street_name_typo

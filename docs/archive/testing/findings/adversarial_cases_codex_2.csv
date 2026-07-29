@@ -1,0 +1,61 @@
+complaint_id,entered_business_name,entered_address,expected_entity_id,expected_outcome,test_category
+C501,Tatte Bakery & Cafe,1545 Wisconsin Ave NW,B04305,HIGH,accent_removed
+C502,Tatte Bakery & Café,1545 Wisconsin Ave NW,B04305,HIGH,accent_preserved
+C503,Tatté Bakery and Cafe,1545 Wisconsin Ave NW,B04305,HIGH,accent_added_ampersand_variation
+C504,Tatte Bakery,1545 Wisconsin Ave NW,B04305,HIGH,partial_distinctive_name
+C505,Tatte Cafe,Wisconsin Ave NW,,REVIEW,street_without_house_number_chain
+C506,Cafe Fiorello,1001 Pennsylvania Ave NW,B11634,HIGH,accent_removed
+C507,Café Fiorello,1001 Pennsylvania Ave NW,B11634,HIGH,accent_preserved
+C508,Fiorello's Roman Cafe,1001 Pennsylvania Ave NW,B11634,HIGH,alternate_registered_component
+C509,Cafe Fiorello,1001 Pennsylvania Ave SE,,REVIEW,quadrant_swap_ambiguous
+C510,Café Fiorello,Pennsylvania Avenue,,REVIEW,street_without_house_number_common_street
+C511,Tous Les Jours Bakery and Cafe,550 Morse St NE,B15910,HIGH,accent_removed
+C512,Tous Les Jours Bakery & Café,550 Morse St NE,B15910,HIGH,accent_preserved
+C513,Tous Le Jours Bakery,550 Morse St NE,B15910,HIGH,missing_letter_typo
+C514,Tous Les Jours,Union Market,,REVIEW,neighborhood_market_without_address
+C515,Gold Coast Cafe and Mart,5501 Colorado Ave NW,B02303,HIGH,accent_removed
+C516,Gold Coast Café & Mart,5501 Colorado Ave NW,B02303,HIGH,accent_preserved
+C517,Gold Coast Cafe,4622 14th St NW,B04866,HIGH,same_brand_different_location
+C518,Gold Coast Cafe,5501 Colorado Ave NE,,REVIEW,quadrant_swap_ambiguous
+C519,Nino's Bakery,1310 L St NW,B11635,HIGH,accent_like_apostrophe_normalization
+C520,Niño's Bakery,1310 L St NW,B11635,HIGH,accent_added
+C521,Ninos Bakery,1310 L Street Northwest,B11635,HIGH,apostrophe_removed_directional
+C522,Nino Bakery,L Street NW,,REVIEW,street_without_house_number_generic
+C523,Taqueria Los Perez,1344 H St NE,B03525,HIGH,exact_name_address
+C524,Taquería Los Pérez,1344 H St NE,B03525,HIGH,accent_added
+C525,Los Perez Taqueria,H St NE between 13th and 14th,B03525,MEDIUM,cross_street_between_two_streets
+C526,Los Perez Taqueria,H St NE at 15th,,REVIEW,wrong_cross_street
+C527,Taqueria Los Perez,1344 H St NW,,REVIEW,quadrant_swap_ambiguous
+C528,Manny and Olga's Pizza,1409 H St NE,B02398,HIGH,exact_name_address
+C529,Manny & Olgas Pizza,H St NE between 14th and 15th,B02398,MEDIUM,cross_street_between_two_streets
+C530,Manny & Olga's Pizza,1409 Florida Ave NE,,REVIEW,wrong_street_same_quadrant
+C531,Manny and Olga's Pizza,1409 H St NW,,REVIEW,quadrant_swap_ambiguous
+C532,Ledo Pizza,814 H St NE,B04313,HIGH,exact_name_address
+C533,Ledo Pizza,H St NE between 8th and 9th,B04313,MEDIUM,cross_street_between_two_streets
+C534,Ledo Pizza,814 I St NE,,REVIEW,wrong_adjacent_street
+C535,Ledo Pizza,8th and H NE,B04313,MEDIUM,intersection_style_address
+C536,Santa Rosa Taqueria,301 Pennsylvania Ave SE,B11696,HIGH,exact_name_address
+C537,Santa Rosa Taquería,301 Pennsylvania Ave SE,B11696,HIGH,accent_added
+C538,Santa Rosa Taqueria,301 Massachusetts Ave NE,,REVIEW,wrong_street_matches_other_anchor
+C539,Santa Rosa,at Penn and 3rd SE,B11696,MEDIUM,intersection_style_address
+C540,Pupatella Pizza,301 Pennsylvania Ave SE,,REVIEW,wrong_street_matches_other_anchor
+C541,Pupatella Pizza,301 Massachusetts Ave NE,B08215,HIGH,exact_name_address
+C542,Pupatella,Mass Ave NE at 3rd,B08215,MEDIUM,intersection_style_address
+C543,Cafe Berlin,322 Massachusetts Ave NE,B03373,HIGH,exact_name_address
+C544,Café Berlin,322 Massachusetts Ave NE,B03373,HIGH,accent_added
+C545,Cafe Berlin,322 Massachusetts Ave NW,,REVIEW,quadrant_swap_ambiguous
+C546,Cafe Berlin,Massachusetts Ave NE between 3rd and 4th,B03373,MEDIUM,cross_street_between_two_streets
+C547,Le Bon Cafe,210 2nd St SE,B11869,HIGH,exact_name_address
+C548,Le Bon Café,210 2nd St SE,B11869,HIGH,accent_added
+C549,Le Bon Cafe,210 2nd St NE,,REVIEW,quadrant_swap_ambiguous
+C550,Le Bon Cafe,2nd Street SE near Pennsylvania Ave,B11869,MEDIUM,near_cross_street
+C551,Compass Coffee,650 E St NW,,REVIEW,wrong_adjacent_street
+C552,Compass Coffee,F St NW between 6th and 7th,B13421,MEDIUM,cross_street_between_two_streets
+C553,Compass Coffee,650 F Street Northeast,,REVIEW,quadrant_spelled_out_conflict
+C554,Georgetown Cupcake,M Street NW between 33rd and Wisconsin,B14260,MEDIUM,cross_street_between_two_streets
+C555,Georgetown Cupcake,Wisconsin and M,,REVIEW,intersection_without_house_number
+C556,Dupont Circle Pharmacy,21st and P NW,B00188,MEDIUM,intersection_style_address
+C557,Dupont Circle Pharmacy,1506 21st Street Northeast,,REVIEW,quadrant_spelled_out_conflict
+C558,Grubb's Pharmacy,326 East Capitol St NE,D00838,HIGH,duplicate_registry_policy
+C559,Grubbs Pharmacy,East Capitol Street NE near 3rd,D00838,MEDIUM,apostrophe_removed_near_cross_street
+C560,Grubb's Pharmacy,326 East Capitol St SE,,REVIEW,quadrant_swap_ambiguous

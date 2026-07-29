@@ -1,0 +1,230 @@
+"""Build B##### reference rows from DC's Basic Business License (BBL) export.
+
+Usage:
+    .venv/bin/python scripts/build_reference_from_bbl.py --input data/raw/DC_Basic_Business_Licenses.csv
+        (dry run: prints diagnostics and writes the proposed registry to
+        data/reference/dc_businesses_proposed.csv for review)
+
+    .venv/bin/python scripts/build_reference_from_bbl.py --input data/raw/DC_Basic_Business_Licenses.csv --write
+        (overwrites data/reference/dc_businesses.csv after the same checks)
+
+What this does, and why (see data/reference/SOURCE.md for the full narrative):
+- Filters ~268K raw BBL records down to real, currently-operating DC
+  storefronts: LICENSESTATUS=Active, PREMISEINDC=Y (premise actually in DC,
+  not just a DC-licensed business with an out-of-district location),
+  LICENSETYPE=Business License (excludes individual/personal licenses), and
+  LICENSESUBTYPE not in {Housing: Residential, Housing: Transient} (DC
+  requires a Business License to rent out residential units — those aren't
+  consumer storefronts and dominate the raw data: ~37K rental-unit licenses).
+  ROADMAP item 3 tried including these 2026-07-28 and reverted the same day
+  — see `ROADMAP.md` and `EVAL.md` scoreboard block 3/4 — the ~3x larger,
+  more heterogeneous registry it produced degraded WRatio candidate ranking
+  across the board (e.g. "Target on 14th" no longer ranking Target in its
+  top 3), not just on housing-shaped queries.
+- Prefers ENTITYTRADENAME (the consumer-facing DBA name) over ENTITYNAME
+  (the legal name, which has confirmed typo variants like "STARBUCK
+  CORPORATION" vs "STARBUCKS CORPORATION" in the raw data).
+- Parses PREMISEADDRESS ("3235 M ST NW, Washington, DC, 20007", sometimes
+  with an extra unit segment) by taking the last 3 comma-separated fields as
+  city/state/zip and everything before that as the street line — a
+  dedicated splitter rather than routing through src.clean_addresses.
+  parse_address()/usaddress.tag(), since that function's contract is
+  single free-text input, not this pre-structured comma format.
+- Skips any BBL row that's a near-duplicate (same normalized name AND
+  street+number) of an existing D##### DSLBD row, so a business doesn't
+  end up listed twice — the existing D##### row is left untouched.
+- Retires all E0xx synthetic chain rows and the manually-added C00001
+  (Clyde's) once real BBL equivalents are found, replacing them with
+  B##### rows.
+- Prints a token_document_frequency collision-risk diagnostic (reusing
+  src.clean_names.token_document_frequency / is_generic_token) over the
+  proposed merged registry, so a human can review whether any known brand
+  token got pushed toward GENERIC_TOKEN_MIN_ROWS before committing.
+"""
+
+import argparse
+import re
+import sys
+
+import pandas as pd
+
+sys.path.insert(0, ".")
+
+from src.clean_addresses import (
+    abbreviate_directional,
+    abbreviate_street_type,
+    canonicalize_street_name,
+    normalize_whitespace_punctuation,
+    parse_address,
+)
+from src.clean_names import is_generic_token, normalize_name, token_document_frequency
+from src.entity_ids import assign_entity_ids
+
+REFERENCE_PATH = "data/reference/dc_businesses.csv"
+PROPOSED_PATH = "data/reference/dc_businesses_proposed.csv"
+
+EXCLUDED_SUBTYPES = {"Housing: Residential", "Housing: Transient"}
+_ZIP_RE = re.compile(r"^\d{5}")
+
+# Stripped when building a dedup key so "Annie's Hardware, LLC" (DSLBD) and
+# "ANNIE'S HARDWARE" (BBL) are recognized as the same business — these are
+# near-universal legal-entity suffixes, not part of a business's identity.
+_LEGAL_SUFFIX_TOKENS = {"LLC", "INC", "CORP", "CORPORATION", "CO", "LTD", "PLLC", "LP", "LLP", "THE"}
+
+
+def _name_dedup_key(name: str) -> str:
+    tokens = [t for t in normalize_name(name).split() if t not in _LEGAL_SUFFIX_TOKENS]
+    return " ".join(tokens)
+
+
+def _address_dedup_key(address_line1: str) -> str:
+    """Canonicalized (number, street name, street type, directional) tuple.
+
+    Reuses the same address-normalization functions applied at match time
+    (src.clean_addresses) so "3405 8TH STREET NE" and "3405 8TH ST NE"
+    dedup-match, while genuinely different addresses (different quadrant,
+    different number) don't get incorrectly merged.
+    """
+    parsed = parse_address(address_line1)
+    if "StreetName" not in parsed:
+        return normalize_name(address_line1)
+    return " ".join(
+        [
+            parsed.get("AddressNumber", ""),
+            canonicalize_street_name(parsed.get("StreetName", "")),
+            abbreviate_street_type(parsed.get("StreetNamePostType", "")),
+            abbreviate_directional(parsed.get("StreetNamePostDirectional", "")),
+        ]
+    ).strip()
+
+
+def parse_premise_address(raw: str):
+    """Split a BBL PREMISEADDRESS string into (street_line, city, state, zip).
+
+    Returns None if the address doesn't have enough comma-separated parts
+    or the trailing zip isn't a valid 5-digit code — those rows are dropped
+    rather than guessed at.
+    """
+    if not isinstance(raw, str):
+        return None
+    parts = [p.strip() for p in raw.split(",")]
+    if len(parts) < 4:
+        return None
+    zip_match = _ZIP_RE.match(parts[-1])
+    if not zip_match:
+        return None
+    zip_code = zip_match.group(0)
+    state = parts[-2]
+    city = parts[-3]
+    street_parts = [p for p in parts[:-3] if p and p.upper() != "NONE"]
+    street_line = ", ".join(street_parts)
+    street_line = normalize_whitespace_punctuation(street_line)
+    if not street_line or not city or state.upper() != "DC":
+        return None
+    return street_line, city, "DC", zip_code
+
+
+def load_bbl_storefronts(path: str) -> pd.DataFrame:
+    df = pd.read_csv(path, low_memory=False)
+    # Deliberately not filtering on PREMISEINDC: spot-checking found it's
+    # wrong for at least some real DC storefronts (the actual Google Store
+    # Georgetown record has PREMISEINDC=N despite PREMISEADDRESS clearly
+    # reading "..., Washington, DC, 20007"). parse_premise_address()'s own
+    # state=='DC' check below is a more reliable DC-location filter, since
+    # it validates the address text directly rather than trusting a flag
+    # confirmed inconsistent on real rows we care about.
+    filtered = df[
+        (df["LICENSESTATUS"] == "Active")
+        & (df["LICENSETYPE"] == "Business License")
+        & (~df["LICENSESUBTYPE"].isin(EXCLUDED_SUBTYPES))
+    ].copy()
+
+    filtered["registered_name"] = filtered["ENTITYTRADENAME"].fillna(filtered["ENTITYNAME"])
+    filtered = filtered[filtered["registered_name"].notna()]
+
+    parsed = filtered["PREMISEADDRESS"].apply(parse_premise_address)
+    filtered = filtered[parsed.notna()].copy()
+    parsed = parsed[parsed.notna()]
+    filtered["address_line1"] = [p[0] for p in parsed]
+    filtered["city"] = [p[1] for p in parsed]
+    filtered["state"] = [p[2] for p in parsed]
+    filtered["zip"] = [p[3] for p in parsed]
+    filtered["business_type"] = filtered["LICENSESUBTYPE"]
+
+    # Drop duplicates within BBL itself (e.g. renewal records, or multiple
+    # license records for the same physical store — "CVS #2104" and
+    # "CVS/PHARMACY #2104" at the identical address).
+    filtered["_dedupe_key"] = (
+        filtered["registered_name"].apply(_name_dedup_key) + "|" + filtered["address_line1"].apply(_address_dedup_key)
+    )
+    filtered = filtered.drop_duplicates(subset="_dedupe_key")
+
+    return filtered[["registered_name", "address_line1", "city", "state", "zip", "business_type", "_dedupe_key"]]
+
+
+def build_reference(bbl_path: str) -> tuple[pd.DataFrame, dict]:
+    current = pd.read_csv(REFERENCE_PATH, dtype={"zip": str})
+    bbl = load_bbl_storefronts(bbl_path)
+
+    stats = {"bbl_raw_storefronts": len(bbl)}
+
+    # Retire E0xx synthetic chain rows and C00001 (Clyde's) — BBL supersedes them.
+    kept = current[~current["entity_id"].str.match(r"^(E\d+|C00001)$")].copy()
+    stats["dropped_e0xx_and_c00001"] = len(current) - len(kept)
+
+    d_rows = kept[kept["entity_id"].str.startswith("D")]
+    d_keys = set(
+        d_rows["registered_name"].apply(_name_dedup_key) + "|" + d_rows["address_line1"].apply(_address_dedup_key)
+    )
+    bbl_new = bbl[~bbl["_dedupe_key"].isin(d_keys)].drop(columns="_dedupe_key")
+    stats["skipped_dslbd_duplicates"] = len(bbl) - len(bbl_new)
+
+    bbl_new = bbl_new.reset_index(drop=True)
+    # Content-derived, not positional: adding rows (roadmap item 3 adds 36,999
+    # rental-housing ones) must not renumber the rows already here, or every
+    # label file silently points at a different business. See src/entity_ids.py.
+    bbl_new.insert(0, "entity_id", assign_entity_ids(bbl_new, "B"))
+    stats["new_b_rows"] = len(bbl_new)
+
+    merged = pd.concat([kept, bbl_new], ignore_index=True)
+    stats["final_row_count"] = len(merged)
+    return merged, stats
+
+
+def print_collision_diagnostic(reference_df: pd.DataFrame, watch_tokens=None):
+    watch_tokens = watch_tokens or ["STARBUCKS", "CVS", "WALGREENS", "GOOGLE", "TARGET", "7", "11"]
+    doc_freq = token_document_frequency(reference_df)
+    print("\nCollision-risk diagnostic (token -> distinct-name frequency -> generic?):")
+    for tok in watch_tokens:
+        freq = doc_freq.get(tok, 0)
+        print(f"  {tok:12s} freq={freq:4d}  generic={is_generic_token(tok, doc_freq)}")
+
+    top = sorted(doc_freq.items(), key=lambda kv: -kv[1])[:15]
+    print("\nTop 15 most frequent tokens overall:")
+    for tok, freq in top:
+        print(f"  {freq:5d}  {tok}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Build B##### reference rows from DC's BBL export.")
+    parser.add_argument("--input", required=True, help="Path to the downloaded BBL CSV")
+    parser.add_argument("--write", action="store_true", help="Overwrite the live reference file")
+    args = parser.parse_args()
+
+    merged, stats = build_reference(args.input)
+
+    print("Build summary:")
+    for key, value in stats.items():
+        print(f"  {key}: {value}")
+
+    print_collision_diagnostic(merged)
+
+    out_path = REFERENCE_PATH if args.write else PROPOSED_PATH
+    merged.to_csv(out_path, index=False)
+    print(f"\nWrote {len(merged)} rows to {out_path}")
+    if not args.write:
+        print("Dry run — re-run with --write to overwrite the live reference file.")
+
+
+if __name__ == "__main__":
+    main()

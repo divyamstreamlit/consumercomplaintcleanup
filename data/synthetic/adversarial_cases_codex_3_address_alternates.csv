@@ -1,0 +1,91 @@
+complaint_id,entered_business_name,entered_address,expected_entity_id,expected_outcome,test_category
+C601,Pupatella Pizza,301 Massachusets Ave NE,B5d69095a278e,HIGH,street_name_typo
+C602,Pupatella Pizza,301 Mass Ave NE,B5d69095a278e,HIGH,street_abbreviation
+C603,Pupatella Pizza,310 Massachusetts Ave NE,B5d69095a278e,MEDIUM,transposed_house_number
+C604,Pupatella Pizza,301 Massachusetts St NE,,REVIEW,wrong_street_suffix
+C605,Pupatella Pizza,301 Massachussetts Ave NW,,REVIEW,typo_plus_quadrant_swap
+C606,Maketto,1351 H Street Northeast,Bbf450df33cfa,HIGH,spelled_out_directional
+C607,Maketto,135I H St NE,Bbf450df33cfa,HIGH,ocr_digit_letter_substitution
+C608,Maketto,1531 H St NE,Bbf450df33cfa,MEDIUM,transposed_house_number
+C609,Maketto,1351 I St NE,,REVIEW,wrong_adjacent_street
+C610,Maketto,H and 14th NE,Bbf450df33cfa,MEDIUM,intersection_nearby
+C611,Georgetown Cupcake,330I M St NW,B66d2b6f921a7,HIGH,ocr_digit_letter_substitution
+C612,Georgetown Cupcake,3310 M St NW,B66d2b6f921a7,MEDIUM,transposed_house_number
+C613,Georgetown Cupcake,3301 N St NW,,REVIEW,wrong_adjacent_street
+C614,Georgetown Cupcake,3301 M Street Northeast,,REVIEW,quadrant_spelled_out_conflict
+C615,Georgetown Cupcake,corner of M and 33rd NW,B66d2b6f921a7,MEDIUM,intersection_nearby
+C616,Compass Coffee,65O F St NW,B2ac46c61006e,HIGH,ocr_digit_letter_substitution
+C617,Compass Coffee,605 F St NW,B2ac46c61006e,MEDIUM,transposed_house_number
+C618,Compass Coffee,650 E St NW,,REVIEW,wrong_adjacent_street
+C619,Compass Coffee,650 F Ave NW,,REVIEW,wrong_street_suffix
+C620,Compass Coffee,F between 6th and 7th NW,B2ac46c61006e,MEDIUM,cross_street_between_two_streets
+C621,Cafe Berlin,322 Massachusets Ave NE,B4f9775ffdd31,HIGH,street_name_typo
+C622,Cafe Berlin,322 Massachusetts Avenue Northeast,B4f9775ffdd31,HIGH,spelled_out_directional
+C623,Cafe Berlin,232 Massachusetts Ave NE,B4f9775ffdd31,MEDIUM,transposed_house_number
+C624,Cafe Berlin,322 Maryland Ave NE,,REVIEW,wrong_state_named_street
+C625,Cafe Berlin,Mass Ave NE between 3rd and 4th,B4f9775ffdd31,MEDIUM,cross_street_between_two_streets
+C626,Tatte Bakery Cafe,1545 Wisconson Ave NW,B84ed11084607,HIGH,street_name_typo
+C627,Tatte Bakery Cafe,1545 Wisconsin Avenue Northwest,B84ed11084607,HIGH,spelled_out_directional
+C628,Tatte Bakery Cafe,1455 Wisconsin Ave NW,B84ed11084607,MEDIUM,transposed_house_number
+C629,Tatte Bakery Cafe,1545 Wisconsin St NW,,REVIEW,wrong_street_suffix
+C630,Tatte Bakery Cafe,Wisconsin between P and Q NW,,REVIEW,cross_street_insufficient_for_chain
+C631,Dupont Circle Pharmacy,1506 2lst St NW,Bd401980ff7d6,HIGH,ocr_digit_letter_substitution
+C632,Dupont Circle Pharmacy,1506 21st Ave NW,,REVIEW,wrong_street_suffix
+C633,Dupont Circle Pharmacy,1506 12th St NW,,REVIEW,transposed_street_number
+C634,Dupont Circle Pharmacy,21st St between P and Q NW,Bd401980ff7d6,MEDIUM,cross_street_between_two_streets
+C635,Dupont Circle Pharmacy,1506 21st St NE,,REVIEW,quadrant_swap_ambiguous
+C636,Shaw Tavern,512 Flordia Ave NW,B0c7569c3635f,HIGH,street_name_typo
+C637,Shaw Tavern,520 Florida Ave NW,B0c7569c3635f,HIGH,address_range_endpoint
+C638,Shaw Tavern,512 Georgia Ave NW,,REVIEW,wrong_state_named_street
+C639,Shaw Tavern,Florida Ave NW between 5th and 6th,B0c7569c3635f,MEDIUM,cross_street_between_two_streets
+C640,Shaw Tavern,512 Florida Ave NE,,REVIEW,quadrant_swap_ambiguous
+C641,Taqueria Los Perez,1344 H Steet NE,B700fbda894d6,HIGH,street_suffix_typo
+C642,Taqueria Los Perez,1434 H St NE,B700fbda894d6,MEDIUM,transposed_house_number
+C643,Taqueria Los Perez,1344 I St NE,,REVIEW,wrong_adjacent_street
+C644,Taqueria Los Perez,H St NE between 13th and 14th,B700fbda894d6,MEDIUM,cross_street_between_two_streets
+C645,Taqueria Los Perez,1344 H St NW,,REVIEW,quadrant_swap_ambiguous
+C646,Santa Rosa Taqueria,301 Pennsylvnia Ave SE,B701ee9d3ff0e,HIGH,street_name_typo
+C647,Santa Rosa Taqueria,301 Pennsylvania Avenue Southeast,B701ee9d3ff0e,HIGH,spelled_out_directional
+C648,Santa Rosa Taqueria,310 Pennsylvania Ave SE,B701ee9d3ff0e,MEDIUM,transposed_house_number
+C649,Santa Rosa Taqueria,301 Pennsylvania Ave NE,,REVIEW,quadrant_swap_ambiguous
+C650,Santa Rosa Taqueria,Pennsylvania Ave SE at 3rd,B701ee9d3ff0e,MEDIUM,intersection_nearby
+C651,Ledo Pizza,8I4 H St NE,B555224eccdcd,HIGH,ocr_digit_letter_substitution
+C652,Ledo Pizza,814 H Street Northeast,B555224eccdcd,HIGH,spelled_out_directional
+C653,Ledo Pizza,841 H St NE,B555224eccdcd,MEDIUM,transposed_house_number
+C654,Ledo Pizza,814 I St NE,,REVIEW,wrong_adjacent_street
+C655,Ledo Pizza,H St NE between 8th and 9th,B555224eccdcd,MEDIUM,cross_street_between_two_streets
+C656,Manny and Olgas Pizza,1409 H Ste NE,B5cc994c3e187,HIGH,street_suffix_typo
+C657,Manny and Olgas Pizza,1490 H St NE,B5cc994c3e187,MEDIUM,transposed_house_number
+C658,Manny and Olgas Pizza,1409 I St NE,,REVIEW,wrong_adjacent_street
+C659,Manny and Olgas Pizza,H Street NE near 14th,B5cc994c3e187,MEDIUM,near_cross_street
+C660,Manny and Olgas Pizza,1409 H St Northwest,,REVIEW,quadrant_spelled_out_conflict
+C661,Lincoln House Restaurant,504 10th St NW,Bd39cb9667ce8,HIGH,address_range_partial
+C662,Lincoln House Restaurant,506 10th St NW,Bd39cb9667ce8,HIGH,address_range_endpoint
+C663,Lincoln House Restaurant,504 10th St NE,,REVIEW,quadrant_swap_ambiguous
+C664,Lincoln House Restaurant,504 11th St NW,,REVIEW,wrong_adjacent_street
+C665,Lincoln House Restaurant,10th St NW between E and F,Bd39cb9667ce8,MEDIUM,cross_street_between_two_streets
+C666,Riggs Washington DC,900 F St NW,Bf0bc1dce1a61,HIGH,exact_name_address
+C667,Riggs Washington DC,9OO F St NW,Bf0bc1dce1a61,HIGH,ocr_digit_letter_substitution
+C668,Riggs Washington DC,900 E St NW,,REVIEW,wrong_adjacent_street
+C669,Riggs Washington DC,F St NW between 9th and 10th,Bf0bc1dce1a61,MEDIUM,cross_street_between_two_streets
+C670,Riggs Washington DC,900 F Street Northeast,,REVIEW,quadrant_spelled_out_conflict
+C671,Anacostia Medical Supply,1231 Marion Berry Ave SE,D19a8c9ddc3bd,HIGH,street_name_typo_person_name
+C672,Anacostia Medical Supply,1321 Marion Barry Ave SE,D19a8c9ddc3bd,MEDIUM,transposed_house_number
+C673,Anacostia Medical Supply,1231 Marion Barry Ave NE,,REVIEW,quadrant_swap_ambiguous
+C674,Anacostia Medical Supply,Marion Barry Ave SE near Good Hope Rd,D19a8c9ddc3bd,MEDIUM,near_cross_street
+C675,Medical Supply,1231 Marion Barry Ave SE,,REVIEW,generic_name_shared_address
+C676,Grubb's Pharmacy,326 East Captiol St NE,D81f452a5e366,HIGH,street_name_typo
+C677,Grubbs Pharmacy,326 E Capitol St NE,D81f452a5e366,HIGH,apostrophe_removed_abbreviation
+C678,Grubb's Pharmacy,326 East Capitol Ave NE,,REVIEW,wrong_street_suffix
+C679,Grubb's Pharmacy,326 East Capitol St SE,,REVIEW,quadrant_swap_ambiguous
+C680,Grubb's Pharmacy,East Capitol St NE between 3rd and 4th,D81f452a5e366,MEDIUM,cross_street_between_two_streets
+C681,District Fishwife,1309 5th Street NE,B6380e6ce664b,HIGH,exact_name_address
+C682,District Fishwife,1309 Sth St NE,B6380e6ce664b,HIGH,ocr_digit_letter_substitution
+C683,District Fishwife,1309 5th St NW,,REVIEW,quadrant_swap_ambiguous
+C684,District Fishwife,Union Market near 5th and Neal,,REVIEW,market_landmark_no_house_number
+C685,Fishwife,5th St NE between Morse and Neal,B6380e6ce664b,MEDIUM,cross_street_between_two_streets
+C686,Trader Joe's,701 Monore St NE,B63c2ee098c92,HIGH,street_name_typo
+C687,Trader Joe's,710 Monroe St NE,B63c2ee098c92,MEDIUM,transposed_house_number
+C688,Trader Joe's,701 Monroe Ave NE,,REVIEW,wrong_street_suffix
+C689,Trader Joe's,Monroe St NE at 7th,B63c2ee098c92,MEDIUM,intersection_nearby
+C690,Trader Joe's,701 Monroe St NW,,REVIEW,quadrant_swap_ambiguous

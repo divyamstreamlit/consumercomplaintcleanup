@@ -1,0 +1,9 @@
+rapidfuzz>=3.6
+usaddress>=0.5.10
+pandas>=2.2
+pytest>=8.0
+streamlit>=1.35
+requests>=2.31
+# Net 2 semantic candidate generation (src/embedding_resolve.py). Pulls in
+# torch (~1-2 GB installed); runs locally on Apple MPS, no API key or quota.
+sentence-transformers>=3.0

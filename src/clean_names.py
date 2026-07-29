@@ -1,0 +1,310 @@
+"""Business-name normalization and fuzzy matching against the DC business registry."""
+
+import re
+import unicodedata
+from dataclasses import dataclass
+
+from rapidfuzz import fuzz, process
+
+from src.clean_addresses import STATE_NAMES
+from src.config import (
+    COMMON_NONBRAND_WORDS,
+    DC_NEIGHBORHOOD_WORDS,
+    GENERIC_TOKEN_MIN_ROWS,
+    HIGH_SCORE_THRESHOLD,
+    MEDIUM_SCORE_THRESHOLD,
+    TIE_SCORE_GAP,
+)
+
+
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+
+# Spelled-out and digit forms of a number share no characters ("ELEVEN" vs
+# "11"), so no fuzzy-match score can bridge them — this is a general
+# normalization pass (covers any business name that mixes digit/word
+# numbers, e.g. "7-Eleven", "Twenty4 Cleaners"), not a fix scoped to one
+# brand. Applied as whole-word substitutions, converging both forms on
+# digits.
+_NUMBER_WORDS = {
+    "ZERO": "0", "ONE": "1", "TWO": "2", "THREE": "3", "FOUR": "4",
+    "FIVE": "5", "SIX": "6", "SEVEN": "7", "EIGHT": "8", "NINE": "9",
+    "TEN": "10", "ELEVEN": "11", "TWELVE": "12", "THIRTEEN": "13",
+    "FOURTEEN": "14", "FIFTEEN": "15", "SIXTEEN": "16", "SEVENTEEN": "17",
+    "EIGHTEEN": "18", "NINETEEN": "19", "TWENTY": "20",
+}
+_NUMBER_WORD_RE = re.compile(
+    r"\b(" + "|".join(_NUMBER_WORDS) + r")\b"
+)
+# A hyphen/slash directly between two digit groups ("7-11", "7/11") is a
+# separator, not meaningful punctuation — collapse it to a space so it
+# matches the plain-digit form regardless of which separator was typed.
+_DIGIT_SEPARATOR_RE = re.compile(r"(?<=\d)[-/](?=\d)")
+
+@dataclass
+class MatchCandidate:
+    entity_id: str
+    registered_name: str
+    score: float
+
+
+def normalize_name(raw: str) -> str:
+    """Strip punctuation/HTML noise, collapse whitespace, and upper-case a raw business name."""
+    if not isinstance(raw, str):
+        return ""  # covers None and pandas NaN (read from blank CSV cells)
+    text = _HTML_TAG_RE.sub(" ", raw)  # strip tags like <div>/<b> before anything else
+    text = text.strip().upper()
+    # Diacritics ("Café", "Tatté") don't reliably round-trip through .upper()
+    # to the same ASCII base letter as an unaccented entry, so left alone
+    # they silently drag down WRatio between two spellings of the same real
+    # name (measured: "Tatté...Cafe" vs "Tatte...Café" scored 80, below even
+    # a coincidental unrelated tie, letting garbage outrank the real match in
+    # fuzzy_match's raw ranking). NFKD-decompose and drop combining marks so
+    # both spellings collapse to the same plain-ASCII form before scoring.
+    text = "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
+    text = text.replace(".", "")  # fuse abbreviations like "C.V.S." -> "CVS"
+    text = _NUMBER_WORD_RE.sub(lambda m: _NUMBER_WORDS[m.group(1)], text)
+    text = _DIGIT_SEPARATOR_RE.sub(" ", text)
+    # A slash between non-digit tokens ("CVS/PHARMACY") is a run-together
+    # separator, not meaningful punctuation — collapse it like the other
+    # punctuation below so downstream .split() tokenization (
+    # token_document_frequency, clustering, disambiguate, aliases) sees
+    # "CVS" and "PHARMACY" as distinct tokens instead of one fused token
+    # that varies with the source data's inconsistent spacing around "/".
+    text = re.sub(r"[,#/]", " ", text)
+    text = re.sub(r"\s+", " ", text)
+    return text.strip()
+
+
+def fuzzy_match(name: str, reference_df, top_n: int = 3) -> list[MatchCandidate]:
+    """Return the top-N reference rows whose registered_name best matches `name`."""
+    normalized = normalize_name(name)
+    if not normalized:
+        return []
+
+    choices = {
+        row.entity_id: normalize_name(row.registered_name)
+        for row in reference_df.itertuples(index=False)
+    }
+
+    results = process.extract(
+        normalized,
+        choices,
+        scorer=fuzz.WRatio,
+        limit=top_n,
+    )
+
+    reference_lookup = {
+        row.entity_id: row.registered_name for row in reference_df.itertuples(index=False)
+    }
+
+    return [
+        MatchCandidate(entity_id=entity_id, registered_name=reference_lookup[entity_id], score=score)
+        for _normalized_choice, score, entity_id in results
+    ]
+
+
+def _strip_numeric_tokens(name: str) -> str:
+    """Drop purely-numeric tokens (store numbers) from an already-normalized name."""
+    return " ".join(t for t in name.split() if not t.isdigit())
+
+
+def token_document_frequency(reference_df) -> dict[str, int]:
+    """Count, per normalized name token, how many *distinct* registered names contain it.
+
+    Counted over distinct names, not raw rows, so a franchise with many
+    locations under one identical registered_name (e.g. 17 "7-Eleven" rows)
+    doesn't inflate its own brand token's frequency — that would otherwise
+    make a real, distinctive brand word look "generic" purely because it
+    has many locations, which is the opposite of what document frequency
+    should mean here.
+
+    Store numbers are stripped before dedup for the same reason: real
+    multi-location chains commonly format each location's name with an
+    embedded store number ("CVS#1842", "CVS/PHARMACY #10415"), which would
+    otherwise make every location count as a genuinely distinct name (a DC
+    registry check found ~47 real CVS locations this way, enough to push
+    "CVS" over the generic-token floor purely from store-number variation,
+    not from the word being genuinely common vocabulary).
+
+    Used to tell a genuine recurring brand apart from ordinary vocabulary
+    that recurs across many *unrelated* businesses ("LLC", "GROUP",
+    "CONSULTING") — see is_generic_token.
+    """
+    distinct_names = {
+        _strip_numeric_tokens(normalize_name(name)) for name in reference_df["registered_name"]
+    }
+    counts: dict[str, int] = {}
+    for name in distinct_names:
+        for token in set(name.split()):
+            counts[token] = counts.get(token, 0) + 1
+    return counts
+
+
+def token_name_index(reference_df) -> dict[str, frozenset[str]]:
+    """Map each normalized name token to the set of distinct registry names containing it.
+
+    Companion to token_document_frequency, built over the exact same distinct,
+    numeric-stripped normalized names — so token_document_frequency[token]
+    equals len(token_name_index[token]). The per-token counts alone can't tell
+    a real multi-word brand made of individually-common words apart from noise:
+    "COMPASS" (used by ~18 unrelated businesses) and "COFFEE" (~60+) each clear
+    the generic-token floor, so a name match on "Compass Coffee" gets blocked
+    even though the pair co-occurs in only a couple of distinct names. This
+    index lets is_distinctive_phrase check that *co-occurrence* cheaply, by
+    intersecting the per-token name sets, without a fresh registry scan per row.
+    """
+    distinct_names = {
+        _strip_numeric_tokens(normalize_name(name)) for name in reference_df["registered_name"]
+    }
+    index: dict[str, set[str]] = {}
+    for name in distinct_names:
+        for token in set(name.split()):
+            index.setdefault(token, set()).add(name)
+    return {token: frozenset(names) for token, names in index.items()}
+
+
+def _qualifying_brand_count(
+    cooccurrence: frozenset[str], tokens: set[str], doc_freq: dict[str, int]
+) -> int:
+    """How many distinct brands qualify `tokens` with a word of their own.
+
+    For each registry name containing the whole phrase, take what the name adds
+    beyond the phrase and beyond generic vocabulary, then count the distinct
+    non-empty results. "Compass Coffee" and "Compass Coffee LLC" add nothing
+    (LLC is generic), so they count 0 — one brand, spelled two ways. The nine
+    names sharing MEDICAL + SUPPLY add BRIGHTSTAR, LENOX, HAMPSHIRE and
+    UNIFORMS, so they count 4 — four different businesses, each staking out its
+    own identity in front of a phrase none of them owns.
+    """
+    qualifiers = set()
+    for name in cooccurrence:
+        added = {
+            token
+            for token in name.split()
+            if token not in tokens and not is_generic_token(token, doc_freq)
+        }
+        if added:
+            qualifiers.add(frozenset(added))
+    return len(qualifiers)
+
+
+def is_sole_brand_phrase(
+    tokens: set[str], name_index: dict[str, frozenset[str]], doc_freq: dict[str, int]
+) -> bool:
+    """True if `tokens` are a rare combination that belongs to one brand.
+
+    The stricter of this module's two phrase tests, and the one that licenses a
+    *resolution*. is_distinctive_phrase asks only whether the combination is
+    rare; rarity cannot separate a rare brand from a rare generic category
+    ("Smoke Shop", "Escape Room"), which its own docstring has always noted. So
+    this adds a structural second test: how many distinct brands qualify the
+    phrase with a distinguishing word of their own (see _qualifying_brand_count).
+    A brand's registry variants add nothing but corporate boilerplate — "Compass
+    Coffee" and "Compass Coffee LLC" are one business — while a category is a
+    phrase several businesses each put their own name in front of. Two or more
+    such qualifiers means the phrase belongs to none of them, and a complainant
+    who typed only the category has not identified a business.
+
+    This is a registry-derived count, not a judgment about what the words mean.
+    Measured on the real registry it separates the two kinds cleanly: MEDICAL
+    SUPPLY 4, SMOKE SHOP 2, AUTO REPAIR 4, MARKET DELI 11, CONSULTING GROUP 42,
+    against 0 for COMPASS COFFEE, GEORGETOWN CUPCAKE and SHAW'S TAVERN.
+
+    Known limitation, measured: an institution whose own affiliates file under
+    its name is diluted by them, because a bookstore or a teaching hospital
+    looks like a qualifier ("Howard University Bookstore", "MedStar Georgetown
+    University Hospital"). Those names lose the rescue here. That is tolerable
+    for resolution — the registry really does hold several distinct Howard
+    University entities, so which one a complaint means is a human's call — but
+    it is why the junk filter in references_known_brand deliberately uses the
+    looser is_distinctive_phrase instead.
+    """
+    if not is_distinctive_phrase(tokens, name_index):
+        return False
+    name_sets = [name_index[t] for t in tokens]  # all present: is_distinctive_phrase checked
+    cooccurrence = frozenset.intersection(*name_sets)
+    return _qualifying_brand_count(cooccurrence, tokens, doc_freq) < 2
+
+
+def is_distinctive_phrase(tokens: set[str], name_index: dict[str, frozenset[str]]) -> bool:
+    """True if `tokens` co-occur in few enough distinct registry names to be a distinctive combo.
+
+    Rescues real multi-word brands whose every word is individually generic
+    ("Compass Coffee") but whose *combination* is rare. Requires at least two
+    tokens — a single token's co-occurrence count is just its own document
+    frequency, already handled by is_generic_token — and uses the same
+    GENERIC_TOKEN_MIN_ROWS floor: if the tokens appear together in fewer than
+    that many distinct names, the combination is treated as brand evidence.
+    A truly generic pair ("CONSULTING GROUP") co-occurs widely and stays
+    below the bar, so it's correctly still not treated as distinctive.
+
+    A phrase composed entirely of DC neighborhood words ("Ivy City", "Capitol
+    Hill") is geographic vocabulary, not brand evidence — any business in
+    that area could use the phrase, so rare co-occurrence doesn't make it
+    distinctive the way it does for a brand like "Compass Coffee".
+
+    Rarity alone cannot separate a rare *brand* from a rare generic *category*
+    ("Smoke Shop", "Escape Room") — that is what is_sole_brand_phrase adds, and
+    resolution goes through that one. This looser test survives for the question
+    it does answer well: whether the input references *anything* real. A
+    complainant who typed a bare category named no single business, but they did
+    not type junk either, and references_known_brand uses exactly that
+    distinction to keep such a row in REVIEW rather than dropping it to
+    NO_MATCH.
+
+    scripts/diagnose_generic_phrases.py enumerates the registry names the
+    resolution path's rescue fires on, so the false-positive surface stays
+    measurable as the registry refreshes.
+    """
+    if len(tokens) < 2:
+        return False
+    if all(t in DC_NEIGHBORHOOD_WORDS for t in tokens):
+        return False
+    name_sets = [name_index.get(t) for t in tokens]
+    if any(s is None for s in name_sets):
+        return False  # a token absent from the registry can't co-occur with anything
+    cooccurrence = frozenset.intersection(*name_sets)
+    return 0 < len(cooccurrence) < GENERIC_TOKEN_MIN_ROWS
+
+
+def is_generic_token(token: str, doc_freq: dict[str, int]) -> bool:
+    """True if `token` is common business vocabulary or a DC place/street name.
+
+    Three signals, because no single one catches everything: legal/business
+    suffixes ("LLC", "GROUP") are frequent enough to clear a document-
+    frequency floor; a neighborhood name like "GEORGETOWN" is not (it
+    recurs about as often as a real 2-3-location brand) — needs the
+    explicit DC_NEIGHBORHOOD_WORDS list; and a DC avenue's namesake state
+    ("CONNECTICUT", "WISCONSIN") is a real, if less common, case of a real
+    business (e.g. "Connecticut Avenue Amoco") naming itself after its own
+    street, which can otherwise coincidentally out-rank the actual intended
+    business at a nearby address on the same avenue. A generic token isn't
+    treated as evidence that two businesses are related.
+    """
+    if token in DC_NEIGHBORHOOD_WORDS or token in COMMON_NONBRAND_WORDS or token in STATE_NAMES:
+        return True
+    return doc_freq.get(token, 0) >= GENERIC_TOKEN_MIN_ROWS
+
+
+def classify_match(candidates: list[MatchCandidate], name: str):
+    """Classify fuzzy-match candidates into (entity_id, suggested_name, confidence).
+
+    entity_id is None for NO_MATCH/REVIEW-by-tie cases; suggested_name falls
+    back to the normalized input when no confident registry match exists, so
+    even unmatched rows still get a consistent grouping key downstream.
+    """
+    if not candidates:
+        return None, normalize_name(name), "NO_MATCH"
+
+    top = candidates[0]
+
+    if len(candidates) > 1 and (top.score - candidates[1].score) < TIE_SCORE_GAP and top.score >= MEDIUM_SCORE_THRESHOLD:
+        return None, normalize_name(name), "REVIEW"
+
+    if top.score >= HIGH_SCORE_THRESHOLD:
+        return top.entity_id, top.registered_name, "HIGH"
+
+    if top.score >= MEDIUM_SCORE_THRESHOLD:
+        return top.entity_id, top.registered_name, "MEDIUM"
+
+    return None, normalize_name(name), "NO_MATCH"

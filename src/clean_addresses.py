@@ -1,0 +1,435 @@
+"""Address normalization and standardization.
+
+Primary path uses `usaddress` (validated against realistic DC address
+formats, including NW/NE/SE/SW quadrants and unit numbers, during Phase 2
+of the build plan — it handled all tested cases correctly). A regex-based
+fallback covers inputs `usaddress` cannot confidently parse, rather than
+crashing or silently guessing.
+"""
+
+import re
+
+import usaddress
+
+from src.config import DEFAULT_CITY, DEFAULT_STATE
+
+_STREET_TYPE_ABBREV = {
+    "STREET": "ST",
+    "AVENUE": "AVE",
+    "BOULEVARD": "BLVD",
+    "DRIVE": "DR",
+    "LANE": "LN",
+    "ROAD": "RD",
+    "PLACE": "PL",
+    "COURT": "CT",
+    "CIRCLE": "CIR",
+    "TERRACE": "TER",
+    "PARKWAY": "PKWY",
+    "HIGHWAY": "HWY",
+    "SQUARE": "SQ",
+}
+
+_DIRECTIONAL_ABBREV = {
+    "NORTHWEST": "NW",
+    "NORTHEAST": "NE",
+    "SOUTHWEST": "SW",
+    "SOUTHEAST": "SE",
+    "NORTH": "N",
+    "SOUTH": "S",
+    "EAST": "E",
+    "WEST": "W",
+    "N.W.": "NW",
+    "N.E.": "NE",
+    "S.W.": "SW",
+    "S.E.": "SE",
+}
+
+# DC's L'Enfant-plan avenues are named after states, and USPS state
+# abbreviations are a fixed, published standard — so rather than hardcoding
+# one-off fixes per avenue as they turn up in failing test cases, this maps
+# every official 2-letter state code to its full name uniformly. Applied to
+# whatever usaddress extracts as StreetName, this is a general normalization
+# pass, not a per-business patch.
+_STATE_ABBREV = {
+    "AL": "ALABAMA", "AK": "ALASKA", "AZ": "ARIZONA", "AR": "ARKANSAS",
+    "CA": "CALIFORNIA", "CO": "COLORADO", "CT": "CONNECTICUT", "DE": "DELAWARE",
+    "FL": "FLORIDA", "GA": "GEORGIA", "HI": "HAWAII", "ID": "IDAHO",
+    "IL": "ILLINOIS", "IN": "INDIANA", "IA": "IOWA", "KS": "KANSAS",
+    "KY": "KENTUCKY", "LA": "LOUISIANA", "ME": "MAINE", "MD": "MARYLAND",
+    "MA": "MASSACHUSETTS", "MI": "MICHIGAN", "MN": "MINNESOTA", "MS": "MISSISSIPPI",
+    "MO": "MISSOURI", "MT": "MONTANA", "NE": "NEBRASKA", "NV": "NEVADA",
+    "NH": "NEW HAMPSHIRE", "NJ": "NEW JERSEY", "NM": "NEW MEXICO", "NY": "NEW YORK",
+    "NC": "NORTH CAROLINA", "ND": "NORTH DAKOTA", "OH": "OHIO", "OK": "OKLAHOMA",
+    "OR": "OREGON", "PA": "PENNSYLVANIA", "RI": "RHODE ISLAND", "SC": "SOUTH CAROLINA",
+    "SD": "SOUTH DAKOTA", "TN": "TENNESSEE", "TX": "TEXAS", "UT": "UTAH",
+    "VT": "VERMONT", "VA": "VIRGINIA", "WA": "WASHINGTON", "WV": "WEST VIRGINIA",
+    "WI": "WISCONSIN", "WY": "WYOMING",
+}
+
+# Common informal truncations of state-named avenues that aren't official
+# USPS codes but show up constantly in casual DC usage (not every state
+# avenue gets shortened the same way, so this list is necessarily curated
+# rather than derived — but it's still one general table, applied uniformly,
+# rather than a fix scoped to a single failing test case).
+_INFORMAL_STREET_NAME_ABBREV = {
+    "MASS": "MASSACHUSETTS",
+    "PENN": "PENNSYLVANIA",
+    "CONN": "CONNECTICUT",
+    "WISC": "WISCONSIN",
+    "MICH": "MICHIGAN",
+    "MINN": "MINNESOTA",
+    "IND": "INDIANA",
+    "TENN": "TENNESSEE",
+    # DC's lettered NW/NE/SE/SW streets skip "J" and spell "I" as "Eye" on
+    # official signage, to avoid confusion with "1" or lowercase "l" — a
+    # documented DC-specific convention, not a one-off business fix.
+    "EYE": "I",
+}
+
+_STREET_NAME_ABBREV = {**_STATE_ABBREV, **_INFORMAL_STREET_NAME_ABBREV}
+
+# Exposed for src.clean_names.is_generic_token: DC's diagonal avenues are
+# named after states, so a state name showing up as a literal word in a
+# business's registered_name (e.g. "Connecticut Avenue Amoco", "Wisconsin
+# Avenue Nails") is almost always the business naming itself after its own
+# street, not a genuine brand-identity signal shared with another business
+# that coincidentally sits on the same avenue. Reusing this table (rather
+# than hand-maintaining a second one) keeps a single source of truth.
+STATE_NAMES = frozenset(_STATE_ABBREV.values())
+
+_ZIP_RE = re.compile(r"\b\d{5}(?:-\d{4})?\b")
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+
+# Complainants sometimes give a cross-street reference instead of a house
+# number ("H St NE between 8th and 9th", "corner of M and 33rd NW"). usaddress
+# has no concept of either construct: a "between" clause makes it mistag the
+# directional/suffix tokens that follow the primary street as Subaddress
+# fields and raise RepeatedLabelError; a "corner of" clause makes it merge
+# both cross streets into one unusable StreetName ("M and 33rd"). Neither
+# cross street carries house-number information usaddress could use anyway,
+# so stripping the clause lets the primary street (name, type, directional)
+# parse cleanly instead of falling back to UNPARSED or garbage.
+#
+# Both regexes capture an optional *trailing* quadrant ("... and Q NW") so it
+# survives the strip — DC quadrants can appear after the cross-street clause,
+# not just attached to the primary street name, and losing it silently would
+# throw away real disambiguating information.
+_CROSS_STREET_RE = re.compile(
+    r"\s+between\s+.+?\s+and\s+\S+(?P<trailing_quadrant>\s+(?:NW|NE|SW|SE))?\s*$",
+    re.IGNORECASE,
+)
+_CORNER_OF_RE = re.compile(
+    r"^\s*corner\s+of\s+(?P<primary>.+?)\s+and\s+\S+"
+    r"(?P<trailing_quadrant>\s+(?:NW|NE|SW|SE))?\s*$",
+    re.IGNORECASE,
+)
+
+
+def _strip_cross_street_clause(text: str) -> str:
+    """Drop a 'between X and Y' or 'corner of X and Y' cross-street clause.
+
+    Keeps whichever side of the clause is the actual primary street — the
+    text before "between", or the "X" in "corner of X and Y" — plus any
+    trailing quadrant, if present.
+    """
+    corner_match = _CORNER_OF_RE.match(text)
+    if corner_match:
+        primary = corner_match.group("primary")
+        trailing_quadrant = corner_match.group("trailing_quadrant") or ""
+        return (primary + trailing_quadrant).strip()
+    between_match = _CROSS_STREET_RE.search(text)
+    if between_match:
+        trailing_quadrant = between_match.group("trailing_quadrant") or ""
+        return (text[: between_match.start()] + trailing_quadrant).strip()
+    return text
+
+
+# A bare "at 3rd" / "near 14th" tail with nothing after it is a complainant
+# describing a cross street ("Pennsylvania Ave SE at 3rd", "H Street NE near
+# 14th"), not a real unit/suite designator — usaddress has no OccupancyType
+# matching this shape in the real registry (checked: of the 18,048 rows, zero
+# use "AT" and zero use "NEAR"), so it's a safe, distinctive signal rather than
+# a guess.
+#
+# Anchoring on a *trailing* number is what keeps this narrow. "near 3100 14th St
+# NW" and "3000 Connecticut Avenue NW (near Woodley Park)" both name a
+# confirmable house number and are deliberately not matched — the proximity word
+# is incidental there. Only the shape where the cross street is the last thing
+# said, with no house number to confirm, loses the exactness the cap exists to
+# reflect. "by" is intentionally absent: "N St NW by 6th St" is a labeled
+# resolve-confidently case, and the word is too often a plain landmark mention
+# ("by the zoo") to carry the same weight.
+_INTERSECTION_CROSS_STREET_RE = re.compile(
+    r"\b(?:at|near)\s+\d+(?:st|nd|rd|th)?\s*$", re.IGNORECASE
+)
+
+
+def is_intersection_address(raw: str) -> bool:
+    """True if `raw` describes an intersection/cross-street reference rather
+    than a single confirmable street number ("between X and Y", "corner of
+    X and Y", "... at 3rd"). Used to cap confidence: none of these shapes can
+    confirm an exact house number the way a real street number can, but a
+    business can still resolve confidently on name alone (bypassing every
+    address-based confidence check, which only run for REVIEW/NO_MATCH rows).
+    """
+    cleaned = normalize_whitespace_punctuation(raw)
+    if not cleaned:
+        return False
+    return bool(
+        _CORNER_OF_RE.match(cleaned)
+        or _CROSS_STREET_RE.search(cleaned)
+        or _INTERSECTION_CROSS_STREET_RE.search(cleaned)
+    )
+
+
+# Reuses the street-type table above as its vocabulary rather than introducing a
+# second list to keep in sync — every abbreviation and every spelled-out form
+# this module already knows about.
+_STREET_TYPE_WORDS = frozenset(_STREET_TYPE_ABBREV) | frozenset(_STREET_TYPE_ABBREV.values())
+_BARE_NUMBER_RE = re.compile(r"^\d+$")
+
+
+def names_no_street(raw: str) -> bool:
+    """True if `raw` says where something is without naming a street at all.
+
+    A market or landmark reference ("Union Market near 5th and Neal") is weaker
+    evidence than an intersection: an intersection at least pins the street, so
+    a name match on it can be trusted at MEDIUM. A landmark pins nothing a
+    registry address can be checked against, which is the same position
+    address_consistency_check already treats as disqualifying from the other
+    direction — see its "registry_address_unverifiable" branch, which refuses to
+    resolve on name alone when the *registry* address is the unparseable one.
+
+    Three conditions, each covering what the previous one misses: usaddress
+    found no street name, it found no house number, and no token in the raw text
+    is a street type. The last is the reason "N St NW by 6th St" is excluded —
+    usaddress fails to tag it, but the text plainly names streets, so it is a
+    vague *address*, not a landmark.
+
+    An empty address is deliberately not included. Naming no location at all is
+    a different situation from naming one that can't be checked, and folding the
+    two together would change behaviour far beyond what this predicate is for.
+    """
+    cleaned = normalize_whitespace_punctuation(raw)
+    if not cleaned:
+        return False
+    parsed = parse_address(cleaned)
+    if "StreetName" in parsed or "AddressNumber" in parsed:
+        return False
+    tokens = cleaned.split()
+    if any(re.sub(r"[^A-Za-z]", "", t).upper() in _STREET_TYPE_WORDS for t in tokens):
+        return False
+    return not any(_BARE_NUMBER_RE.match(t) for t in tokens)
+
+
+# OCR commonly confuses these letters for digits in scanned house numbers
+# ("135I" for "1351", "9OO" for "900"). Checked the real registry: zero of
+# 18,048 AddressNumber fields mix a digit with O/I/l, so this substitution
+# can't fire on clean source data — only on messy complaint OCR artifacts.
+# Scoped to tokens that are ENTIRELY digits+these letters (no other letters),
+# so a legitimate letter-suffix house number ("1350A") is untouched — "A" is
+# outside the substitution charset and the fullmatch simply fails.
+_OCR_DIGIT_SUBS = {"O": "0", "I": "1", "L": "1"}
+_OCR_HOUSE_NUMBER_RE = re.compile(r"^[0-9OIl]+$")
+
+
+def _ocr_correct_house_number(token: str) -> str:
+    if not token or token.isdigit() or not _OCR_HOUSE_NUMBER_RE.fullmatch(token):
+        return token
+    return "".join(_OCR_DIGIT_SUBS.get(c.upper(), c) for c in token)
+
+
+# usaddress reads a lone compass letter as a directional rather than a street
+# name, so DC's E, N, S and W Streets collide with their own quadrant: "650 E St
+# NW" tags both "E" and "NW" as StreetNamePostDirectional and raises
+# RepeatedLabelError. Whether it fires depends on the house number ("1200 N St
+# NW" parses, "650 N St NW" does not), so this is not a fixed set of addresses
+# to special-case. Measured against the real registry: 24 of the 333
+# single-compass-letter rows lose their street name this way — 19% of every
+# parse failure in the file.
+#
+# Losing StreetName is not cosmetic. address_consistency_check returns "ok" when
+# the entered side has no street name, on the reasoning that a vague address
+# can't contradict a name match; a mis-parsed *precise* address gets the same
+# pass, silently disabling the check that would have caught a wrong-street
+# match. On the registry side it fails the other way, returning
+# "registry_address_unverifiable" for an address that is perfectly specific.
+#
+# The repair is structural rather than a lookup table. A directional token
+# sitting *before* the street type, with no StreetName anywhere in the parse,
+# cannot be a directional: a genuine leading directional is tagged
+# StreetNamePreDirectional (verified — "1200 N Capitol St NW" parses correctly),
+# and no address carries a street type with no street name at all. So that token
+# is the street name, and relabelling it is the only reading the grammar allows.
+_COMPASS_LETTERS = frozenset({"N", "S", "E", "W"})
+
+
+def _merge_tagged(tokens: list) -> dict:
+    """Collapse a usaddress token list into a field dict, or None on a repeat.
+
+    Mirrors `usaddress.tag`'s own merging rules — join consecutive same-label
+    tokens with a space, strip stray separators — and returns None in exactly
+    the case `tag` raises: a label appearing in two non-adjacent runs. Needed
+    because the parses this module repairs are ones `tag` refused to return.
+    """
+    merged: dict[str, list] = {}
+    last_label = None
+    for token, label in tokens:
+        if label == last_label:
+            merged[label].append(token)
+        elif label not in merged:
+            merged[label] = [token]
+        else:
+            return None
+        last_label = label
+    return {label: " ".join(parts).strip(" ,;") for label, parts in merged.items()}
+
+
+def _recover_lettered_street(tokens: list) -> dict:
+    """Rebuild a parse where a single-letter DC street was tagged as a directional.
+
+    `tokens` is a `usaddress.parse` list of (token, label) pairs. Returns the
+    repaired field dict, or None when the shape doesn't match — in which case
+    the caller keeps usaddress's own verdict rather than guessing.
+    """
+    labels = [label for _, label in tokens]
+    if "StreetName" in labels or "IntersectionSeparator" in labels:
+        # An intersection parse is a different shape (tag() would relabel the
+        # second street), and is already handled upstream by
+        # _strip_cross_street_clause / is_intersection_address.
+        return None
+    if "StreetNamePostDirectional" not in labels or "StreetNamePostType" not in labels:
+        return None
+    first = labels.index("StreetNamePostDirectional")
+    if first > labels.index("StreetNamePostType"):
+        return None
+    if tokens[first][0].strip(" ,;.").upper() not in _COMPASS_LETTERS:
+        return None
+    repaired = list(tokens)
+    repaired[first] = (tokens[first][0], "StreetName")
+    return _merge_tagged(repaired)
+
+
+def normalize_whitespace_punctuation(raw: str) -> str:
+    """Collapse whitespace and strip stray punctuation/HTML noise from a raw address string."""
+    if not isinstance(raw, str):
+        return ""  # covers None and pandas NaN (read from blank CSV cells)
+    text = _HTML_TAG_RE.sub(" ", raw)  # strip tags like <span>/<br> before anything else
+    text = text.strip()
+    text = re.sub(r"\s+", " ", text)
+    text = re.sub(r"[.,]+(?=\s|$)", "", text)
+    return text.strip()
+
+
+def _abbreviate(token: str, table: dict) -> str:
+    return table.get(token.upper(), token)
+
+
+def abbreviate_directional(token: str) -> str:
+    """Normalize a directional token (e.g. 'Northwest', 'N.W.') to its 2-letter form."""
+    return _abbreviate(token, _DIRECTIONAL_ABBREV)
+
+
+def abbreviate_street_type(token: str) -> str:
+    """Normalize a street-type token (e.g. 'Court', 'Avenue') to its abbreviated form."""
+    return _abbreviate(token, _STREET_TYPE_ABBREV)
+
+
+def canonicalize_street_name(token: str) -> str:
+    """Expand a street-name token to its canonical form (e.g. 'Mass' -> 'Massachusetts',
+    'RI' -> 'Rhode Island', 'Eye' -> 'I'), so abbreviated and full forms compare equal.
+    """
+    return _abbreviate(token, _STREET_NAME_ABBREV)
+
+
+def parse_address(raw: str) -> dict:
+    """Parse a raw address string into structured components.
+
+    Returns a dict of usaddress-tagged fields on success, or a dict with a
+    single 'UNPARSED' key holding the cleaned input plus an 'error' note
+    when usaddress cannot confidently tag the string.
+    """
+    cleaned = normalize_whitespace_punctuation(raw)
+    if not cleaned:
+        return {"UNPARSED": "", "error": "empty_input"}
+    cleaned = _strip_cross_street_clause(cleaned) or cleaned
+
+    try:
+        tagged, addr_type = usaddress.tag(cleaned)
+    except usaddress.RepeatedLabelError as e:
+        tagged = _recover_lettered_street(usaddress.parse(cleaned))
+        if tagged is None:
+            return {"UNPARSED": cleaned, "error": f"repeated_label: {e}"}
+
+    parsed = dict(tagged)
+    if "StreetName" not in parsed:
+        # The same mistagging without the collision: with no quadrant to repeat
+        # ("650 E St"), usaddress tags cleanly and simply returns no street name.
+        recovered = _recover_lettered_street(usaddress.parse(cleaned))
+        if recovered is not None:
+            parsed = recovered
+    if "AddressNumber" in parsed:
+        parsed["AddressNumber"] = _ocr_correct_house_number(parsed["AddressNumber"])
+
+    if "AddressNumber" not in parsed or "StreetName" not in parsed:
+        return {"UNPARSED": cleaned, "error": "missing_core_fields", **parsed}
+
+    return parsed
+
+
+def standardize_address(parsed: dict) -> str:
+    """Reassemble a parsed address dict into one canonical uppercase string.
+
+    Falls back to a simple regex-based normalization (extract ZIP if
+    present, title-case the remainder) when the input was not confidently
+    parsed by usaddress.
+    """
+    # Gate on StreetName, not the UNPARSED marker: usaddress often extracts a
+    # perfectly usable street even when it can't confirm a *full* address
+    # (e.g. "13th St NW" — a real street with no house number). parse_address
+    # still flags those UNPARSED (missing core fields), but the structured
+    # fields it captured render cleanly and are already trusted for matching
+    # (see _street_line in disambiguate.py). Only inputs with no StreetName at
+    # all — empty, repeated-label errors, or bare text usaddress couldn't tag
+    # — have nothing to reassemble and genuinely warrant the uncertain label.
+    if "StreetName" not in parsed:
+        return _fallback_standardize(parsed.get("UNPARSED", ""))
+
+    parts = []
+
+    number = parsed.get("AddressNumber", "")
+    street = canonicalize_street_name(parsed.get("StreetName", ""))
+    street_type = _abbreviate(parsed.get("StreetNamePostType", ""), _STREET_TYPE_ABBREV)
+    directional = _abbreviate(
+        parsed.get("StreetNamePostDirectional", ""), _DIRECTIONAL_ABBREV
+    )
+
+    street_line = " ".join(p for p in [number, street, street_type, directional] if p)
+    parts.append(street_line)
+
+    occupancy_type = parsed.get("OccupancyType", "")
+    occupancy_id = parsed.get("OccupancyIdentifier", "")
+    if occupancy_type or occupancy_id:
+        parts.append(" ".join(p for p in [occupancy_type, occupancy_id] if p))
+
+    city = parsed.get("PlaceName", DEFAULT_CITY)
+    state = parsed.get("StateName", DEFAULT_STATE)
+    zip_code = parsed.get("ZipCode", "")
+
+    tail = f"{city}, {state}"
+    if zip_code:
+        tail += f" {zip_code}"
+    parts.append(tail)
+
+    return ", ".join(parts).upper()
+
+
+def _fallback_standardize(cleaned: str) -> str:
+    """Regex-only normalization for inputs usaddress could not confidently parse."""
+    zip_match = _ZIP_RE.search(cleaned)
+    zip_code = zip_match.group(0) if zip_match else ""
+    remainder = _ZIP_RE.sub("", cleaned).strip(" ,")
+    result = remainder.upper()
+    if zip_code:
+        result = f"{result} {zip_code}"
+    return f"{result} [ADDRESS PARSE UNCERTAIN]"

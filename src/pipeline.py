@@ -1,0 +1,633 @@
+"""CLI orchestrator: reads a raw complaints CSV, adds standardized-suggestion
+columns, and writes the result to an output CSV.
+
+This version wires the deterministic rules/fuzzy-match layer
+(clean_names.py + clean_addresses.py) plus an address-assisted
+disambiguation pass (disambiguate.py) for rows the name-only match leaves at
+REVIEW/NO_MATCH. Two optional, strictly-additive fallbacks then run over
+whatever is still unresolved, cheapest first: enhance_with_embeddings()
+(local semantic search, free) and enhance_with_api() (Foursquare, metered).
+Both are off unless explicitly enabled, and both cap their results at MEDIUM.
+Never mutates the original entered_business_name/entered_address columns.
+
+At ~2,000 reference entries, the name-only fuzzy scorer can occasionally
+rank a coincidental partial-word match above the actual intended business
+(e.g. "Starbucks on Eye Street" scoring higher against a real "Street Work
+LLC" than against "Starbucks Coffee", because "Street" is a large chunk of
+the short candidate name). Rather than chase that with more scoring
+heuristics, every row's runner-up name candidates are surfaced in the output
+(alt_name_2/3, alt_score_2/3) so a human reviewer can catch a wrong top pick
+by seeing the right answer sitting right there as an alternate.
+"""
+
+import argparse
+import os
+from collections import defaultdict
+
+import pandas as pd
+
+from src.aliases import expand_business_alias
+from src.clustering import cluster_records
+from src.clean_addresses import (
+    is_intersection_address,
+    names_no_street,
+    parse_address,
+    standardize_address,
+)
+from src.clean_names import (
+    classify_match,
+    fuzzy_match,
+    normalize_name,
+    token_document_frequency,
+    token_name_index,
+)
+from src.disambiguate import (
+    address_consistency_check,
+    build_address_index,
+    build_street_suffix_index,
+    conflicts_with_entered_address,
+    disambiguate_by_address,
+    find_colocated_businesses,
+    lacks_distinctive_name_evidence,
+    references_known_brand,
+)
+from src.entity_group_mapping import DEFAULT_MAPPING_PATH, load_approved_mapping
+
+NUM_ALTERNATES = 3  # top pick + this many runner-ups shown in the output
+MAX_ADDRESS_LEADS = 6  # cap co-located businesses listed for one address (busy office towers)
+
+
+def process_complaints(
+    complaints_df: pd.DataFrame,
+    reference_df: pd.DataFrame,
+    mapping_path: str = DEFAULT_MAPPING_PATH,
+) -> pd.DataFrame:
+    entity_ids = []
+    suggested_entity_ids = []
+    suggested_names = []
+    suggested_addresses = []
+    confidences = []
+    resolution_notes = []
+    address_leads = []
+    alt_columns = {f"alt_name_{i}": [] for i in range(2, NUM_ALTERNATES + 1)}
+    alt_columns.update({f"alt_score_{i}": [] for i in range(2, NUM_ALTERNATES + 1)})
+    alt_columns.update({f"alt_address_{i}": [] for i in range(2, NUM_ALTERNATES + 1)})
+    alt_columns.update({f"alt_entity_id_{i}": [] for i in range(2, NUM_ALTERNATES + 1)})
+
+    reference_by_id = {row.entity_id: row for row in reference_df.itertuples(index=False)}
+    # Computed once per run, not per row: used to tell a real brand token
+    # ("CVS") apart from generic vocabulary that recurs across many
+    # unrelated reference rows (a common business suffix, a DC neighborhood
+    # name) — see is_generic_token in clean_names.py.
+    doc_freq = token_document_frequency(reference_df)
+    # Companion index, also computed once per run: lets a multi-word brand
+    # built from individually-common words ("Compass Coffee") be recognized
+    # by how rarely those words co-occur — see is_distinctive_phrase.
+    name_index = token_name_index(reference_df)
+    # Third once-per-run index: maps a (street, type) to the businesses on
+    # record there, for the reverse-address fallback (find_colocated_businesses)
+    # that covers the sub-tenant gap — a shop licensed under its parent's name.
+    address_index = build_address_index(reference_df)
+    suffix_index = build_street_suffix_index(reference_df)
+    # Reviewer-approved entity-group mapping (src/entity_group_mapping.py):
+    # consulted only as disambiguate_by_address's last-resort address-tie
+    # tie-break. Loaded once per run, same as the indexes above. Fails
+    # closed to {} (with a warning) on any missing/malformed/stale mapping --
+    # a mapping that fails to load behaves identically to no mapping at all.
+    approved_mapping = load_approved_mapping(mapping_path, reference_df)
+
+    for row in complaints_df.itertuples(index=False):
+        # Expand a terse local nickname/abbreviation ("CYM", "BP", "Mickey D's")
+        # to the business's full name for matching, so the fuzzy matcher and the
+        # name-evidence/address safety nets all work off something the registry
+        # actually contains (see src/aliases.py). No-op for names with no alias.
+        # The output still reflects what the complainant typed (suggested_name
+        # on REVIEW uses row.entered_business_name, not this).
+        lookup_name = expand_business_alias(row.entered_business_name)
+        candidates = fuzzy_match(lookup_name, reference_df, top_n=NUM_ALTERNATES)
+        entity_id, suggested_name, confidence = classify_match(
+            candidates, lookup_name
+        )
+        suggested_address = standardize_address(parse_address(row.entered_address))
+        resolution_note = ""
+        # The entity a safety net rejected, kept for the human review queue.
+        # A veto is not the same as having found nothing: recording what was
+        # turned down (and why, in resolution_note) turns a row a reviewer
+        # would otherwise have to research from scratch into a yes/no on a
+        # named business. Never feeds any automated decision — entity_id
+        # stays None and the confidence stays REVIEW.
+        suggested_entity_id = None
+
+        # Safety net: even a confident name-only match must be discarded if
+        # the entered address's quadrant contradicts the matched business's
+        # real quadrant — DC reuses street numbers across NW/NE/SE/SW for
+        # unrelated locations, so this isn't a formatting nit to shrug off.
+        if entity_id is not None and conflicts_with_entered_address(
+            row.entered_address, reference_by_id[entity_id], reference_df
+        ):
+            suggested_entity_id = entity_id
+            resolution_note = "quadrant_conflict"
+            entity_id = None
+            suggested_name = normalize_name(row.entered_business_name)
+            confidence = "REVIEW"
+
+        # Safety net: WRatio scores whole strings, so it can hand a
+        # candidate a confident, un-tied win purely off a shared generic
+        # word (see lacks_distinctive_name_evidence) — e.g. "Starbucks
+        # Dupont" outscoring the real Starbucks against an unrelated real
+        # business called "Dupont Circle Pharmacy". Require genuine
+        # brand-level evidence before trusting a name-only match at all.
+        if entity_id is not None and lacks_distinctive_name_evidence(
+            lookup_name, reference_by_id[entity_id], doc_freq
+        ):
+            entity_id = None
+            suggested_name = normalize_name(row.entered_business_name)
+            confidence = "REVIEW"
+
+        if confidence in ("REVIEW", "NO_MATCH"):
+            resolved = disambiguate_by_address(
+                lookup_name,
+                row.entered_address,
+                reference_df,
+                doc_freq=doc_freq,
+                name_index=name_index,
+                address_index=address_index,
+                mapping=approved_mapping,
+            )
+            if resolved is not None:
+                entity_id = resolved.entity_id
+                suggested_name = resolved.suggested_name
+                suggested_address = resolved.suggested_address
+                confidence = resolved.confidence
+                # Disambiguation found a different answer than whatever an
+                # earlier net vetoed, so that veto is no longer the story of
+                # this row. resolved.resolution_note is "" for every ordinary
+                # disambiguation success (the dataclass default) and only
+                # non-empty for the approved-entity-group tie-break, whose
+                # provenance marker (approved_entity_group_tie_break:<group_id>)
+                # must survive here to reach the review UI -- unless a safety
+                # net below overrides it with its own veto reason, same as
+                # any other disambiguation success.
+                suggested_entity_id = None
+                resolution_note = resolved.resolution_note
+
+                if conflicts_with_entered_address(row.entered_address, reference_by_id[entity_id], reference_df):
+                    suggested_entity_id = entity_id
+                    resolution_note = "quadrant_conflict"
+                    entity_id = None
+                    suggested_name = normalize_name(row.entered_business_name)
+                    suggested_address = standardize_address(parse_address(row.entered_address))
+                    confidence = "REVIEW"
+
+        # Address-consistency safety net + address correction. When a match
+        # is resolved (from either name-only or address-assisted path), check
+        # whether the entered address is consistent with the registry's.
+        # Three levels of inconsistency (most severe first):
+        #  - street_name_mismatch: different street entirely (Maryland vs
+        #    Massachusetts, I St vs H St) → REVIEW
+        #  - suffix_conflict: same base street but the entered suffix differs
+        #    from the registry's (Wisconsin St vs registered Wisconsin Ave) →
+        #    REVIEW, whether or not a second variant exists on file
+        #  - registry_address_unverifiable: the matched registry entry's own
+        #    address is junk/unparseable, so nothing corroborates the name
+        #    match → REVIEW (never resolve on name alone)
+        #  - house_number_mismatch: same street, wrong number → HIGH → MEDIUM
+        # When the address is consistent, use the registry's canonical address
+        # (auto-corrects street-name/house-number typos).
+        if entity_id is not None:
+            ref_row = reference_by_id[entity_id]
+            verdict = address_consistency_check(
+                row.entered_address, ref_row.address_line1, suffix_index
+            )
+            if verdict in ("street_name_mismatch", "suffix_conflict", "registry_address_unverifiable"):
+                suggested_address = standardize_address(parse_address(row.entered_address))
+                resolution_note = verdict
+                suggested_entity_id = entity_id
+                entity_id = None
+                suggested_name = normalize_name(row.entered_business_name)
+                confidence = "REVIEW"
+            elif verdict == "house_number_mismatch":
+                full_ref_addr = f"{ref_row.address_line1}, {ref_row.city}, {ref_row.state} {ref_row.zip}"
+                suggested_address = standardize_address(parse_address(full_ref_addr))
+                if confidence == "HIGH":
+                    confidence = "MEDIUM"
+            else:
+                full_ref_addr = f"{ref_row.address_line1}, {ref_row.city}, {ref_row.state} {ref_row.zip}"
+                suggested_address = standardize_address(parse_address(full_ref_addr))
+
+        # Safety net: an intersection/cross-street address ("corner of M and
+        # 33rd NW", "... between 8th and 9th", "... at 3rd") can't confirm an
+        # exact house number, but a unique/exact name match can still resolve
+        # HIGH via the primary WRatio path directly — bypassing every
+        # address-based confidence check above, which only run for
+        # REVIEW/NO_MATCH rows. Cap those back to MEDIUM. Never touches an
+        # already-MEDIUM/REVIEW/NO_MATCH row, so this can only correct
+        # overconfidence, not introduce new ambiguity.
+        if confidence == "HIGH" and is_intersection_address(row.entered_address):
+            confidence = "MEDIUM"
+
+        # Safety net: the address names no street at all — a market or landmark
+        # reference ("Union Market near 5th and Neal"). The check above can't
+        # help here, because capping to MEDIUM still asserts a location, and
+        # address_consistency_check returned "ok" on the reasoning that a vague
+        # entered address can't *contradict* a name match. True, but it can't
+        # corroborate one either, and this match therefore rests on the name
+        # alone — the exact position that path already refuses to resolve from
+        # when it is the registry address that won't parse
+        # ("registry_address_unverifiable"). Applied to MEDIUM as well as HIGH,
+        # since the deficiency is in the evidence, not in the degree of it.
+        if entity_id is not None and confidence in ("HIGH", "MEDIUM"):
+            if names_no_street(row.entered_address):
+                suggested_entity_id = entity_id
+                entity_id = None
+                resolution_note = "address_names_no_street"
+                suggested_name = normalize_name(row.entered_business_name)
+                # Not the candidate's registry address: on export this becomes
+                # final_address for an undecided row, and printing the address of
+                # a business held back for want of corroboration would assert the
+                # location this net just declined to confirm.
+                suggested_address = standardize_address(parse_address(row.entered_address))
+                confidence = "REVIEW"
+
+        # Reverse-address fallback (sub-tenant gap): if nothing resolved by
+        # name, the entered address can still point at whoever is registered
+        # at that street number — often the parent establishment a shop is
+        # licensed under ("Lincoln's Waffle Shop" @ 504 10th St NW → "Lincoln
+        # House Restaurant"). This surfaces those co-located businesses as a
+        # lead for the reviewer; it never sets entity_id, because a shared
+        # address doesn't prove the entered business *is* that registration.
+        address_lead = ""
+        if entity_id is None and confidence in ("REVIEW", "NO_MATCH"):
+            colocated = find_colocated_businesses(row.entered_address, address_index)
+            if colocated:
+                names = [f"{r.registered_name} [{r.entity_id}]" for r in colocated]
+                if len(names) > MAX_ADDRESS_LEADS:
+                    hidden = len(names) - MAX_ADDRESS_LEADS
+                    names = names[:MAX_ADDRESS_LEADS] + [f"(+{hidden} more)"]
+                address_lead = "; ".join(names)
+                # A NO_MATCH row with a real business on record at the entered
+                # address isn't a dead end — there's now something concrete for
+                # a human to weigh, which is exactly what REVIEW means.
+                if confidence == "NO_MATCH":
+                    confidence = "REVIEW"
+
+        # Address-less garbage → NO_MATCH. A REVIEW that survived every
+        # resolution path can still be a coincidental tie on generic
+        # vocabulary ("🍕 the best 🍕" grazing unrelated "...BEST..." names)
+        # rather than real ambiguity. When there's no usable street to
+        # disambiguate on, no co-located lead, and the name shares no
+        # distinctive brand evidence with any candidate, there is nothing for
+        # a human to review — it's a NO_MATCH. Gated on an address-less input
+        # so a partial-but-real address ("13th St NW") still routes to REVIEW.
+        if (
+            entity_id is None
+            and confidence == "REVIEW"
+            and not address_lead
+            and "StreetName" not in parse_address(row.entered_address)
+            and not references_known_brand(
+                row.entered_business_name,
+                doc_freq,
+                name_index,
+                candidate_names=[c.registered_name for c in candidates],
+            )
+        ):
+            confidence = "NO_MATCH"
+
+        entity_ids.append(entity_id)
+        suggested_entity_ids.append(suggested_entity_id)
+        suggested_names.append(suggested_name)
+        suggested_addresses.append(suggested_address)
+        confidences.append(confidence)
+        resolution_notes.append(resolution_note)
+        address_leads.append(address_lead)
+
+        # candidates[0] is whatever the primary name match preferred, which
+        # may not be what ultimately got picked (disambiguation or the
+        # quadrant safety net can override it) — shown anyway as an
+        # alternate so reviewers see the full name-match picture. The
+        # address is included too: candidates can share an identical name
+        # (e.g. 17 different "7-Eleven" locations), so the name alone isn't
+        # enough to tell alternates apart.
+        for i in range(2, NUM_ALTERNATES + 1):
+            if len(candidates) >= i:
+                alt_row = reference_by_id[candidates[i - 1].entity_id]
+                alt_columns[f"alt_name_{i}"].append(candidates[i - 1].registered_name)
+                alt_columns[f"alt_score_{i}"].append(round(candidates[i - 1].score, 1))
+                alt_columns[f"alt_address_{i}"].append(alt_row.address_line1)
+                alt_columns[f"alt_entity_id_{i}"].append(candidates[i - 1].entity_id)
+            else:
+                alt_columns[f"alt_name_{i}"].append(None)
+                alt_columns[f"alt_score_{i}"].append(None)
+                alt_columns[f"alt_address_{i}"].append(None)
+                alt_columns[f"alt_entity_id_{i}"].append(None)
+
+    result = complaints_df.copy()
+    result["entity_id"] = entity_ids
+    result["suggested_entity_id"] = suggested_entity_ids
+    result["suggested_name"] = suggested_names
+    result["suggested_address"] = suggested_addresses
+    result["confidence"] = confidences
+    result["resolution_notes"] = resolution_notes
+    result["address_registered_businesses"] = address_leads
+    for col, values in alt_columns.items():
+        result[col] = values
+    return result
+
+
+def process_complaints_clustered(
+    complaints_df: pd.DataFrame,
+    reference_df: pd.DataFrame,
+    spot_check_sample_size: int = 3,
+    progress_callback=None,
+    *,
+    mapping_path: str = DEFAULT_MAPPING_PATH,
+) -> pd.DataFrame:
+    """Run two-tier clustering pass first (Stage 0a/0b), then resolve location sub-clusters.
+
+    Serves ROADMAP item 1 / TASK_B_clustering_pass.md.
+    Runs resolution per sub-cluster instead of per row, eliminating redundant 18,048-row scans.
+    """
+    if progress_callback:
+        progress_callback(0.10, "Extracting complaint records & normalizing names...")
+
+    records = []
+    for idx, row in complaints_df.iterrows():
+        records.append({
+            "row_id": str(idx),
+            "entered_name": str(row.get("entered_business_name", "") or ""),
+            "entered_address": str(row.get("entered_address", "") or ""),
+        })
+
+    # Step 1: Run Stage 0a brand clustering & Stage 0b location sub-clustering
+    if progress_callback:
+        progress_callback(0.30, "Clustering complaints into brand & location sub-clusters...")
+
+    clustered = cluster_records(records)
+    row_to_cluster = {c["row_id"]: c for c in clustered}
+
+    # Step 2: Group records by sub_cluster for resolution
+    subcluster_groups = defaultdict(list)
+    for idx, row in complaints_df.iterrows():
+        r_id = str(idx)
+        c_info = row_to_cluster[r_id]
+        sc_key = (c_info["brand_cluster"], c_info["sub_cluster"])
+        subcluster_groups[sc_key].append((idx, row, c_info))
+
+    # Step 3: Batch resolve representatives in one pass
+    rep_keys = list(subcluster_groups.keys())
+    if progress_callback:
+        progress_callback(0.55, f"Resolving {len(rep_keys)} location sub-clusters against DC Registry...")
+
+    rep_rows_data = [subcluster_groups[key][0][1].to_dict() for key in rep_keys]
+    rep_df = pd.DataFrame(rep_rows_data)
+
+    rep_res_df = process_complaints(rep_df, reference_df, mapping_path=mapping_path)
+    rep_res_map = {rep_keys[i]: rep_res_df.iloc[i].to_dict() for i in range(len(rep_keys))}
+
+    # process_complaints() returns complaints_df.copy() with resolution columns
+    # appended (see line ~306), so rep_res_df still carries the representative's
+    # own entered_business_name/entered_address/etc. alongside the columns it
+    # actually computed. Only the *computed* columns belong to every member of
+    # the sub-cluster; the representative's original input columns must never
+    # be copied onto another row, or a member's raw complaint identity gets
+    # silently overwritten by the representative's (this was the Bug 1 data
+    # corruption: every member of a sub-cluster ended up cloned to look like
+    # the representative). Diffing rep_res_df's columns against the original
+    # input columns is what isolates "computed" from "original" without
+    # hardcoding a column list that would go stale the moment the input CSV's
+    # schema changes.
+    resolution_cols = [c for c in rep_res_df.columns if c not in complaints_df.columns]
+
+    # Step 4: Batch spot check
+    if progress_callback:
+        progress_callback(0.80, "Spot checking sub-cluster member consistency...")
+
+    sample_rows_data = []
+    sample_row_to_key = []
+    for key in rep_keys:
+        members = subcluster_groups[key]
+        if len(members) > 1 and spot_check_sample_size > 0:
+            for m in members[1 : 1 + spot_check_sample_size]:
+                sample_rows_data.append(m[1].to_dict())
+                sample_row_to_key.append(key)
+
+    disagreements = set()
+    if sample_rows_data:
+        sample_df = pd.DataFrame(sample_rows_data)
+        sample_res_df = process_complaints(sample_df, reference_df, mapping_path=mapping_path)
+        # Positional, not index-based: sample_row_to_key is a plain list built
+        # in the same order sample_rows_data was appended, so it must be
+        # walked by position (enumerate), not by whatever labels
+        # sample_res_df's index happens to carry.
+        for pos, (_, s_row) in enumerate(sample_res_df.iterrows()):
+            key = sample_row_to_key[pos]
+            rep_entity = rep_res_map[key].get("entity_id")
+            if s_row.get("entity_id") != rep_entity:
+                disagreements.add(key)
+
+    # Step 5: Assign results to all rows
+    if progress_callback:
+        progress_callback(0.95, "Formatting deduplicated entity clusters & metrics...")
+
+    resolved_rows = {}
+    for key, members in subcluster_groups.items():
+        rep_res = rep_res_map[key]
+        has_disagreement = key in disagreements
+
+        for m_idx, m_row, m_c_info in members:
+            # Start from the member's OWN row so its raw entered_business_name/
+            # entered_address/complaint_id (and any other original input
+            # columns) survive untouched, then overlay only the columns the
+            # sub-cluster's representative actually computed (entity_id,
+            # suggested_name, confidence, ...). See resolution_cols above —
+            # this is the fix for the clone bug that used to overwrite a
+            # member's identity with the representative's.
+            row_dict = m_row.to_dict()
+            for col in resolution_cols:
+                row_dict[col] = rep_res[col]
+            row_dict["brand_cluster"] = key[0]
+            row_dict["sub_cluster"] = key[1]
+
+            if has_disagreement:
+                row_dict["entity_id"] = None
+                row_dict["suggested_entity_id"] = rep_res.get("entity_id")
+                row_dict["confidence"] = "REVIEW"
+                row_dict["resolution_notes"] = "subcluster_disagreement"
+
+            if pd.isna(row_dict.get("entity_id")) or not row_dict.get("entity_id"):
+                if not row_dict.get("resolution_notes"):
+                    row_dict["resolution_notes"] = "derived_brand"
+
+            resolved_rows[m_idx] = row_dict
+
+    if progress_callback:
+        progress_callback(1.00, "Processing complete!")
+
+    # Index-driven, not RangeIndex-assuming: complaints_df.index may not be
+    # 0..n-1 (a filtered/re-indexed DataFrame, or one handed in by the
+    # Streamlit app), so rebuild in the caller's own row order/labels rather
+    # than assuming positional integers, and carry the original index through
+    # so callers can align results back to their input rows.
+    result_df = pd.DataFrame(
+        [resolved_rows[idx] for idx in complaints_df.index],
+        index=complaints_df.index,
+    )
+    return result_df
+
+
+def _merge_updates(result_df: pd.DataFrame, updates: pd.DataFrame, columns) -> pd.DataFrame:
+    """Write back only the cells an enhancement pass actually changed."""
+    for col in columns:
+        if col not in updates.columns:
+            continue
+        for idx, value in updates[col].items():
+            if not pd.notna(value):
+                continue
+            result_df.at[idx, col] = value
+            # A pass that resolves a row supersedes whatever an earlier
+            # safety net vetoed on it — the same reasoning process_complaints
+            # already applies when disambiguation rescues a vetoed row. The
+            # pass has just overwritten resolution_notes with its own note,
+            # so leaving the rejected entity in suggested_entity_id would
+            # strand a veto with no stated reason, and candidates_for_row()
+            # would offer that rejected entity to a reviewer *above* the
+            # match this pass actually made — pre-selected, and one click
+            # from being recorded as accepted.
+            if col == "entity_id" and "suggested_entity_id" in result_df.columns:
+                result_df.at[idx, "suggested_entity_id"] = None
+    return result_df
+
+
+def enhance_with_embeddings(result_df: pd.DataFrame, reference_df: pd.DataFrame, model=None) -> pd.DataFrame:
+    """Optional post-processing pass: rank the registry by semantic similarity
+    for rows the deterministic pipeline left at REVIEW/NO_MATCH
+    (src/embedding_resolve.py).
+
+    Strictly additive and opt-in, and a no-op if `sentence-transformers` isn't
+    installed — the deterministic output is never affected by whether this runs.
+    Imports embedding_resolve lazily so torch is not a hard dependency of every
+    test/run that doesn't use this path.
+
+    Runs *before* enhance_with_api by design: embeddings are local and free
+    while Foursquare spends a 200/day quota, so resolving what we can here
+    strictly reduces API spend. The two are complementary — embeddings only see
+    the registry, Foursquare sees the real world — so the ordering is a cost
+    win, not a correctness tradeoff.
+    """
+    from src.embedding_resolve import sentence_transformers_available
+
+    result_df = result_df.copy()
+    if "embedding_lead" not in result_df.columns:
+        result_df["embedding_lead"] = ""
+
+    if not sentence_transformers_available():
+        print("sentence-transformers not installed; skipping embedding pass.")
+        return result_df
+
+    from src.embedding_resolve import resolve_via_embeddings
+
+    unresolved = result_df[result_df["confidence"].isin(["REVIEW", "NO_MATCH"])]
+    if unresolved.empty:
+        return result_df
+
+    updates = resolve_via_embeddings(unresolved, reference_df, model=model)
+    return _merge_updates(
+        result_df,
+        updates,
+        ("entity_id", "suggested_name", "suggested_address", "confidence", "resolution_notes", "embedding_lead"),
+    )
+
+
+def enhance_with_api(result_df: pd.DataFrame, reference_df: pd.DataFrame, api_key: str = None) -> pd.DataFrame:
+    """Optional post-processing pass: send REVIEW/NO_MATCH rows to the
+    Foursquare Places API (src/api_resolve.py) for a second-opinion lookup.
+
+    Strictly additive and opt-in — with no api_key, this is a no-op, so the
+    deterministic pipeline's output is never affected by whether this is
+    called. Imports api_resolve lazily so `requests` is not a hard
+    dependency for every test/run that doesn't use this path.
+    """
+    if not api_key:
+        return result_df
+
+    from src.api_resolve import resolve_via_foursquare
+
+    unresolved = result_df[result_df["confidence"].isin(["REVIEW", "NO_MATCH"])]
+    result_df = result_df.copy()
+    result_df["foursquare_lead"] = ""
+    if unresolved.empty:
+        return result_df
+
+    updates = resolve_via_foursquare(unresolved, reference_df, api_key)
+    return _merge_updates(
+        result_df,
+        updates,
+        ("entity_id", "suggested_name", "suggested_address", "confidence", "resolution_notes", "foursquare_lead"),
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Standardize business names/addresses in a complaints CSV."
+    )
+    parser.add_argument("--input", required=True, help="Path to raw complaints CSV")
+    parser.add_argument("--output", required=True, help="Path to write the cleaned CSV")
+    parser.add_argument(
+        "--reference",
+        default="data/reference/dc_businesses.csv",
+        help="Path to the reference business-registry CSV",
+    )
+    parser.add_argument(
+        "--use-clustering",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Run two-tier clustering pass before resolution (default: True; "
+        "pass --no-use-clustering to run the row-level pipeline instead)",
+    )
+    parser.add_argument(
+        "--use-embeddings",
+        action="store_true",
+        help="Rank the registry by semantic similarity for REVIEW/NO_MATCH rows (local, free; requires sentence-transformers)",
+    )
+    parser.add_argument(
+        "--use-foursquare",
+        action="store_true",
+        help="Send REVIEW/NO_MATCH rows to the Foursquare Places API (requires FOURSQUARE_API_KEY env var)",
+    )
+    args = parser.parse_args()
+
+    complaints_df = pd.read_csv(args.input)
+    reference_df = pd.read_csv(args.reference)
+
+    if args.use_clustering:
+        result = process_complaints_clustered(complaints_df, reference_df)
+    else:
+        result = process_complaints(complaints_df, reference_df)
+
+    # Embeddings run before Foursquare on purpose: they cost nothing, so every
+    # row they resolve is one fewer call against the 200/day API quota.
+    if args.use_embeddings:
+        before = result["confidence"].isin(["REVIEW", "NO_MATCH"]).sum()
+        result = enhance_with_embeddings(result, reference_df)
+        after = result["confidence"].isin(["REVIEW", "NO_MATCH"]).sum()
+        print(f"Embedding pass: {before - after} row(s) upgraded from REVIEW/NO_MATCH.")
+
+    if args.use_foursquare:
+        api_key = os.environ.get("FOURSQUARE_API_KEY")
+        if not api_key:
+            print("--use-foursquare set but FOURSQUARE_API_KEY is not set; skipping API pass.")
+        else:
+            before = result["confidence"].isin(["REVIEW", "NO_MATCH"]).sum()
+            result = enhance_with_api(result, reference_df, api_key)
+            after = result["confidence"].isin(["REVIEW", "NO_MATCH"]).sum()
+            print(f"Foursquare pass: {before - after} row(s) upgraded from REVIEW/NO_MATCH.")
+
+    result.to_csv(args.output, index=False)
+
+    counts = result["confidence"].value_counts().to_dict()
+    print(f"Wrote {len(result)} rows to {args.output}")
+    print(f"Confidence breakdown: {counts}")
+
+
+if __name__ == "__main__":
+    main()
