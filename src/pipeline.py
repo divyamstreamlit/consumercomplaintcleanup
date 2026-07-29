@@ -52,9 +52,39 @@ from src.disambiguate import (
     references_known_brand,
 )
 from src.entity_group_mapping import DEFAULT_MAPPING_PATH, load_approved_mapping
+from src.suggestions import suggest_for_row
 
 NUM_ALTERNATES = 3  # top pick + this many runner-ups shown in the output
 MAX_ADDRESS_LEADS = 6  # cap co-located businesses listed for one address (busy office towers)
+# Display-only reviewer suggestions (src/suggestions.py): a separate constant
+# from NUM_ALTERNATES on purpose -- alt_* is name-only fuzzy runner-ups, sugg_*
+# is address-ranked brand-family branches, and the two have no reason to move
+# together just because they currently share a value.
+NUM_SUGGESTIONS = 3
+_SUGGESTION_FIELDS = ("entity_id", "name", "address", "reason", "rank_evidence")
+
+
+def _empty_suggestion_columns() -> dict[str, list]:
+    return {
+        f"sugg_{n}_{field}": []
+        for n in range(1, NUM_SUGGESTIONS + 1)
+        for field in _SUGGESTION_FIELDS
+    }
+
+
+def _append_suggestions(sugg_columns: dict, suggestions: list) -> None:
+    """Write up to NUM_SUGGESTIONS suggestions into the flat sugg_* accumulators.
+
+    Unused slots get None (not ""), matching the alt_* fill convention below.
+    """
+    for n in range(1, NUM_SUGGESTIONS + 1):
+        if n <= len(suggestions):
+            s = suggestions[n - 1]
+            for field in _SUGGESTION_FIELDS:
+                sugg_columns[f"sugg_{n}_{field}"].append(getattr(s, field))
+        else:
+            for field in _SUGGESTION_FIELDS:
+                sugg_columns[f"sugg_{n}_{field}"].append(None)
 
 
 def process_complaints(
@@ -73,6 +103,7 @@ def process_complaints(
     alt_columns.update({f"alt_score_{i}": [] for i in range(2, NUM_ALTERNATES + 1)})
     alt_columns.update({f"alt_address_{i}": [] for i in range(2, NUM_ALTERNATES + 1)})
     alt_columns.update({f"alt_entity_id_{i}": [] for i in range(2, NUM_ALTERNATES + 1)})
+    sugg_columns = _empty_suggestion_columns()
 
     reference_by_id = {row.entity_id: row for row in reference_df.itertuples(index=False)}
     # Computed once per run, not per row: used to tell a real brand token
@@ -301,6 +332,19 @@ def process_complaints(
         resolution_notes.append(resolution_note)
         address_leads.append(address_lead)
 
+        # Reviewer suggestions (src/suggestions.py): display-only. Computed
+        # strictly from this row's already-final confidence/lookup_name/
+        # entered_address -- never read by, and never feeds back into, any
+        # resolution logic above or the alt_* block below. Populated only
+        # when this row's confidence is exactly REVIEW; every other
+        # confidence gets None in every sugg_* slot, never an empty run.
+        suggestions = (
+            suggest_for_row(lookup_name, row.entered_address, reference_df, doc_freq, limit=NUM_SUGGESTIONS)
+            if confidence == "REVIEW"
+            else []
+        )
+        _append_suggestions(sugg_columns, suggestions)
+
         # candidates[0] is whatever the primary name match preferred, which
         # may not be what ultimately got picked (disambiguation or the
         # quadrant safety net can override it) — shown anyway as an
@@ -331,7 +375,23 @@ def process_complaints(
     result["address_registered_businesses"] = address_leads
     for col, values in alt_columns.items():
         result[col] = values
+    for col, values in sugg_columns.items():
+        result[col] = values
     return result
+
+
+def _resolution_cols(rep_res_columns, complaints_columns) -> list[str]:
+    """Columns a sub-cluster representative computed that a member should
+    inherit: newly-computed columns (not present on the raw input), minus
+    sugg_* -- suggestions are a per-member-own-address computation (see the
+    member loop in process_complaints_clustered), so they must never be
+    copied from the representative in the first place, not merely
+    overwritten afterward. Split out as its own function so that exclusion
+    is directly testable without exercising the full clustered pipeline.
+    """
+    return [
+        c for c in rep_res_columns if c not in complaints_columns and not c.startswith("sugg_")
+    ]
 
 
 def process_complaints_clustered(
@@ -396,7 +456,7 @@ def process_complaints_clustered(
     # input columns is what isolates "computed" from "original" without
     # hardcoding a column list that would go stale the moment the input CSV's
     # schema changes.
-    resolution_cols = [c for c in rep_res_df.columns if c not in complaints_df.columns]
+    resolution_cols = _resolution_cols(rep_res_df.columns, complaints_df.columns)
 
     # Step 4: Batch spot check
     if progress_callback:
@@ -429,6 +489,12 @@ def process_complaints_clustered(
     if progress_callback:
         progress_callback(0.95, "Formatting deduplicated entity clusters & metrics...")
 
+    # Reviewer suggestions are computed per member below, from that member's
+    # own entered name/address -- not derived from the representative's
+    # resolution, so this index is built once here rather than reused from
+    # process_complaints's own internal (and separately-scoped) doc_freq.
+    doc_freq = token_document_frequency(reference_df)
+
     resolved_rows = {}
     for key, members in subcluster_groups.items():
         rep_res = rep_res_map[key]
@@ -457,6 +523,29 @@ def process_complaints_clustered(
             if pd.isna(row_dict.get("entity_id")) or not row_dict.get("entity_id"):
                 if not row_dict.get("resolution_notes"):
                     row_dict["resolution_notes"] = "derived_brand"
+
+            # Reviewer suggestions, assessed against this member's *final*
+            # confidence -- i.e. after the disagreement override above, so a
+            # member that is REVIEW only because it disagreed with its
+            # sub-cluster's representative still gets suggestions of its own.
+            # Computed from the member's own entered name/address (alias-
+            # expanded the same way process_complaints expands lookup_name),
+            # never from the representative's -- see resolution_cols above.
+            if row_dict.get("confidence") == "REVIEW":
+                member_lookup_name = expand_business_alias(row_dict.get("entered_business_name", "") or "")
+                member_suggestions = suggest_for_row(
+                    member_lookup_name,
+                    row_dict.get("entered_address", "") or "",
+                    reference_df,
+                    doc_freq,
+                    limit=NUM_SUGGESTIONS,
+                )
+            else:
+                member_suggestions = []
+            member_sugg_columns = _empty_suggestion_columns()
+            _append_suggestions(member_sugg_columns, member_suggestions)
+            for col, values in member_sugg_columns.items():
+                row_dict[col] = values[0]
 
             resolved_rows[m_idx] = row_dict
 
