@@ -4,7 +4,12 @@ import pandas as pd
 import pytest
 
 from src.entity_group_mapping import ApprovedMappingLoadWarning
-from src.pipeline import enhance_with_api, process_complaints, process_complaints_clustered
+from src.pipeline import (
+    _resolution_cols,
+    enhance_with_api,
+    process_complaints,
+    process_complaints_clustered,
+)
 
 
 @pytest.fixture
@@ -1209,3 +1214,249 @@ def test_tatte_vaker_wrong_quadrant_stays_review():
     result = process_complaints(complaints, reference_df).iloc[0]
     assert result["confidence"] == "REVIEW"
     assert result["entity_id"] != "B84ed11084607"
+
+
+# --- Reviewer suggestions (src/suggestions.py wiring) -----------------------
+
+_SUGG_COLS = [f"sugg_{n}_{field}" for n in (1, 2, 3) for field in ("entity_id", "name", "address", "reason", "rank_evidence")]
+
+
+def test_sugg_columns_populated_only_for_review(reference_df, subtenant_reference_df):
+    # HIGH: Starbucks Coffee @ its own address.
+    high = process_complaints(
+        pd.DataFrame([{"entered_business_name": "Starbucks Coffee", "entered_address": "1801 Connecticut Ave NW"}]),
+        reference_df,
+    ).iloc[0]
+    assert high["confidence"] == "HIGH"
+    for col in _SUGG_COLS:
+        assert pd.isna(high[col]) or high[col] is None
+
+    # MEDIUM: house-number transposition downgrade.
+    medium_ref = pd.DataFrame(
+        [
+            {"entity_id": "B1", "registered_name": "Pupatella Pizza",
+             "address_line1": "301 MASSACHUSETTS AVE NE",
+             "city": "Washington", "state": "DC", "zip": 20003},
+        ]
+    )
+    medium = process_complaints(
+        pd.DataFrame([{"entered_business_name": "Pupatella Pizza", "entered_address": "310 Massachusetts Ave NE"}]),
+        medium_ref,
+    ).iloc[0]
+    assert medium["confidence"] == "MEDIUM"
+    for col in _SUGG_COLS:
+        assert pd.isna(medium[col]) or medium[col] is None
+
+    # NO_MATCH: address-less garbage.
+    no_match = process_complaints(
+        pd.DataFrame([{"entered_business_name": "🍕🍕 the best 🍕🍕", "entered_address": ""}]),
+        subtenant_reference_df,
+    ).iloc[0]
+    assert no_match["confidence"] == "NO_MATCH"
+    for col in _SUGG_COLS:
+        assert pd.isna(no_match[col]) or no_match[col] is None
+
+    # REVIEW with a real street: sugg_1 must actually be populated.
+    review_ref = pd.read_csv("data/reference/dc_businesses.csv")
+    review = process_complaints(
+        pd.DataFrame([{"entered_business_name": "Tatte Bakery", "entered_address": "Wisconsin Ave SE"}]),
+        review_ref,
+    ).iloc[0]
+    assert review["confidence"] == "REVIEW"
+    assert review["sugg_1_entity_id"] == "B84ed11084607"
+
+
+def test_suggestion_wiring_leaves_automatic_fields_and_legacy_alt_unchanged(reference_df):
+    """Pinned against the same values test_output_includes_runner_up_alternates
+    and test_alternate_columns_include_address already asserted before sugg_*
+    existed -- if suggestion generation touched any of these, this fixture
+    would catch it."""
+    complaints = pd.DataFrame(
+        [{"entered_business_name": "Starbucks Dupont", "entered_address": "1801 Connecticut Ave NW"}]
+    )
+    result = process_complaints(complaints, reference_df).iloc[0]
+
+    assert result["entity_id"] == "E006"
+    assert result["suggested_name"] == "Starbucks Coffee"
+    assert result["confidence"] == "HIGH"
+    assert result["resolution_notes"] == ""
+    assert result["address_registered_businesses"] == ""
+    alternates = {result["alt_name_2"], result["alt_name_3"]}
+    assert "Dupont Circle Pharmacy" in alternates
+    assert result["alt_address_2"] == "1506 21st St NW" or result["alt_address_3"] == "1506 21st St NW"
+
+    # HIGH row: no suggestions, consistent with the REVIEW-only contract.
+    for col in _SUGG_COLS:
+        assert pd.isna(result[col]) or result[col] is None
+
+
+def test_tatte_bakery_wisconsin_ave_se_top_suggestion_is_pinned():
+    reference_df = pd.read_csv("data/reference/dc_businesses.csv")
+    complaints = pd.DataFrame(
+        [{"complaint_id": "SUGG1", "entered_business_name": "Tatte Bakery", "entered_address": "Wisconsin Ave SE"}]
+    )
+    result = process_complaints(complaints, reference_df).iloc[0]
+
+    assert result["confidence"] == "REVIEW"
+    assert pd.isna(result["entity_id"]) or result["entity_id"] is None
+    assert result["sugg_1_entity_id"] == "B84ed11084607"
+    assert result["sugg_1_name"] == "Tatte Bakery & Café"
+    assert "1545 WISCONSIN AVE NW" in result["sugg_1_address"]
+    assert "direction conflict" in result["sugg_1_reason"]
+    assert "entered SE" in result["sugg_1_reason"]
+    assert "registry NW" in result["sugg_1_reason"]
+
+
+def test_tatte_vaker_3601_wisconsin_never_lists_magic_maker_in_any_slot():
+    reference_df = pd.read_csv("data/reference/dc_businesses.csv")
+    complaints = pd.DataFrame(
+        [{"complaint_id": "SUGG3", "entered_business_name": "Tatte Vaker", "entered_address": "3601 Wisconsin"}]
+    )
+    result = process_complaints(complaints, reference_df).iloc[0]
+
+    assert result["confidence"] == "REVIEW"
+    assert pd.isna(result["entity_id"]) or result["entity_id"] is None
+    slot_ids = {result["sugg_1_entity_id"], result["sugg_2_entity_id"], result["sugg_3_entity_id"]}
+    assert "Be9dcf4e1d10c" not in slot_ids
+
+
+def test_tatte_vaker_georgetown_has_null_suggestions():
+    reference_df = pd.read_csv("data/reference/dc_businesses.csv")
+    complaints = pd.DataFrame(
+        [{"complaint_id": "SUGG2", "entered_business_name": "Tatte Vaker", "entered_address": "Georgetown"}]
+    )
+    result = process_complaints(complaints, reference_df).iloc[0]
+
+    assert result["confidence"] == "REVIEW"
+    assert pd.isna(result["entity_id"]) or result["entity_id"] is None
+    for col in _SUGG_COLS:
+        assert pd.isna(result[col]) or result[col] is None
+
+
+def test_resolution_cols_excludes_suggestion_columns():
+    """Mechanism-level test: sugg_* must never appear in the column list a
+    sub-cluster representative's result hands down to its members, whether or
+    not a later step happens to overwrite it -- see _resolution_cols."""
+    rep_res_columns = [
+        "entered_business_name", "entered_address", "entity_id", "suggested_entity_id",
+        "suggested_name", "suggested_address", "confidence", "resolution_notes",
+        "address_registered_businesses", "sugg_1_entity_id", "sugg_1_name", "sugg_1_address",
+        "sugg_1_reason", "sugg_1_rank_evidence", "sugg_2_entity_id",
+    ]
+    complaints_columns = ["entered_business_name", "entered_address"]
+    cols = _resolution_cols(rep_res_columns, complaints_columns)
+
+    assert "entity_id" in cols
+    assert "confidence" in cols
+    assert "resolution_notes" in cols
+    assert not any(c.startswith("sugg_") for c in cols)
+
+
+def test_clustered_members_get_their_own_address_suggestions_not_the_representatives():
+    """Two members share a sub-cluster (same brand, and the blank-address
+    member folds into the sole real-location sub-cluster clustering.py
+    produces) and therefore share the representative's entity_id/confidence
+    -- but the blank-address member must NOT inherit the representative's
+    real suggestions, because sugg_* is computed from each member's own
+    entered_address."""
+    reference_df = pd.read_csv("data/reference/dc_businesses.csv")
+    complaints = pd.DataFrame(
+        [
+            {"complaint_id": "REP", "entered_business_name": "Tatte Vaker", "entered_address": "Wisconsin Ave SE"},
+            {"complaint_id": "BLANK", "entered_business_name": "Tatte Vaker", "entered_address": ""},
+        ]
+    )
+    result = process_complaints_clustered(complaints, reference_df)
+    rep_row = result[result["complaint_id"] == "REP"].iloc[0]
+    blank_row = result[result["complaint_id"] == "BLANK"].iloc[0]
+
+    assert (result["sub_cluster"] == result["sub_cluster"].iloc[0]).all()
+    assert rep_row["confidence"] == "REVIEW"
+    assert blank_row["confidence"] == "REVIEW"
+
+    assert rep_row["sugg_1_entity_id"] == "B84ed11084607"
+    for col in _SUGG_COLS:
+        assert pd.isna(blank_row[col]) or blank_row[col] is None
+
+
+def test_member_review_via_subcluster_disagreement_gets_its_own_suggestions(monkeypatch):
+    """A row forced to REVIEW purely by subcluster_disagreement (a spot-check
+    member disagreeing with the representative's own would-be-HIGH result,
+    not by its own resolution) must still get suggestions computed from its
+    own entered name/address."""
+    import src.pipeline as pipeline_module
+
+    def fake_process_complaints(df, reference_df, mapping_path=None):
+        cid = df["complaint_id"].iloc[0]
+        entity_id = "FAKE_B1" if cid == "REP1" else "FAKE_B2"
+        n = len(df)
+        return pd.DataFrame(
+            {
+                "complaint_id": df["complaint_id"].values,
+                "entered_business_name": df["entered_business_name"].values,
+                "entered_address": df["entered_address"].values,
+                "entity_id": [entity_id] * n,
+                "suggested_entity_id": [None] * n,
+                "suggested_name": ["Fake Name"] * n,
+                "suggested_address": ["Fake Address"] * n,
+                "confidence": ["HIGH"] * n,
+                "resolution_notes": [""] * n,
+                "address_registered_businesses": [""] * n,
+            }
+        )
+
+    monkeypatch.setattr(pipeline_module, "process_complaints", fake_process_complaints)
+
+    reference_df = pd.read_csv("data/reference/dc_businesses.csv")
+    complaints = pd.DataFrame(
+        [
+            {"complaint_id": "REP1", "entered_business_name": "Tatte Vaker", "entered_address": "Wisconsin Ave SE"},
+            {"complaint_id": "MEM1", "entered_business_name": "Tatte Vaker", "entered_address": "Wisconsin Ave SE"},
+        ]
+    )
+    result = pipeline_module.process_complaints_clustered(complaints, reference_df)
+
+    member_row = result[result["complaint_id"] == "MEM1"].iloc[0]
+
+    # has_disagreement applies to the whole sub-cluster, including the
+    # representative's own displayed row -- both flip to REVIEW/
+    # subcluster_disagreement once the spot check disagrees with it.
+    assert member_row["confidence"] == "REVIEW"
+    assert member_row["resolution_notes"] == "subcluster_disagreement"
+    assert pd.isna(member_row["entity_id"]) or member_row["entity_id"] is None
+    assert member_row["suggested_entity_id"] == "FAKE_B1"
+
+    # Computed fresh from the member's own name/address via the real (not
+    # mocked) suggest_for_row -- not copied from the fake representative.
+    assert member_row["sugg_1_entity_id"] == "B84ed11084607"
+
+
+def test_aliased_name_produces_identical_suggestions_through_both_paths():
+    reference_df = pd.DataFrame(
+        [
+            {"entity_id": "BP1", "registered_name": "Busboys and Poets",
+             "address_line1": "2021 14TH ST NW", "city": "Washington", "state": "DC", "zip": 20009},
+            {"entity_id": "BP2", "registered_name": "Busboys and Poets",
+             "address_line1": "5331 GEORGIA AVE NW", "city": "Washington", "state": "DC", "zip": 20011},
+        ]
+    )
+    complaints = pd.DataFrame(
+        [{"complaint_id": "AL1", "entered_business_name": "BP", "entered_address": "14th St SE"}]
+    )
+
+    row_level = process_complaints(complaints, reference_df).iloc[0]
+    clustered = process_complaints_clustered(complaints, reference_df).iloc[0]
+
+    assert row_level["confidence"] == "REVIEW"
+    assert clustered["confidence"] == "REVIEW"
+    # Sanity: the alias must actually have expanded to something with a real
+    # suggestion family -- otherwise this test would pass vacuously on two
+    # rows of nulls.
+    assert row_level["sugg_1_entity_id"] == "BP1"
+
+    for col in _SUGG_COLS:
+        a, b = row_level[col], clustered[col]
+        if pd.isna(a):
+            assert pd.isna(b)
+        else:
+            assert a == b
