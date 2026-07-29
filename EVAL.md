@@ -507,6 +507,7 @@ comparable again (they don't touch the live registry for Stage 0a).
 |---|---|---|---|---|---|---|---|---|---|
 | 6 | Revert registry rebuild (item 3) + generic-token floor (item 4) back to pre-2026-07-28 state | 2026-07-28 | 40/45, 43/45, 21/21, 84/90, 46/50 | see Row 6 notes | 0.95% | 0.32% | 89.11% | 9 | Sets 3/4/5 now exactly match row 4 (21/21, 84/90, 46/50). Sets 1/2 recovered from 29/45→40/45 and 25/45→43/45 but not fully to row 4's 44/45/45/45 — see Row 6 notes for the residual gap. Tests: 230 passed. |
 | 7 | Design A unaccounted-known-distinctive-token guard (`src/disambiguate.py`, `disambiguate_by_address`) | 2026-07-28 | 44/45, 45/45, 21/21, 84/90, 46/50 | none (byte-identical per-`complaint_id` diff, all five sets) | 0.95% | 0.32% | 89.11% | 9 | Guard fired **0/251** Tier A labeled rows (census below). Tests: 274 passed (was 260, +14 new). See "Row 7 notes" below. |
+| 8 | Reviewer-suggestions v1: display-only structured suggestions for final-`REVIEW` rows (`src/suggestions.py`, wired into `src/pipeline.py`) | 2026-07-29 | 44/45, 45/45, 21/21, 84/90, 46/50 | none (byte-identical per-`complaint_id` diff, all five sets, including every legacy `alt_*` field) | 0.95% | 0.32% | 89.11% | 9 | Display-only — no automatic resolution field changed. Tests: 300 passed (was 274, +26 new). ~+18% Tier B wall-clock from suggestion computation, accepted for v1. See "Row 8 notes" below. |
 
 **Row 6 notes.**
 
@@ -658,3 +659,88 @@ unaffected); `"Wallgreens"` @ `"1325 14th St NW"` → `B6d48b7f6e50c`/HIGH;
 `"326 E Capitol St NE"` → `D81f452a5e366`/HIGH; C122 `"Trader Joe's 25th
 NE"` @ `"1101 25th St NE"` → `B251170df4f17`/MEDIUM (fuzzy-only winner,
 guard correctly declines to touch a MEDIUM result).
+
+**Row 8 notes.**
+
+*What this adds.* Display-only, structured reviewer suggestions for rows
+whose final `confidence` is exactly `REVIEW`. For such a row, up to three
+address-ranked branches of a plausible brand family are surfaced as new
+`sugg_{1,2,3}_{entity_id,name,address,reason,rank_evidence}` columns. This
+does not change, and cannot influence, `entity_id`, `suggested_entity_id`,
+`confidence`, `resolution_notes`, `suggested_name`, `suggested_address`,
+`address_registered_businesses`, or any legacy `alt_*` field — the
+suggestion pass runs after those are finalized and only ever appends new
+columns. `HIGH`/`MEDIUM`/`NO_MATCH` rows get `None` in every `sugg_*` slot.
+
+*Scope.* Exactly four files changed relative to `pre-suggestions-v1`:
+`src/suggestions.py` (new), `src/pipeline.py`, `tests/test_suggestions.py`
+(new), `tests/test_pipeline.py`. No registry, mapping, resolver threshold,
+alias, clustering, or reviewer/UI file touched — `src/review.py` and
+`app.py` are explicitly deferred to a future feature branch.
+
+*Git provenance.* Feature commits `00c6c8b`, `fb00471`, `cf3d355` on
+`feat/reviewer-suggestions-v1`, integrated into `main` via merge commit
+`e87c68e` (`git merge --no-ff`, accepted as the integration commit — not
+rewritten to a fast-forward). Baseline tag: `pre-suggestions-v1` (`8faf3cc`).
+
+*Tests.* **300 passed** (was 274 at `pre-suggestions-v1`; **+26** new: 17 in
+`tests/test_suggestions.py`, 9 in `tests/test_pipeline.py`).
+
+*Tier A, full per-row characterization, not just totals.* Pass counts
+unchanged from row 7 on all five sets: 44/45, 45/45, 21/21, 84/90, 46/50.
+Diffed all 251 labeled rows before vs. after this feature on `entity_id`,
+`suggested_entity_id`, `confidence`, `resolution_notes`, `suggested_name`,
+`suggested_address`, `address_registered_businesses`, and all 8 legacy
+`alt_*` fields: **zero rows changed**, in either direction.
+
+*Tier B, full clustered run* (`process_complaints_clustered` against all
+1,605 `cluster_labels_v1.csv` rows), before vs. after this feature: identical
+on every metric — wrong-merge 0.95%, missed-merge 0.32%, count-exact 89.11%,
+max overcount 9, location accuracy 88.42% (of 1598 rows), unknown-bucket
+6.36%, brand-only attach 100% (of 98 rows). `score_clusters.py
+--determinism-check` gate **PASS** both before and after (two runs each,
+byte-identical).
+
+*Shuffled-registry check* (seed `20260729`, all five Tier A sets, natural
+registry order vs. a full shuffle): `sugg_*` output identical for all 50
+rows that produced at least one suggestion in either run — zero mismatches.
+Two pre-existing, order-sensitive behaviors were also measured and are
+recorded here as findings, not as regressions introduced by this feature:
+11 `address_registered_businesses` differences (registry-iteration-order
+sensitivity in `find_colocated_businesses`/`MAX_ADDRESS_LEADS`, predates
+this feature) and 1,166 legacy `alt_*` differences (documented RapidFuzz
+tie-order sensitivity on the registry's row order).
+
+*Suggestion-firing census*, all 251 Tier A rows: 94 land at final `REVIEW`;
+**50 of those 94 produced at least one suggestion**, 44 produced none — no
+usable street (`"StreetName" not in parse_address(...)`) or no
+exact-distinctive-token-overlap brand family.
+
+*Performance.* Tier B end-to-end wall-clock moved from ~405s/run to
+~478s/run, **~+18%**, from `suggest_for_row`'s registry scan running for
+every `REVIEW` row — including inside the internal representative and
+spot-check `process_complaints()` calls in the clustered path, whose own
+`sugg_*` output is discarded/recomputed per member. Accepted for v1;
+optimizing that internal waste (e.g. a bypass parameter) is explicitly
+deferred to a separate, behavior-preserving task rather than done here.
+
+*V1 limitation, recorded and tested.* A brand name built entirely from
+individually-generic tokens (e.g. "Compass Coffee" — both words independently
+clear the generic-token floor) receives no suggestion family: v1's
+brand-family admission rule is exact distinctive-token overlap only, with no
+phrase-rescue fallback. This is what structurally keeps an unrelated
+fuzzy-typo match (e.g. "Magic Maker" against "Tatte Vaker") out of a
+suggestion family — the same mechanism, not a special-cased exclusion.
+
+*Registry fingerprint used for every number in this row* (identical file for
+before- and after-feature measurement): `data/reference/dc_businesses.csv`
+SHA-256 `6ff695314840c78f695e5ab6d21f099fdaa7cb851d0914f6a241d612aaa9d553`,
+18,048 rows.
+
+*Example outputs, real registry.* `"Tatte Bakery"` @ `"Wisconsin Ave SE"` →
+stays REVIEW/`None`; `sugg_1_entity_id` = `B84ed11084607` (Tatte Bakery &
+Café, 1545 Wisconsin Ave NW), reason `"exact brand; Wisconsin Ave; direction
+conflict: entered SE, registry NW"`. `"Tatte Vaker"` @ `"3601 Wisconsin"` →
+stays REVIEW/`None`; `Be9dcf4e1d10c` (Magic Maker Solutions) never appears in
+any `sugg_*` slot. `"Tatte Vaker"` @ `"Georgetown"` → stays REVIEW/`None`,
+all `sugg_*` null (no usable street).
