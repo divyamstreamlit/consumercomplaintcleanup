@@ -17,6 +17,7 @@ built entirely from individually-generic tokens ("Compass Coffee") therefore
 has no v1 suggestion family either — a recorded limitation, not an oversight.
 """
 
+import re
 from dataclasses import dataclass
 
 from rapidfuzz import fuzz
@@ -85,6 +86,25 @@ def _direction_relation(entered_parsed: dict, ref_parsed: dict) -> str:
     return "conflict"
 
 
+_ORDINAL_WORD_RE = re.compile(r"^(\d+)([A-Za-z]*)$")
+
+
+def _display_case(word: str) -> str:
+    """Title-case one street-name word, ordinal digits included.
+
+    str.title() capitalizes the first letter of every alphabetic *run*, so a
+    digit-led ordinal like "14TH" comes out "14Th" (the run starts at the
+    "T", right after the non-letter "4"). Reviewer-facing text should read
+    "14th St", not "14Th St" -- a digit-led word's letters stay lowercase
+    entirely, same as any ordinary ordinal suffix.
+    """
+    match = _ORDINAL_WORD_RE.match(word)
+    if match:
+        digits, letters = match.groups()
+        return digits + letters.lower()
+    return word.capitalize()
+
+
 def _reason_text(
     street_relation: str,
     hn_relation: str,
@@ -96,9 +116,10 @@ def _reason_text(
     parts = ["exact brand"]
 
     if street_relation in ("name_type", "name"):
-        street_title = canonicalize_street_name(ref_parsed.get("StreetName", "")).title()
-        type_title = abbreviate_street_type(ref_parsed.get("StreetNamePostType", "")).title()
-        parts.append(" ".join(p for p in (street_title, type_title) if p))
+        street_name = canonicalize_street_name(ref_parsed.get("StreetName", ""))
+        street_type = abbreviate_street_type(ref_parsed.get("StreetNamePostType", ""))
+        words = street_name.split() + ([street_type] if street_type else [])
+        parts.append(" ".join(_display_case(w) for w in words))
     else:
         parts.append("different street")
 
