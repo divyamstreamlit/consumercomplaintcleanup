@@ -3,6 +3,9 @@ these — let me search"). Regression coverage for a NameError: app.py called
 normalize_name() without importing it, invisible until a reviewer actually
 used this control since no test exercised it."""
 
+import pandas as pd
+import pytest
+
 import app
 
 
@@ -22,3 +25,134 @@ def test_search_registry_runs_without_nameerror():
 
 def test_search_registry_blank_query_returns_empty():
     assert app.search_registry("") == []
+
+
+# --------------------------------------------------------------------------
+# Reviewer-suggestion UI smoke tests (AppTest)
+#
+# Optional per the reviewer-suggestions-ui task: these boot the real
+# 18,048-row registry and the pipeline, which is slow (~35-40s per AppTest
+# session — the app's own default view, "Entity Aggregation (Demo)", runs a
+# clustering pass over the bundled 40-row sample on its very first render,
+# before any test gets to steer it elsewhere). Session-scoped so the whole
+# file pays that cost once rather than once per test.
+#
+# "Tatte Vaker" @ "Wisconsin Ave SE" is the same real-registry diagnostic
+# used across tests/test_suggestions.py and tests/test_disambiguate.py: an
+# exact brand-token match across many Tatte Bakery branches, with a genuine
+# entered-vs-registry quadrant conflict on the top-ranked one.
+# --------------------------------------------------------------------------
+
+try:
+    from streamlit.testing.v1 import AppTest
+except ImportError:  # pragma: no cover
+    AppTest = None
+
+_FIXTURE_CSV = b"""complaint_id,entered_business_name,entered_address
+C1,Tatte Vaker,Wisconsin Ave SE
+C2,CVS Pharmacy,1403 14th St NW
+"""
+# C1 lands on REVIEW with three sugg_* suggestions (see test_review.py's
+# direction-conflict test for the same complaint). C2 is a real MEDIUM/
+# BUCKET_VERIFY row from data/synthetic/sample_complaints.csv (row 1 of the
+# Tier A baseline) reused here to get an already-resolved row without adding
+# a new fixture file under data/.
+
+
+@pytest.fixture(scope="module")
+def batch_app():
+    if AppTest is None:
+        pytest.skip("streamlit.testing.v1.AppTest is not available")
+    at = AppTest.from_file("app.py", default_timeout=180)
+    at.run()
+    at.sidebar.radio[0].set_value("Review a batch")
+    at.run()
+    at.sidebar.file_uploader[0].set_value(("fixture.csv", _FIXTURE_CSV, "text/csv"))
+    at.run()
+    assert not at.exception, [str(e) for e in at.exception]
+    return at
+
+
+def test_review_row_shows_suggestion_name_in_rendered_markdown(batch_app):
+    """Test 15: the suggestion name reaches the page for a REVIEW row."""
+    batch_app.session_state["cursor"] = 0
+    batch_app.run()
+    texts = [m.value for m in batch_app.markdown]
+    assert any("Tatte Bakery" in t and 'class="sugg-row"' in t for t in texts)
+
+
+def test_review_row_radio_never_gains_a_suggestion_option(batch_app):
+    """Test 16: guards the preselection failure mode (Risk 2). The candidate
+    radio's option count must match candidates_for_row exactly, and its
+    default selection must still be the first *candidate*, not a suggestion.
+    """
+    from src.pipeline import process_complaints
+    from src.review import ReviewContext, add_review_columns, branch_suggestions, candidates_for_row
+
+    batch_app.session_state["cursor"] = 0
+    batch_app.run()
+
+    reference_df = app.load_reference()
+    complaints = pd.DataFrame([
+        {"complaint_id": "C1", "entered_business_name": "Tatte Vaker", "entered_address": "Wisconsin Ave SE"},
+    ])
+    context = ReviewContext.build(reference_df)
+    row = add_review_columns(process_complaints(complaints, reference_df), context).iloc[0]
+    candidates = candidates_for_row(row, reference_df, context)
+    suggestions = branch_suggestions(row)
+    suggestion_only_ids = {s.entity_id for s in suggestions} - {c.entity_id for c in candidates}
+    assert suggestion_only_ids, "fixture must exercise at least one suggestion absent from candidates"
+
+    decision_radios = [r for r in batch_app.radio if r.label == "Which business is this?"]
+    assert len(decision_radios) == 1
+    radio = decision_radios[0]
+
+    assert len(radio.options) == len(candidates) + 1
+    assert radio.value == candidates[0].entity_id, "default selection must still be the first candidate"
+
+
+def test_verify_bucket_row_has_no_suggestion_section(batch_app):
+    """Test 17: a resolved (BUCKET_VERIFY) row must never show suggestions,
+    even though it sits in the same queue — this is the Risk 1 staleness
+    guard, exercised through the actual UI rather than the helper directly.
+    """
+    batch_app.session_state["cursor"] = 1
+    batch_app.run()
+    assert not batch_app.exception, [str(e) for e in batch_app.exception]
+
+    entered = [m.value for m in batch_app.markdown if "CVS Pharmacy" in m.value]
+    assert entered, "must actually be viewing the CVS Pharmacy (BUCKET_VERIFY) row"
+
+    sugg_rows = [m.value for m in batch_app.markdown if 'class="sugg-row"' in m.value]
+    assert sugg_rows == []
+    heading_hits = [
+        m.value for m in batch_app.markdown if "Address-aware reviewer suggestions" in m.value
+    ]
+    assert heading_hits == []
+
+
+def test_single_lookup_shows_legacy_alternates_and_suggestions_in_order():
+    """Test 18: single_lookup must keep showing legacy alt_* alternates
+    ("Other possible matches") unchanged, with suggestions appended after —
+    the reading-order rationale in the reviewer-suggestions-ui task's design.
+    """
+    if AppTest is None:
+        pytest.skip("streamlit.testing.v1.AppTest is not available")
+    at = AppTest.from_file("app.py", default_timeout=180)
+    at.run()
+    at.sidebar.radio[0].set_value("Look up one business")
+    at.run()
+
+    name_input = next(t for t in at.text_input if t.label == "Entered business name")
+    address_input = next(t for t in at.text_input if t.label == "Entered address")
+    name_input.set_value("Tatte Vaker")
+    address_input.set_value("Wisconsin Ave SE")
+    submit = next(b for b in at.button if b.label == "Resolve")
+    submit.click().run()
+    assert not at.exception, [str(e) for e in at.exception]
+
+    texts = [m.value for m in at.markdown]
+    alt_index = next(i for i, t in enumerate(texts) if "Other possible matches" in t)
+    sugg_index = next(i for i, t in enumerate(texts) if "Address-aware reviewer suggestions" in t)
+    assert alt_index < sugg_index, "alt_* block must still precede the suggestions block"
+    assert any('class="sugg-row"' in t for t in texts)

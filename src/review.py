@@ -28,6 +28,7 @@ from src.aliases import expand_business_alias
 from src.clean_names import token_document_frequency
 from src.config import MEDIUM_SCORE_THRESHOLD
 from src.disambiguate import lacks_distinctive_name_evidence
+from src.suggestions import BranchSuggestion
 
 # --------------------------------------------------------------------------
 # Buckets
@@ -507,6 +508,36 @@ def text_leads(row) -> list[str]:
         tail = overflow[overflow.index("(+"):]
         leads.append(f"More businesses are registered at this address {tail}")
     return leads
+
+
+def branch_suggestions(row) -> list[BranchSuggestion]:
+    """Address-aware brand-family branches from src/suggestions.py, display only.
+
+    Gated on REVIEW-at-render-time rather than on the presence of sugg_*
+    data: an enhancement pass can resolve a row after its suggestions were
+    computed (src/pipeline.py's _merge_updates rewrites entity_id/confidence
+    but never clears sugg_*), so a populated slot on a HIGH/MEDIUM row is
+    stale and must not render.
+    """
+    if _text(row.get("confidence")) != "REVIEW" or _text(row.get("entity_id")) != "":
+        return []
+
+    suggestions = []
+    for n in (1, 2, 3):
+        entity_id = _text(row.get(f"sugg_{n}_entity_id"))
+        name = _text(row.get(f"sugg_{n}_name"))
+        if not entity_id and not name:
+            continue
+        suggestions.append(
+            BranchSuggestion(
+                entity_id=entity_id,
+                name=name,
+                address=_text(row.get(f"sugg_{n}_address")),
+                reason=_text(row.get(f"sugg_{n}_reason")),
+                rank_evidence=_text(row.get(f"sugg_{n}_rank_evidence")),
+            )
+        )
+    return suggestions
 
 
 def explain_row(row, context: "ReviewContext" = None) -> str:

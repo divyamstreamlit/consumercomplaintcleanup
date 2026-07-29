@@ -22,11 +22,13 @@ from src.review import (
     BUCKET_LEAD,
     BUCKET_SEARCH,
     BUCKET_VERIFY,
+    Candidate,
     Decision,
     DecisionStore,
     ReviewContext,
     add_review_columns,
     apply_decisions,
+    branch_suggestions,
     candidates_for_row,
     duplicate_complaint_ids,
     classify_row,
@@ -39,6 +41,7 @@ from src.review import (
     row_key,
     text_leads,
 )
+from src.suggestions import BranchSuggestion
 
 REFERENCE = pd.DataFrame(
     [
@@ -123,8 +126,25 @@ def make_row(**overrides):
         base[f"alt_score_{i}"] = None
         base[f"alt_address_{i}"] = None
         base[f"alt_entity_id_{i}"] = None
+    for i in (1, 2, 3):
+        base[f"sugg_{i}_entity_id"] = None
+        base[f"sugg_{i}_name"] = None
+        base[f"sugg_{i}_address"] = None
+        base[f"sugg_{i}_reason"] = None
+        base[f"sugg_{i}_rank_evidence"] = None
     base.update(overrides)
     return pd.Series(base)
+
+
+def make_suggestion_slot(n, entity_id, name, address, reason, rank_evidence="brand:exact|hn:match|street:name_type|dir:agree|addr:100"):
+    """Overrides for one sugg_{n}_* slot, for make_row(**make_suggestion_slot(...))."""
+    return {
+        f"sugg_{n}_entity_id": entity_id,
+        f"sugg_{n}_name": name,
+        f"sugg_{n}_address": address,
+        f"sugg_{n}_reason": reason,
+        f"sugg_{n}_rank_evidence": rank_evidence,
+    }
 
 
 # --------------------------------------------------------------------------
@@ -553,3 +573,210 @@ def test_resolved_row_never_offers_the_entity_a_guardrail_rejected():
     candidates = candidates_for_row(resolved, REFERENCE)
     assert candidates[0].entity_id == "B51074d7ac139"
     assert all(c.source != "withheld" for c in candidates)
+
+
+# --------------------------------------------------------------------------
+# Branch suggestions (display only) — src/review.py::branch_suggestions,
+# reads src/pipeline.py's sugg_* output columns for the accepted reviewer-
+# suggestion UI. Pure, Streamlit-free coverage; see tests/test_app.py for the
+# optional UI smoke tests.
+# --------------------------------------------------------------------------
+
+
+def test_branch_suggestions_returns_three_slots_in_order():
+    row = make_row(
+        confidence="REVIEW",
+        **make_suggestion_slot(1, "B1", "Branch One", "100 A ST NW, WASHINGTON, DC 20001", "exact brand; A St"),
+        **make_suggestion_slot(2, "B2", "Branch Two", "200 B ST NW, WASHINGTON, DC 20002", "exact brand; B St"),
+        **make_suggestion_slot(3, "B3", "Branch Three", "300 C ST NW, WASHINGTON, DC 20003", "exact brand; C St"),
+    )
+    suggestions = branch_suggestions(row)
+    assert [s.entity_id for s in suggestions] == ["B1", "B2", "B3"]
+
+
+def test_branch_suggestions_empty_for_high_and_medium_confidence():
+    """Bucketing (classify_row) never reaches this row in the queue, but the
+    gate must hold even if something calls branch_suggestions directly."""
+    for confidence in ("HIGH", "MEDIUM"):
+        row = make_row(
+            entity_id="B79310e3bcd3c",
+            confidence=confidence,
+            **make_suggestion_slot(1, "B1", "Branch One", "100 A ST NW", "exact brand"),
+        )
+        assert branch_suggestions(row) == []
+
+
+def test_branch_suggestions_empty_for_no_match():
+    row = make_row(
+        confidence="NO_MATCH",
+        **make_suggestion_slot(1, "B1", "Branch One", "100 A ST NW", "exact brand"),
+    )
+    assert branch_suggestions(row) == []
+
+
+def test_branch_suggestions_empty_once_the_row_is_resolved():
+    """Risk 1: an enhancement pass can set entity_id without clearing sugg_*
+    (src/pipeline.py's _merge_updates rewrites entity_id/confidence/
+    resolution_notes but not sugg_*). Gating on entity_id alone would still
+    show suggestions here if confidence lagged; gating on confidence alone
+    would show them here since it's still REVIEW. Both must be checked."""
+    row = make_row(
+        entity_id="B51074d7ac139",
+        confidence="REVIEW",
+        **make_suggestion_slot(1, "B1", "Branch One", "100 A ST NW", "exact brand"),
+    )
+    assert branch_suggestions(row) == []
+
+
+def test_branch_suggestions_skips_unpopulated_slots():
+    row = make_row(
+        confidence="REVIEW",
+        **make_suggestion_slot(1, "B1", "Branch One", "100 A ST NW", "exact brand"),
+    )
+    suggestions = branch_suggestions(row)
+    assert len(suggestions) == 1
+    assert suggestions[0].entity_id == "B1"
+
+
+def test_branch_suggestions_handles_nan_slots_without_raising():
+    """Unfilled slots are None from the pipeline but arrive as NaN after a
+    CSV round trip."""
+    row = make_row(
+        confidence="REVIEW",
+        **{
+            f"sugg_{n}_{field}": np.nan
+            for n in (1, 2, 3)
+            for field in ("entity_id", "name", "address", "reason", "rank_evidence")
+        },
+    )
+    assert branch_suggestions(row) == []
+
+
+def test_branch_suggestions_handles_missing_columns_without_raising():
+    row = pd.Series({"confidence": "REVIEW", "entity_id": ""})
+    assert branch_suggestions(row) == []
+
+
+def test_branch_suggestions_preserves_direction_conflict_text_verbatim():
+    """The helper must not rewrite or truncate reason text — any emphasis
+    (e.g. bolding) belongs to app.py's rendering, not this data layer."""
+    reason = "exact brand; Wisconsin Ave; direction conflict: entered SE, registry NW"
+    row = make_row(
+        confidence="REVIEW",
+        **make_suggestion_slot(
+            1, "B84ed11084607", "Tatte Bakery & Café",
+            "1545 WISCONSIN AVE NW, WASHINGTON, DC 20007", reason,
+        ),
+    )
+    suggestions = branch_suggestions(row)
+    assert suggestions[0].reason == reason
+
+
+def test_branch_suggestions_return_type_is_not_a_candidate():
+    """A BranchSuggestion must never be mistaken for something the radio can
+    select — see the module docstring on branch_suggestions."""
+    row = make_row(
+        confidence="REVIEW",
+        **make_suggestion_slot(1, "B1", "Branch One", "100 A ST NW", "exact brand"),
+    )
+    suggestion = branch_suggestions(row)[0]
+    assert isinstance(suggestion, BranchSuggestion)
+    assert not isinstance(suggestion, Candidate)
+
+
+def test_classify_row_unaffected_by_sugg_columns():
+    """sugg_* is a display-only annex; bucketing must not even glance at it."""
+    rows_by_bucket = {
+        BUCKET_CONFIRM: make_row(suggested_entity_id="B79310e3bcd3c", resolution_notes="suffix_conflict"),
+        BUCKET_CHOOSE: make_row(
+            alt_name_2="Compass Coffee", alt_entity_id_2="B51074d7ac139", alt_score_2=95.0,
+            alt_address_2="1535 7TH ST NW",
+        ),
+        BUCKET_VERIFY: make_row(entity_id="B79310e3bcd3c", confidence="MEDIUM"),
+        BUCKET_LEAD: make_row(address_registered_businesses="Lincoln House Restaurant [Bd39cb9667ce8]"),
+        BUCKET_SEARCH: make_row(confidence="REVIEW"),
+        BUCKET_DISCARD: make_row(confidence="NO_MATCH"),
+    }
+    for expected_bucket, row in rows_by_bucket.items():
+        assert classify_row(row) == expected_bucket
+
+        populated = row.copy()
+        for n in (1, 2, 3):
+            populated[f"sugg_{n}_entity_id"] = f"B{n}"
+            populated[f"sugg_{n}_name"] = f"Branch {n}"
+            populated[f"sugg_{n}_address"] = "100 A ST NW"
+            populated[f"sugg_{n}_reason"] = "exact brand"
+            populated[f"sugg_{n}_rank_evidence"] = "brand:exact"
+        assert classify_row(populated) == expected_bucket
+
+
+def test_candidates_for_row_unaffected_by_sugg_columns():
+    """A suggestion's entity_id must never leak into the selectable list,
+    even when it names the same business as the withheld candidate."""
+    row = make_row(suggested_entity_id="B79310e3bcd3c", resolution_notes="suffix_conflict")
+    with_sugg = make_row(
+        suggested_entity_id="B79310e3bcd3c", resolution_notes="suffix_conflict",
+        **make_suggestion_slot(1, "Bd39cb9667ce8", "Lincoln House Restaurant", "504 506 10TH ST NW", "exact brand"),
+    )
+    candidates_without = candidates_for_row(row, REFERENCE)
+    candidates_with = candidates_for_row(with_sugg, REFERENCE)
+    assert candidates_without == candidates_with
+    assert "Bd39cb9667ce8" not in [c.entity_id for c in candidates_with]
+
+
+def test_named_alternates_unaffected_by_sugg_columns():
+    row = make_row(
+        alt_name_2="Compass Coffee", alt_entity_id_2="B51074d7ac139", alt_score_2=95.0,
+        alt_address_2="1535 7TH ST NW",
+    )
+    with_sugg = make_row(
+        alt_name_2="Compass Coffee", alt_entity_id_2="B51074d7ac139", alt_score_2=95.0,
+        alt_address_2="1535 7TH ST NW",
+        **make_suggestion_slot(1, "B1", "Branch One", "100 A ST NW", "exact brand"),
+    )
+    assert named_alternates(row) == named_alternates(with_sugg)
+    assert named_alternates(row, CONTEXT) == named_alternates(with_sugg, CONTEXT)
+
+
+def test_apply_decisions_unaffected_by_sugg_columns_and_export_keeps_them(tmp_path):
+    without_sugg = add_review_columns(
+        pd.DataFrame([make_row(complaint_id="C1", suggested_entity_id="B79310e3bcd3c")])
+    )
+    with_sugg = add_review_columns(
+        pd.DataFrame([make_row(
+            complaint_id="C1", suggested_entity_id="B79310e3bcd3c",
+            **make_suggestion_slot(1, "B1", "Branch One", "100 A ST NW", "exact brand"),
+        )])
+    )
+    store = DecisionStore(str(tmp_path / "d.json"))
+    store.record(Decision(row_key="C1", action=ACTION_ACCEPT, entity_id="B79310e3bcd3c", name="Compass Coffee"))
+
+    exported_without = apply_decisions(without_sugg, store, REFERENCE)
+    exported_with = apply_decisions(with_sugg, store, REFERENCE)
+
+    for column in ("final_entity_id", "final_name", "final_address", "review_status"):
+        assert exported_without.loc[0, column] == exported_with.loc[0, column]
+
+    for n in (1, 2, 3):
+        for field in ("entity_id", "name", "address", "reason", "rank_evidence"):
+            assert f"sugg_{n}_{field}" in exported_with.columns
+
+
+def test_suggestion_sharing_an_id_with_a_candidate_does_not_affect_candidates():
+    """§1.5: when a suggestion names the same entity as a candidate, both are
+    shown — but the candidate list itself must be identical to what it would
+    be with no suggestion data at all."""
+    baseline = candidates_for_row(
+        make_row(suggested_entity_id="B79310e3bcd3c", resolution_notes="suffix_conflict"),
+        REFERENCE,
+    )
+    row = make_row(
+        suggested_entity_id="B79310e3bcd3c", resolution_notes="suffix_conflict",
+        **make_suggestion_slot(1, "B79310e3bcd3c", "Compass Coffee", "555 13TH ST NW", "exact brand"),
+    )
+    candidates = candidates_for_row(row, REFERENCE)
+    suggestions = branch_suggestions(row)
+
+    assert candidates == baseline
+    assert any(c.entity_id == "B79310e3bcd3c" for c in candidates)
+    assert any(s.entity_id == "B79310e3bcd3c" for s in suggestions)

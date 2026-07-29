@@ -55,6 +55,7 @@ from src.review import (
     ReviewContext,
     add_review_columns,
     apply_decisions,
+    branch_suggestions,
     candidates_for_row,
     duplicate_complaint_ids,
     explain_row,
@@ -117,6 +118,12 @@ html, body, [class*="css"] {
     font-size: 0.9rem;
     opacity: 0.8;
     margin-bottom: 0.2rem;
+}
+
+.sugg-row {
+    font-size: 0.9rem;
+    opacity: 0.8;
+    margin-bottom: 0.5rem;
 }
 
 .entered-card {
@@ -307,6 +314,10 @@ def decision_controls(row, reference_df, store, reviewer):
 
     for lead in text_leads(row):
         st.caption(lead)
+
+    if branch_suggestions(row):
+        with st.expander("Address-aware reviewer suggestions", expanded=False):
+            render_suggestions(row, show_heading=False)
 
     NONE_LABEL = "None of these — let me search"
     options = [c.entity_id for c in candidates] + ["__none__"]
@@ -576,6 +587,56 @@ def render_alternates(latest: dict):
         )
 
 
+def _format_suggestion_reason(reason: str) -> str:
+    """Escape a suggestion's reason text, bolding the direction-conflict clause.
+
+    The audit didn't justify red or an icon for a direction conflict — just
+    enough visual weight that a reviewer notices it. `reason` is built by
+    src/suggestions.py's `_reason_text` as "; "-joined clauses, so splitting
+    on that separator reliably isolates the "direction conflict: ..." clause
+    without touching the rest of the sentence.
+    """
+    segments = reason.split("; ")
+    formatted = []
+    for segment in segments:
+        safe = _safe(segment)
+        if segment.startswith("direction conflict:"):
+            formatted.append(f"<strong>{safe}</strong>")
+        else:
+            formatted.append(safe)
+    return "; ".join(formatted)
+
+
+def render_suggestions(row, show_heading: bool = True):
+    """Address-aware brand-family branches (src/suggestions.py via
+    src.review.branch_suggestions), for REVIEW rows only.
+
+    Deliberately separate from render_alternates: these are address-ranked
+    branches of the same brand, not name-similarity runner-ups, and they are
+    never wired into the candidate radio — see branch_suggestions' docstring
+    for why that boundary matters on legal case data.
+    """
+    suggestions = branch_suggestions(row)
+    if not suggestions:
+        return
+
+    if show_heading:
+        st.markdown(
+            '<div class="field-label">Address-aware reviewer suggestions</div>',
+            unsafe_allow_html=True,
+        )
+    for i, suggestion in enumerate(suggestions, start=1):
+        address = suggestion.address or "no address on file"
+        reason_html = _format_suggestion_reason(suggestion.reason)
+        st.markdown(
+            f'<div class="sugg-row">#{i}: {_safe(suggestion.name)} — {_safe(address)}'
+            f'<br>{reason_html}</div>',
+            unsafe_allow_html=True,
+        )
+        if suggestion.entity_id:
+            st.caption(f"Registry ID: {suggestion.entity_id}")
+
+
 def render_address_leads(latest: dict):
     """Show businesses on record at the entered address when name matching found none.
 
@@ -652,6 +713,7 @@ def single_lookup(reference_df):
 
     render_alternates(latest)
     render_address_leads(latest)
+    render_suggestions(latest)
 
     if latest["entity_id"]:
         matched_row = reference_df[reference_df["entity_id"] == latest["entity_id"]]
