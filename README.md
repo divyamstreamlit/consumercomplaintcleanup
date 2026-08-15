@@ -171,7 +171,9 @@ resolve a row the guardrails reject.
    business rather than as a dead end.
 
 This ordering keeps cost and error rates low and keeps a person accountable for
-the record. See `HANDOFF.md` for design rationale and development history.
+the record. See `ROADMAP.md` for what the project is now and what is sequenced
+next, and `AUTOPSY_2026-07-26.md` for why it circled before that. Measured
+results for every change live in `EVAL.md`'s scoreboard.
 
 ## Limitations & next steps
 
