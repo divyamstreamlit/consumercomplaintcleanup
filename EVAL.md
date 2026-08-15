@@ -1070,10 +1070,17 @@ byte-identical gate that has governed every row of this track. PERF-4's
    with real equivalence risk, and it is not what any of the above is.
 
 **`suggest_for_row` (21.8s, 16.9%) has defect (a) verbatim.**
-`suggestions.py:184-190` runs the same `reference_df.itertuples(index=False)`
+`suggestions.py:185-191` runs the same `reference_df.itertuples(index=False)`
 scan over all 18,048 rows, reads only `row.entity_id` to look up
 `registry_tokens[...]`, and touches `row.address_line1` only for the rows that
 pass the `is_exact` filter — the identical arrow-conversion waste, in a
 function row 11 already visited for a different defect. Not measured here, but
 the same fix applies and it is the obvious companion to this work. That would
 put the two remaining large costs of the run in scope for one coherent change.
+
+**Implementation brief: `docs/tasks/TASK_PERF5_disambiguate_step1_scan.md`**
+(written 2026-08-15). It specifies the in-place design — which is *not* the
+inlined replica measured above: keeping `_distinctive_overlap` a real function
+with its four other callers intact costs 3.5s (80.5s rather than 77.0s), and
+the brief takes that trade deliberately. The 80.5s figure was validated
+end-to-end, byte-identical, before the brief was written.
