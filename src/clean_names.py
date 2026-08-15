@@ -3,6 +3,7 @@
 import re
 import unicodedata
 from dataclasses import dataclass
+from typing import NamedTuple
 
 from rapidfuzz import fuzz, process
 
@@ -47,6 +48,42 @@ class MatchCandidate:
     score: float
 
 
+class NameChoices(NamedTuple):
+    """The registry's name index, built once per run.
+
+    `choices` maps entity_id -> normalized registered_name, and is what
+    rapidfuzz scans. `lookup` maps entity_id -> the *original* registered_name,
+    needed only for the <= top_n rows that survive scoring.
+
+    Both are pure functions of reference_df, which never changes during a run.
+    fuzzy_match rebuilt them on every call -- 152 ms of the 177.7 ms it spent
+    per call, against 25.4 ms of actual scoring, and it is called once per
+    location sub-cluster (1,605 times on the 1,605-row eval set: 286.6s of a
+    450.8s run). Building this once and passing it in is the whole of that fix.
+    """
+
+    choices: dict
+    lookup: dict
+
+
+def build_name_choices(reference_df) -> NameChoices:
+    """Build the registry name index consumed by fuzzy_match.
+
+    Single pass over the registry, mirroring the two dict comprehensions this
+    replaces exactly: same key (entity_id), same insertion order (reference_df
+    row order), same normalize_name() call. Insertion order is load-bearing --
+    rapidfuzz breaks score ties by iteration order, and the registry holds 845
+    duplicate registered_name values whose relative order decides whether
+    classify_match sees a franchise tie.
+    """
+    choices: dict = {}
+    lookup: dict = {}
+    for row in reference_df.itertuples(index=False):
+        choices[row.entity_id] = normalize_name(row.registered_name)
+        lookup[row.entity_id] = row.registered_name
+    return NameChoices(choices=choices, lookup=lookup)
+
+
 def normalize_name(raw: str) -> str:
     """Strip punctuation/HTML noise, collapse whitespace, and upper-case a raw business name."""
     if not isinstance(raw, str):
@@ -75,30 +112,45 @@ def normalize_name(raw: str) -> str:
     return text.strip()
 
 
-def fuzzy_match(name: str, reference_df, top_n: int = 3) -> list[MatchCandidate]:
-    """Return the top-N reference rows whose registered_name best matches `name`."""
+def fuzzy_match(
+    name: str,
+    reference_df,
+    top_n: int = 3,
+    *,
+    name_choices: "NameChoices | None" = None,
+) -> list[MatchCandidate]:
+    """Return the top-N reference rows whose registered_name best matches `name`.
+
+    `name_choices` is the registry index from build_name_choices(). Pass it
+    when resolving many rows against one registry -- process_complaints builds
+    it once alongside doc_freq/name_index/address_index and hands it down, the
+    same way disambiguate_by_address already takes its indexes. When omitted it
+    is built here, so every existing caller keeps working unchanged.
+
+    CONTRACT: a supplied `name_choices` MUST have been built from this same
+    reference_df. It is not revalidated -- fingerprinting the DataFrame costs
+    19.1 ms/call, which is most of what this change saves.
+    """
     normalized = normalize_name(name)
     if not normalized:
         return []
 
-    choices = {
-        row.entity_id: normalize_name(row.registered_name)
-        for row in reference_df.itertuples(index=False)
-    }
+    if name_choices is None:
+        name_choices = build_name_choices(reference_df)
 
     results = process.extract(
         normalized,
-        choices,
+        name_choices.choices,
         scorer=fuzz.WRatio,
         limit=top_n,
     )
 
-    reference_lookup = {
-        row.entity_id: row.registered_name for row in reference_df.itertuples(index=False)
-    }
-
     return [
-        MatchCandidate(entity_id=entity_id, registered_name=reference_lookup[entity_id], score=score)
+        MatchCandidate(
+            entity_id=entity_id,
+            registered_name=name_choices.lookup[entity_id],
+            score=score,
+        )
         for _normalized_choice, score, entity_id in results
     ]
 

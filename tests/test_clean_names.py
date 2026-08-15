@@ -2,6 +2,7 @@ import pandas as pd
 import pytest
 
 from src.clean_names import (
+    build_name_choices,
     classify_match,
     fuzzy_match,
     is_distinctive_phrase,
@@ -310,3 +311,71 @@ def test_a_bare_category_is_not_junk_even_though_it_names_no_business():
     name_index = token_name_index(df)
     assert is_distinctive_phrase({"MEDICAL", "SUPPLY"}, name_index) is True
     assert is_sole_brand_phrase({"MEDICAL", "SUPPLY"}, name_index, doc_freq) is False
+
+
+def test_build_name_choices_maps_ids_to_normalized_and_original(reference_df):
+    nc = build_name_choices(reference_df)
+    assert nc.choices["E009"] == "WHOLE FOODS MARKET"
+    assert nc.lookup["E009"] == "Whole Foods Market"
+    assert list(nc.choices) == list(reference_df["entity_id"])  # order preserved
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "Whole Foods Market", "CVS Pharmacy", "C.V.S.", "cvs",
+        "Totally Unrelated Business Name Zzz", "Starbucks Coffee",
+        "", "   ", "a", "Café", "7-Eleven", "<b>CVS</b>",
+    ],
+)
+@pytest.mark.parametrize("top_n", [1, 3, 5])
+def test_precomputed_choices_match_the_built_in_path(reference_df, query, top_n):
+    """The hoist must be invisible: same candidates, same scores, same order.
+
+    This is the drift guard between fuzzy_match's two code paths -- the
+    precomputed one production uses, and the build-it-yourself one every
+    script and existing test uses.
+    """
+    nc = build_name_choices(reference_df)
+    assert fuzzy_match(query, reference_df, top_n=top_n) == fuzzy_match(
+        query, reference_df, top_n=top_n, name_choices=nc
+    )
+
+
+def test_precomputed_choices_preserve_franchise_tie_order(reference_df):
+    """E001 and E002 share a registered_name, so their order decides whether
+    classify_match reports a franchise tie. Hoisting must not reorder them."""
+    nc = build_name_choices(reference_df)
+    candidates = fuzzy_match("CVS Pharmacy", reference_df, name_choices=nc)
+    assert [c.entity_id for c in candidates[:2]] == ["E001", "E002"]
+    assert candidates[0].score == candidates[1].score
+    _entity_id, _name, confidence = classify_match(candidates, "CVS Pharmacy")
+    assert confidence == "REVIEW"
+
+
+def test_name_choices_dict_is_not_mutated_by_repeated_use(reference_df):
+    """One index is shared across ~1,605 calls per run, so extract() must not
+    write to it."""
+    nc = build_name_choices(reference_df)
+    before = dict(nc.choices)
+    for _ in range(20):
+        fuzzy_match("CVS", reference_df, name_choices=nc)
+    assert nc.choices == before
+
+
+def test_blank_name_returns_empty_without_touching_choices():
+    """The early return must precede the index build. Passing None as
+    reference_df makes an ordering regression raise AttributeError rather than
+    fail vaguely."""
+    assert fuzzy_match("", None) == []
+    assert fuzzy_match("   ", None) == []
+
+
+def test_build_name_choices_on_empty_registry():
+    empty = pd.DataFrame(
+        {"entity_id": pd.Series([], dtype=str),
+         "registered_name": pd.Series([], dtype=str)}
+    )
+    nc = build_name_choices(empty)
+    assert nc.choices == {}
+    assert fuzzy_match("CVS", empty, name_choices=nc) == []

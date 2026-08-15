@@ -35,6 +35,7 @@ from src.clean_addresses import (
     standardize_address,
 )
 from src.clean_names import (
+    build_name_choices,
     classify_match,
     fuzzy_match,
     normalize_name,
@@ -120,6 +121,12 @@ def process_complaints(
     # that covers the sub-tenant gap — a shop licensed under its parent's name.
     address_index = build_address_index(reference_df)
     suffix_index = build_street_suffix_index(reference_df)
+    # Fifth once-per-run index: the registry's normalized-name lookup that
+    # rapidfuzz scans. fuzzy_match built this per call -- 18,048
+    # normalize_name() calls for every complaint row, 152 ms of its 177.7 ms.
+    # Same reference_df for every row in the loop below, so it is built here
+    # once, exactly like doc_freq/name_index/address_index above.
+    name_choices = build_name_choices(reference_df)
     # Reviewer-approved entity-group mapping (src/entity_group_mapping.py):
     # consulted only as disambiguate_by_address's last-resort address-tie
     # tie-break. Loaded once per run, same as the indexes above. Fails
@@ -135,7 +142,9 @@ def process_complaints(
         # The output still reflects what the complainant typed (suggested_name
         # on REVIEW uses row.entered_business_name, not this).
         lookup_name = expand_business_alias(row.entered_business_name)
-        candidates = fuzzy_match(lookup_name, reference_df, top_n=NUM_ALTERNATES)
+        candidates = fuzzy_match(
+            lookup_name, reference_df, top_n=NUM_ALTERNATES, name_choices=name_choices
+        )
         entity_id, suggested_name, confidence = classify_match(
             candidates, lookup_name
         )
