@@ -23,6 +23,7 @@ by seeing the right answer sitting right there as an alternate.
 import argparse
 import os
 from collections import defaultdict
+from typing import Optional
 
 import pandas as pd
 
@@ -94,6 +95,16 @@ def process_complaints(
     complaints_df: pd.DataFrame,
     reference_df: pd.DataFrame,
     mapping_path: str = DEFAULT_MAPPING_PATH,
+    *,
+    reference_by_id: Optional[dict] = None,
+    doc_freq: Optional[dict] = None,
+    name_index: Optional[dict] = None,
+    address_index: Optional[dict] = None,
+    suffix_index: Optional[dict] = None,
+    name_choices: Optional[dict] = None,
+    registry_tokens: Optional[dict] = None,
+    phrase_index: Optional[dict] = None,
+    approved_mapping: Optional[dict] = None,
 ) -> pd.DataFrame:
     entity_ids = []
     suggested_entity_ids = []
@@ -108,41 +119,57 @@ def process_complaints(
     alt_columns.update({f"alt_entity_id_{i}": [] for i in range(2, NUM_ALTERNATES + 1)})
     sugg_columns = _empty_suggestion_columns()
 
-    reference_by_id = {row.entity_id: row for row in reference_df.itertuples(index=False)}
-    # Computed once per run, not per row: used to tell a real brand token
-    # ("CVS") apart from generic vocabulary that recurs across many
-    # unrelated reference rows (a common business suffix, a DC neighborhood
-    # name) — see is_generic_token in clean_names.py.
-    doc_freq = token_document_frequency(reference_df)
-    # Companion index, also computed once per run: lets a multi-word brand
-    # built from individually-common words ("Compass Coffee") be recognized
-    # by how rarely those words co-occur — see is_distinctive_phrase.
-    name_index = token_name_index(reference_df)
-    # Third once-per-run index: maps a (street, type) to the businesses on
-    # record there, for the reverse-address fallback (find_colocated_businesses)
-    # that covers the sub-tenant gap — a shop licensed under its parent's name.
-    address_index = build_address_index(reference_df)
-    suffix_index = build_street_suffix_index(reference_df)
-    # Fifth once-per-run index: the registry's normalized-name lookup that
-    # rapidfuzz scans. fuzzy_match built this per call -- 18,048
-    # normalize_name() calls for every complaint row, 152 ms of its 177.7 ms.
-    # Same reference_df for every row in the loop below, so it is built here
-    # once, exactly like doc_freq/name_index/address_index above.
-    name_choices = build_name_choices(reference_df)
+    # All eight indexes below are pure functions of reference_df (and, for
+    # approved_mapping, mapping_path) -- they don't change during a run, so a
+    # caller that already built them (process_complaints_clustered, which
+    # calls this function twice against the same reference_df/mapping_path)
+    # can hand them down instead of paying to rebuild them here. Each still
+    # falls back to building its own copy when not supplied, so this stays a
+    # drop-in for any existing caller (the CLI, app.py, eval scripts, tests).
+    if reference_by_id is None:
+        reference_by_id = {row.entity_id: row for row in reference_df.itertuples(index=False)}
+    if doc_freq is None:
+        # Computed once per run, not per row: used to tell a real brand token
+        # ("CVS") apart from generic vocabulary that recurs across many
+        # unrelated reference rows (a common business suffix, a DC neighborhood
+        # name) — see is_generic_token in clean_names.py.
+        doc_freq = token_document_frequency(reference_df)
+    if name_index is None:
+        # Companion index, also computed once per run: lets a multi-word brand
+        # built from individually-common words ("Compass Coffee") be recognized
+        # by how rarely those words co-occur — see is_distinctive_phrase.
+        name_index = token_name_index(reference_df)
+    if address_index is None:
+        # Third once-per-run index: maps a (street, type) to the businesses on
+        # record there, for the reverse-address fallback (find_colocated_businesses)
+        # that covers the sub-tenant gap — a shop licensed under its parent's name.
+        address_index = build_address_index(reference_df)
+    if suffix_index is None:
+        suffix_index = build_street_suffix_index(reference_df)
+    if name_choices is None:
+        # Fifth once-per-run index: the registry's normalized-name lookup that
+        # rapidfuzz scans. fuzzy_match built this per call -- 18,048
+        # normalize_name() calls for every complaint row, 152 ms of its 177.7 ms.
+        # Same reference_df for every row in the loop below, so it is built here
+        # once, exactly like doc_freq/name_index/address_index above.
+        name_choices = build_name_choices(reference_df)
     # Sixth and seventh once-per-run indexes: disambiguate_by_address's Step 1
     # candidate scan called _significant_tokens(row.registered_name) fresh for
     # every registry row on every call -- 124.9 ms of its ~172.5 ms/call --
     # and rebuilt its possessive-folded phrase index (15.2 ms/call) alongside
     # it. Both are pure functions of reference_df/name_index, which don't
     # change during a run, so built once here, same as the indexes above.
-    registry_tokens = build_registry_token_index(reference_df)
-    phrase_index = build_phrase_index(name_index)
-    # Reviewer-approved entity-group mapping (src/entity_group_mapping.py):
-    # consulted only as disambiguate_by_address's last-resort address-tie
-    # tie-break. Loaded once per run, same as the indexes above. Fails
-    # closed to {} (with a warning) on any missing/malformed/stale mapping --
-    # a mapping that fails to load behaves identically to no mapping at all.
-    approved_mapping = load_approved_mapping(mapping_path, reference_df)
+    if registry_tokens is None:
+        registry_tokens = build_registry_token_index(reference_df)
+    if phrase_index is None:
+        phrase_index = build_phrase_index(name_index)
+    if approved_mapping is None:
+        # Reviewer-approved entity-group mapping (src/entity_group_mapping.py):
+        # consulted only as disambiguate_by_address's last-resort address-tie
+        # tie-break. Loaded once per run, same as the indexes above. Fails
+        # closed to {} (with a warning) on any missing/malformed/stale mapping --
+        # a mapping that fails to load behaves identically to no mapping at all.
+        approved_mapping = load_approved_mapping(mapping_path, reference_df)
 
     for row in complaints_df.itertuples(index=False):
         # Expand a terse local nickname/abbreviation ("CYM", "BP", "Mickey D's")
@@ -461,6 +488,24 @@ def process_complaints_clustered(
         sc_key = (c_info["brand_cluster"], c_info["sub_cluster"])
         subcluster_groups[sc_key].append((idx, row, c_info))
 
+    # Once-per-run indexes, built exactly once here and threaded into both of
+    # this function's internal process_complaints() calls below (and reused
+    # again for this function's own member-suggestion loop in Step 5) instead
+    # of each call rebuilding all eight from scratch against the same
+    # reference_df/mapping_path. process_complaints() still falls back to
+    # building its own copy of any of these when not supplied, so this is
+    # purely a redundant-work fix, not a behavior change -- see the same
+    # build-if-None pattern on process_complaints() itself.
+    reference_by_id = {row.entity_id: row for row in reference_df.itertuples(index=False)}
+    doc_freq = token_document_frequency(reference_df)
+    name_index = token_name_index(reference_df)
+    address_index = build_address_index(reference_df)
+    suffix_index = build_street_suffix_index(reference_df)
+    name_choices = build_name_choices(reference_df)
+    registry_tokens = build_registry_token_index(reference_df)
+    phrase_index = build_phrase_index(name_index)
+    approved_mapping = load_approved_mapping(mapping_path, reference_df)
+
     # Step 3: Batch resolve representatives in one pass
     rep_keys = list(subcluster_groups.keys())
     if progress_callback:
@@ -469,7 +514,20 @@ def process_complaints_clustered(
     rep_rows_data = [subcluster_groups[key][0][1].to_dict() for key in rep_keys]
     rep_df = pd.DataFrame(rep_rows_data)
 
-    rep_res_df = process_complaints(rep_df, reference_df, mapping_path=mapping_path)
+    rep_res_df = process_complaints(
+        rep_df,
+        reference_df,
+        mapping_path=mapping_path,
+        reference_by_id=reference_by_id,
+        doc_freq=doc_freq,
+        name_index=name_index,
+        address_index=address_index,
+        suffix_index=suffix_index,
+        name_choices=name_choices,
+        registry_tokens=registry_tokens,
+        phrase_index=phrase_index,
+        approved_mapping=approved_mapping,
+    )
     rep_res_map = {rep_keys[i]: rep_res_df.iloc[i].to_dict() for i in range(len(rep_keys))}
 
     # process_complaints() returns complaints_df.copy() with resolution columns
@@ -502,7 +560,20 @@ def process_complaints_clustered(
     disagreements = set()
     if sample_rows_data:
         sample_df = pd.DataFrame(sample_rows_data)
-        sample_res_df = process_complaints(sample_df, reference_df, mapping_path=mapping_path)
+        sample_res_df = process_complaints(
+            sample_df,
+            reference_df,
+            mapping_path=mapping_path,
+            reference_by_id=reference_by_id,
+            doc_freq=doc_freq,
+            name_index=name_index,
+            address_index=address_index,
+            suffix_index=suffix_index,
+            name_choices=name_choices,
+            registry_tokens=registry_tokens,
+            phrase_index=phrase_index,
+            approved_mapping=approved_mapping,
+        )
         # Positional, not index-based: sample_row_to_key is a plain list built
         # in the same order sample_rows_data was appended, so it must be
         # walked by position (enumerate), not by whatever labels
@@ -519,12 +590,10 @@ def process_complaints_clustered(
 
     # Reviewer suggestions are computed per member below, from that member's
     # own entered name/address -- not derived from the representative's
-    # resolution, so this index (and registry_tokens alongside it) is built
-    # once here rather than reused from process_complaints's own internal
-    # (and separately-scoped) doc_freq/registry_tokens.
-    doc_freq = token_document_frequency(reference_df)
-    registry_tokens = build_registry_token_index(reference_df)
-
+    # resolution. doc_freq/registry_tokens are the same once-per-run indexes
+    # built at the top of this function and threaded into both
+    # process_complaints() calls above; reused here rather than built a third
+    # time.
     resolved_rows = {}
     for key, members in subcluster_groups.items():
         rep_res = rep_res_map[key]

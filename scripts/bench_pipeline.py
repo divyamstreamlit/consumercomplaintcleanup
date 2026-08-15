@@ -45,6 +45,10 @@ for fname in (
     "token_name_index",
     "build_address_index",
     "build_street_suffix_index",
+    "build_name_choices",
+    "build_registry_token_index",
+    "build_phrase_index",
+    "load_approved_mapping",
 ):
     if hasattr(P, fname):
         wrap(P, fname)

@@ -1386,7 +1386,7 @@ def test_member_review_via_subcluster_disagreement_gets_its_own_suggestions(monk
     own entered name/address."""
     import src.pipeline as pipeline_module
 
-    def fake_process_complaints(df, reference_df, mapping_path=None):
+    def fake_process_complaints(df, reference_df, mapping_path=None, **_hoisted_indexes):
         cid = df["complaint_id"].iloc[0]
         entity_id = "FAKE_B1" if cid == "REP1" else "FAKE_B2"
         n = len(df)
@@ -1460,3 +1460,102 @@ def test_aliased_name_produces_identical_suggestions_through_both_paths():
             assert pd.isna(b)
         else:
             assert a == b
+
+
+def test_process_complaints_accepts_precomputed_indexes(reference_df):
+    """process_complaints's eight once-per-run indexes are now optional
+    keyword-only params (build-if-None fallback), so process_complaints_
+    clustered can build them once and hand them down instead of every one
+    of its two internal process_complaints() calls rebuilding all eight
+    from scratch. A caller supplying its own precomputed copies must get
+    output identical to the default build-it-yourself path."""
+    from src.clean_names import build_name_choices, token_document_frequency, token_name_index
+    from src.disambiguate import (
+        build_address_index,
+        build_phrase_index,
+        build_registry_token_index,
+        build_street_suffix_index,
+    )
+    from src.entity_group_mapping import DEFAULT_MAPPING_PATH, load_approved_mapping
+
+    complaints = pd.DataFrame(
+        [
+            {"entered_business_name": "Starbucks Dupont", "entered_address": "1801 Connecticut Ave NW"},
+            {"entered_business_name": "Whole Foods", "entered_address": "1440 P St NW"},
+        ]
+    )
+
+    reference_by_id = {row.entity_id: row for row in reference_df.itertuples(index=False)}
+    doc_freq = token_document_frequency(reference_df)
+    name_index = token_name_index(reference_df)
+    address_index = build_address_index(reference_df)
+    suffix_index = build_street_suffix_index(reference_df)
+    name_choices = build_name_choices(reference_df)
+    registry_tokens = build_registry_token_index(reference_df)
+    phrase_index = build_phrase_index(name_index)
+    approved_mapping = load_approved_mapping(DEFAULT_MAPPING_PATH, reference_df)
+
+    baseline = process_complaints(complaints, reference_df)
+    precomputed = process_complaints(
+        complaints,
+        reference_df,
+        reference_by_id=reference_by_id,
+        doc_freq=doc_freq,
+        name_index=name_index,
+        address_index=address_index,
+        suffix_index=suffix_index,
+        name_choices=name_choices,
+        registry_tokens=registry_tokens,
+        phrase_index=phrase_index,
+        approved_mapping=approved_mapping,
+    )
+    pd.testing.assert_frame_equal(baseline, precomputed)
+
+
+def test_process_complaints_clustered_builds_each_index_exactly_once(reference_df, monkeypatch):
+    """Regression guard for the fix itself: process_complaints_clustered
+    calls process_complaints twice internally (representatives pass, then
+    the spot-check pass), so before this fix every one of the eight
+    once-per-run indexes was built twice (three times for doc_freq/
+    registry_tokens, which process_complaints_clustered's own member-
+    suggestion loop also built separately). Each builder must now run
+    exactly once per process_complaints_clustered call, regardless of
+    whether the spot-check pass runs."""
+    import src.pipeline as pipeline_module
+
+    counts = {}
+    for fname in (
+        "token_document_frequency",
+        "token_name_index",
+        "build_address_index",
+        "build_street_suffix_index",
+        "build_name_choices",
+        "build_registry_token_index",
+        "build_phrase_index",
+        "load_approved_mapping",
+    ):
+        counts[fname] = 0
+        real_fn = getattr(pipeline_module, fname)
+
+        def make_wrapper(real_fn=real_fn, fname=fname):
+            def wrapper(*args, **kwargs):
+                counts[fname] += 1
+                return real_fn(*args, **kwargs)
+            return wrapper
+
+        monkeypatch.setattr(pipeline_module, fname, make_wrapper())
+
+    # Two identical complaints share a sub-cluster, so members > 1 and the
+    # default spot_check_sample_size (3) triggers the spot-check pass --
+    # both of process_complaints_clustered's internal process_complaints()
+    # calls must run for this to exercise the double-build defect.
+    complaints = pd.DataFrame(
+        [
+            {"complaint_id": "C1", "entered_business_name": "Whole Foods", "entered_address": "1440 P St NW"},
+            {"complaint_id": "C2", "entered_business_name": "Whole Foods", "entered_address": "1440 P St NW"},
+        ]
+    )
+    pipeline_module.process_complaints_clustered(complaints, reference_df)
+
+    for fname, n in counts.items():
+        assert n == 1, f"{fname} was called {n} times, expected exactly 1"
