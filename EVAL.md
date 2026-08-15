@@ -529,8 +529,12 @@ literal pre-rebuild file existed:*
 - **Registry.** No byte-for-byte backup of the original 18,048-row file
   existed anywhere (checked `data/reference/`, `data/raw/`, `docs/archive/`,
   `output/`). The current 57,516-row file was backed up first (
-  `data/reference/dc_businesses_with_housing_2026-07-28.csv`, kept, not
-  deleted). Regeneration by re-running `build_reference_from_bbl.py` was
+  `data/reference/dc_businesses_with_housing_2026-07-28.csv`). That snapshot
+  was deleted from the working tree on 2026-08-15, once item 3 was dropped and
+  nothing read it; unlike the pre-rebuild registry this note is about, it was
+  committed, so it remains recoverable with `git show
+  73c770c:data/reference/dc_businesses_with_housing_2026-07-28.csv`.
+  Regeneration by re-running `build_reference_from_bbl.py` was
   tried and abandoned: the script reads whatever is *currently* at
   `data/reference/dc_businesses.csv` as its base and only ever adds rows —
   it never re-derives from scratch — so running it again would have made
