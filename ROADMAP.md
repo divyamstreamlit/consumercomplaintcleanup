@@ -141,6 +141,21 @@ GWU", two different locations.)
 the 1% is conservative in the safe direction. It is **not** clean, and the cause
 above is a live open defect, not a rounding error.
 
+**Fixed 2026-08-15 — `EVAL.md` scoreboard row 14 (TASK_CLUSTER-1).** Stage 0b's
+`len(distinct_loc_keys) == 1` branch — the one that attached a brand's
+address-less rows to its sole known location's sub-cluster — is deleted;
+address-less rows now always pool into `UNKNOWN`, the same treatment every
+brand with zero or two-plus known locations already got. That row of no
+location evidence can no longer sit in a sibling's address-keyed sub-cluster
+and trip the spot-check disagreement guard against it. Path agreement is now
+**251/251 (100%)**, both known disagreements (`C105`/`C133`,
+`C317`/`C318`/`C319`) resolved correctly, zero wrong merges, and Tier B's four
+brand-tier metrics unchanged by construction (Stage 0a runs entirely before
+this change's step). Full numbers, the row-level diff, and the two rejected
+"fix the spot check instead" alternatives are in
+`docs/tasks/TASK_CLUSTER1_blank_address_subcluster.md`. The sub-cluster
+admission rule is no longer an open follow-up.
+
 **3. ~~Rebuild the registry with rental housing included.~~ DROPPED 2026-08-15.**
 
 **Out of scope. Not deferred, not blocked, not waiting on a fix — dropped.**

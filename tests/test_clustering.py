@@ -104,17 +104,31 @@ def test_rule_4b_generic_street_names_do_not_merge():
     assert len(brand_ids) == 2  # Must remain distinct
 
 
-def test_location_subclustering_blank_addresses():
+def test_location_subclustering_blank_address_never_joins_a_located_subcluster():
+    """A row whose own address will not parse carries no location evidence, so
+    it must never join a sub-cluster keyed by another row's address -- not
+    even when the brand has exactly one known location. Landing it there used
+    to feed the spot-check disagreement guard (src/pipeline.py:558-597) a
+    member that structurally cannot answer: it resolves to None on its own,
+    None never matches the representative's entity_id, and the guard then
+    blanks entity_id for EVERY member of the sub-cluster -- including a
+    correctly-resolved addressed row. See docs/tasks/TASK_CLUSTER1_blank_address_subcluster.md
+    and EVAL.md's "Investigation notes -- path agreement" for the two real
+    cases this caused. Do not "optimize" this back into an attachment; it is
+    not an arbitrary bucketing preference."""
     records = [
         {"row_id": "1", "entered_name": "Safeway", "entered_address": "1700 Columbia Rd NW"},
         {"row_id": "2", "entered_name": "Safeway", "entered_address": "1700 Columbia Rd NW"},
         {"row_id": "3", "entered_name": "Safeway", "entered_address": ""},
     ]
     results = cluster_records(records)
-    sub_clusters = [r["sub_cluster"] for r in results]
-    # Single location -> blank address attaches to that location
-    assert len(set(sub_clusters)) == 1
-    assert sub_clusters[2] != "UNKNOWN"
+    res_map = {r["row_id"]: r["sub_cluster"] for r in results}
+    # The two addressed rows still share their address-keyed sub-cluster...
+    assert res_map["1"] == res_map["2"]
+    assert res_map["1"] != "UNKNOWN"
+    # ...but the blank-address row is isolated in UNKNOWN, even though this
+    # brand has exactly one known location.
+    assert res_map["3"] == "UNKNOWN"
 
 
 def test_location_subclustering_multiple_locations_blank_goes_to_unknown():

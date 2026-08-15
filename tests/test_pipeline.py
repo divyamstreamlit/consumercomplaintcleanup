@@ -1352,31 +1352,93 @@ def test_resolution_cols_excludes_suggestion_columns():
     assert not any(c.startswith("sugg_") for c in cols)
 
 
-def test_clustered_members_get_their_own_address_suggestions_not_the_representatives():
-    """Two members share a sub-cluster (same brand, and the blank-address
-    member folds into the sole real-location sub-cluster clustering.py
-    produces) and therefore share the representative's entity_id/confidence
-    -- but the blank-address member must NOT inherit the representative's
-    real suggestions, because sugg_* is computed from each member's own
-    entered_address."""
+def test_blank_address_member_isolated_in_unknown_gets_no_address_suggestions():
+    """A blank-address row and an addressed row of the same brand no longer
+    share a sub-cluster (TASK_CLUSTER-1: Stage 0b's `len(distinct_loc_keys) ==
+    1` attachment was deleted -- an address-less row always pools into
+    UNKNOWN, never into a sibling's location key). This test used to rely on
+    that attachment to construct a shared sub-cluster as scaffolding for a
+    different property (that a member computes its own sugg_* columns rather
+    than inheriting the representative's -- the "Bug 1" clone-corruption
+    guard). That property is unaffected by TASK_CLUSTER-1 and remains covered
+    by test_member_review_via_subcluster_disagreement_gets_its_own_suggestions
+    directly below, which builds its shared sub-cluster via a monkeypatched
+    process_complaints and so does not depend on address-blanking at all.
+
+    What this test asserts now is the new, correct partition: the blank row
+    is isolated in its brand's UNKNOWN sub-cluster and gets no address-derived
+    suggestions, while the addressed row keeps its own sub-cluster and its own
+    real suggestions."""
     reference_df = pd.read_csv("data/reference/dc_businesses.csv")
     complaints = pd.DataFrame(
         [
-            {"complaint_id": "REP", "entered_business_name": "Tatte Vaker", "entered_address": "Wisconsin Ave SE"},
-            {"complaint_id": "BLANK", "entered_business_name": "Tatte Vaker", "entered_address": ""},
+            {"complaint_id": "REP", "entered_business_name": "Tatte Vaker", "entered_address": ""},
+            {"complaint_id": "MEMBER", "entered_business_name": "Tatte Vaker", "entered_address": "Wisconsin Ave SE"},
         ]
     )
     result = process_complaints_clustered(complaints, reference_df)
-    rep_row = result[result["complaint_id"] == "REP"].iloc[0]
-    blank_row = result[result["complaint_id"] == "BLANK"].iloc[0]
+    blank_row = result[result["complaint_id"] == "REP"].iloc[0]
+    addressed_row = result[result["complaint_id"] == "MEMBER"].iloc[0]
 
-    assert (result["sub_cluster"] == result["sub_cluster"].iloc[0]).all()
-    assert rep_row["confidence"] == "REVIEW"
-    assert blank_row["confidence"] == "REVIEW"
+    assert blank_row["sub_cluster"] == "UNKNOWN"
+    assert addressed_row["sub_cluster"] != "UNKNOWN"
+    assert blank_row["brand_cluster"] == addressed_row["brand_cluster"]
 
-    assert rep_row["sugg_1_entity_id"] == "B84ed11084607"
+    assert addressed_row["sugg_1_entity_id"] == "B84ed11084607"
     for col in _SUGG_COLS:
         assert pd.isna(blank_row[col]) or blank_row[col] is None
+
+
+def test_addressed_row_resolution_survives_a_blank_sibling_appended_after_it():
+    """TASK_CLUSTER-1 regression, sub-case 1 shape (C105/C133 in
+    eval_dirty_cases_2): before the fix, an address-less row of a
+    single-location brand attached to that brand's one located sub-cluster,
+    resolved to None on its own, and tripped the spot-check disagreement
+    guard -- which blanked entity_id for the WHOLE sub-cluster, including the
+    addressed row that had resolved correctly. After the fix the blank row is
+    isolated in UNKNOWN and can never veto its addressed sibling. The
+    addressed row appears FIRST here (file order), so it is the sub-cluster's
+    representative -- the more forgiving of the two orderings; see the next
+    test for the one a naive fix misses."""
+    reference_df = pd.read_csv("data/reference/dc_businesses.csv")
+    complaints = pd.DataFrame(
+        [
+            {"complaint_id": "TATTE_ADDR", "entered_business_name": "Tatte Vaker", "entered_address": "Wisconsin Avenue"},
+            {"complaint_id": "TATTE_BLANK", "entered_business_name": "Tatte Vaker", "entered_address": ""},
+        ]
+    )
+    result = process_complaints_clustered(complaints, reference_df)
+    addressed_row = result[result["complaint_id"] == "TATTE_ADDR"].iloc[0]
+
+    assert addressed_row["entity_id"] == "B84ed11084607"
+    assert addressed_row["resolution_notes"] != "subcluster_disagreement"
+
+
+def test_addressed_row_resolution_survives_a_blank_sibling_appended_before_it():
+    """TASK_CLUSTER-1 regression, sub-case 2 shape (C317/C318/C319 in
+    eval_dirty_cases_3): the address-less row appears FIRST in file order, so
+    before the fix it would have been the sub-cluster's representative --
+    itself resolving to None -- while the addressed row was sampled by the
+    spot check and disagreed with it, blanking the whole sub-cluster
+    including the addressed row. This is the ordering a fix that only
+    excludes blank members from the spot check (see the "Rejected
+    alternatives" section of the task brief) does NOT cover, because there
+    the representative itself has nothing to say. After this fix the blank
+    row never shares a sub-cluster with the addressed row at all, so
+    representative order can't matter here anymore -- which is exactly what
+    this test pins."""
+    reference_df = pd.read_csv("data/reference/dc_businesses.csv")
+    complaints = pd.DataFrame(
+        [
+            {"complaint_id": "TATTE_BLANK", "entered_business_name": "Tatte Vaker", "entered_address": ""},
+            {"complaint_id": "TATTE_ADDR", "entered_business_name": "Tatte Vaker", "entered_address": "Wisconsin Avenue"},
+        ]
+    )
+    result = process_complaints_clustered(complaints, reference_df)
+    addressed_row = result[result["complaint_id"] == "TATTE_ADDR"].iloc[0]
+
+    assert addressed_row["entity_id"] == "B84ed11084607"
+    assert addressed_row["resolution_notes"] != "subcluster_disagreement"
 
 
 def test_member_review_via_subcluster_disagreement_gets_its_own_suggestions(monkeypatch):

@@ -352,16 +352,23 @@ def cluster_records(
             else:
                 loc_subclusters[m["standardized_address"]].append(m)
                 
-        distinct_loc_keys = list(loc_subclusters.keys())
-        
+        # A row whose own address will not parse carries no location evidence,
+        # so it never joins a sub-cluster keyed by someone else's address --
+        # not even when the brand has exactly one known location, which this
+        # used to treat as a safe inference. It is not safe: the row then
+        # resolves to nothing on its own, the spot check (pipeline.py:558-597)
+        # reads "could not answer" as "disagrees", and the disagreement guard
+        # blanks entity_id for EVERY member of the sub-cluster -- including the
+        # row that did have an address and had resolved correctly. That cost
+        # two of the five Tier A sets a correct HIGH each; see EVAL.md,
+        # "Investigation notes -- path agreement".
+        #
+        # is_blank_addr (line ~216) is broader than "empty string": it also
+        # covers disjunctive addresses ("701 Monroe St or 1914 14th St NW"),
+        # which standardize with an [ADDRESS PARSE UNCERTAIN] marker and which
+        # disambiguate_by_address refuses outright for the same reason.
         if blank_members:
-            if len(distinct_loc_keys) == 1:
-                # Exactly one location -> attach blank rows to that location
-                single_loc = distinct_loc_keys[0]
-                loc_subclusters[single_loc].extend(blank_members)
-            else:
-                # 0 or >1 locations -> pool blank rows into UNKNOWN sub-cluster
-                loc_subclusters["UNKNOWN"].extend(blank_members)
+            loc_subclusters["UNKNOWN"].extend(blank_members)
                 
         for loc_key, sub_members in loc_subclusters.items():
             for m in sub_members:
