@@ -751,3 +751,199 @@ conflict: entered SE, registry NW"`. `"Tatte Vaker"` @ `"3601 Wisconsin"` →
 stays REVIEW/`None`; `Be9dcf4e1d10c` (Magic Maker Solutions) never appears in
 any `sugg_*` slot. `"Tatte Vaker"` @ `"Georgetown"` → stays REVIEW/`None`,
 all `sugg_*` null (no usable street).
+
+---
+
+### Investigation notes — PERF track continuation, 2026-08-14 (updated 2026-08-15; not a scoreboard row)
+
+**Status: exploratory only. No code in `src/` changed. Nothing here is
+verified to the standard Rule 1 requires for a scoreboard row — no before/after
+Tier A capture, no Tier B run, no landed diff.** Written so a session picking
+this up does not have to re-derive the diagnosis from scratch. Treat every
+number below as a starting point to re-measure, not as pinned fact the way
+rows 9-12 above are pinned.
+
+**Updated 2026-08-15.** The one open item this note called decisive (Tier A
+coverage) was closed — it passes. A second finding it had not looked for
+(top-3 ordering, 50 rows) turned up in the same pass and is what actually
+governs the decision. Bottom line: **the `cdist` idea is sound and parked, not
+rejected**; see the recommendation at the end. Everything measured on
+2026-08-15 is marked as such.
+
+**The <90s target is withdrawn.** The project owner retired it 2026-08-15 as a
+number pushed for without a basis. Rows 9-12 and this note were all written
+against it; read every "short of the target" phrasing below as historical
+framing, not as an open requirement. The live question is whether a given
+speedup is worth its cost, not whether it reaches 90s.
+
+**Where the PERF track actually stands.** Row 12 is the last landed state:
+129.2s on the 1,605-row `cluster_labels_v1.csv` clustered run, down from a
+450.8s baseline (3.5x). Row 12's own
+text is correct and worth re-reading before doing anything else: the
+duplicate-index-build defect that rows 9-12 fixed is exhausted as a lever
+(it was only ever ~1-3s of the 450.8s baseline). The remaining cost is
+intrinsic per-call work inside three functions, confirmed by
+`bench_after.txt`'s final profile:
+
+| Function | Total | % of 129.2s run | ms/call |
+|---|---:|---:|---:|
+| `disambiguate_by_address` | 62.0s | 48.0% | 88.5 (701 calls) |
+| `fuzzy_match` | 42.1s | 32.6% | 26.2 (1,605 calls) |
+| `suggest_for_row` | 21.8s | 16.9% | 54.1 (402 calls) |
+
+Those three sum to ~97% of the run. Any further gain has to come from cutting
+per-call cost inside one or more of them — no more index hoisting is
+available.
+
+**One idea was investigated: batch `fuzzy_match`'s scoring with
+`rapidfuzz.process.cdist` instead of one `process.extract` call per row.**
+`fuzzy_match` currently scores one query against the 18,048-row registry per
+call, 1,605 times. `process.cdist` scores every query against the whole
+registry in a single vectorized call. This is a genuine algorithmic change
+(batching the scorer, not caching), unlike anything rows 9-12 did.
+
+*A reproducible probe script is in the repo*: `scripts/probe_cdist_batching.py`.
+Run it with `.venv/bin/python -u scripts/probe_cdist_batching.py` from the repo
+root. It does not touch `src/` — it loads the real 18,048-row registry, runs
+both the current per-query path and a `cdist`-batched path side by side over
+all five Tier A sets and the Tier B label set, and diffs what each produces.
+It mirrors `pipeline.py:181-186` exactly: `expand_business_alias()` before
+`normalize_name()`, and `classify_match()` called with the alias-expanded
+`lookup_name`, not the raw entered string.
+
+*Measured, full run, 2026-08-15:*
+
+```
+TIER A  eval_dirty_cases_1     n=   45  extract  1.21s  cdist 0.27s  4.4x  | decision 0  order  1
+TIER A  eval_dirty_cases_2     n=   45  extract  1.29s  cdist 0.34s  3.8x  | decision 0  order  1
+TIER A  eval_dirty_cases_3     n=   20  extract  0.51s  cdist 0.15s  3.5x  | decision 0  order  0
+TIER A  adversarial_codex_3    n=   90  extract  2.18s  cdist 0.47s  4.6x  | decision 0  order  0
+TIER A  adversarial_codex_4    n=   50  extract  1.27s  cdist 0.30s  4.2x  | decision 0  order  0
+TIER B  cluster_labels_v1      n= 1605  extract 41.88s  cdist 8.61s  4.9x  | decision 0  order 48
+TOTAL n=1855:  decision mismatches 0   top-3 order changes 50   written-output changes 50
+```
+
+**Speedup on the Tier B workload: 4.7-4.9x** (42.4s -> 8.6-9.1s), reproducible
+across runs.
+
+*Equivalence — two questions with two different answers. This is the part
+that decides whether the idea is landable, so read both.*
+
+`process.cdist`'s `WRatio` computation is **not bit-identical** to
+`process.extract`'s, even at matched dtype: raw scores differ at the
+~1e-4-and-smaller level on ~19% of rows.
+
+1. **Decisions do not change. 0 mismatches out of 1,855 queries**, covering
+   all five Tier A sets and Tier B. The score noise never crossed
+   `HIGH_SCORE_THRESHOLD` (92), `MEDIUM_SCORE_THRESHOLD` (80), or
+   `TIE_SCORE_GAP` (3) in a way that flipped `(entity_id, suggested_name,
+   confidence)` — including on the Tier A sets, which are the ones
+   deliberately built to sit near those boundaries.
+2. **Written output does change, on 50 of 1,855 rows (2.7%).** `pipeline.py:414`
+   writes `round(score, 1)`, which absorbs the ~1e-4 noise completely — the
+   probe confirms no row differs on rounded score alone. What survives
+   rounding is **top-3 ordering among tied scores**: 50 rows get a different
+   `alt_name_2/3` + `alt_score_2/3` sequence. Every written-output difference
+   is an ordering difference (the two counts are equal, not coincidentally).
+
+**The consequence of (2) is the important finding here: PERF-4 cannot pass the
+byte-identical output gate that rows 9-12 all passed.** That gate is what made
+this track safe to move quickly on — every row so far was a pure hoist,
+equivalent by construction. PERF-4 would replace it with "empirically
+decision-equivalent on 1,855 queries," which is a real standard but a
+different and weaker one. Landing it means changing the track's verification
+protocol, not just writing another task brief.
+
+**What that does and does not prove — the open items for whoever continues
+this:**
+
+1. ~~**Tier B only, not Tier A.**~~ **Closed 2026-08-15 — Tier A passes.** All
+   five Tier A sets now run in the probe: 0 decision mismatches across 250
+   queries, alongside Tier B's 0 across 1,605. This was flagged as the single
+   most important thing to check before trusting the result, and it holds.
+   The threshold-boundary jitter this worried about does not materialize.
+2. **Not integrated.** The probe measures the idea in isolation; no change
+   was made to `fuzzy_match`, `build_name_choices`, or the call site in
+   `pipeline.py`. Wiring it in is a real restructuring, not a small patch:
+   `process_complaints`'s row loop currently calls `fuzzy_match` once per
+   row and immediately consumes its output (`classify_match`, then later
+   `references_known_brand(candidate_names=...)` near the bottom of the same
+   loop iteration). Batching means splitting that loop into two phases — a
+   batch scoring pass over every row's alias-expanded `lookup_name` before
+   the loop starts, producing a `row_id -> list[MatchCandidate]` map, then
+   the existing per-row loop reading from that map instead of calling
+   `fuzzy_match` per row. `expand_business_alias` (alias expansion, already
+   a pure per-row function) has to run before the batch to build the query
+   list. This is a bigger diff than any of rows 9-12 and needs its own task
+   brief with the same rigor `TASK_PERF1_hoist_name_index.md` used — do not
+   skip the "Design — settled, do not redesign" / "Equivalence evidence"
+   sections that brief modeled, especially given point 1 above is still open.
+3. **The prize is ~33 seconds, and the 90s target it was chasing has been
+   retired.** `fuzzy_match` going from 42.4s to ~8.6-9.1s puts the total run
+   around **~96s** (129.2s - ~33s). The <90s target came from
+   `TASK_PERF1_hoist_name_index.md` and was **withdrawn by the project owner
+   2026-08-15** as a number that was pushed for without a basis — so ~96s is
+   not a near-miss against a live requirement, it is a 26% cut with no
+   deadline attached to it. Weigh it against the cost: the largest diff of
+   the track, in its hottest path, plus the verification downgrade above.
+   For context on whether 33s is worth buying: this is an unattended batch
+   tool, and the interactive surface (`app.py`) does not run the batch.
+   `disambiguate_by_address` at 62.0s
+   (48% of the run, the single largest piece) is untouched by this idea and
+   was not investigated this session. It is a different algorithm (address
+   matching, not name-fuzzy-scoring against one registry field), so it is
+   not obvious `cdist` batching applies to it directly — that needs its own
+   profiling pass to see what it actually spends 88.5ms/call on before
+   guessing at a fix. Same for `suggest_for_row` (21.8s, 16.9%).
+4. **`insertion order is load-bearing`, same caveat rows 9-12 already
+   documented for `fuzzy_match`'s dict-based path** — the registry holds 845
+   duplicate `registered_name` values, and which one wins a tie depends on
+   iteration order. The probe's top-N selection (`np.argpartition` +
+   `np.argsort(..., kind="stable")`) breaks ties toward the lower original
+   registry index, matching that precedent. **Measured 2026-08-15: this does
+   not reproduce `process.extract`'s tie behavior — it is exactly the 50-row
+   ordering delta in point (2) of the equivalence section above.** No longer
+   a hypothetical to test; it is a known, quantified deviation. Any
+   integration would need either a tie-break that provably matches
+   `process.extract`'s internal heap, or an explicit decision (with the
+   owner) to accept reordered runner-ups in `alt_name_2/3`.
+
+**Registry growth is not a reason to do this sooner — the 57k figure is a
+retired experiment, not a plan.** An earlier version of this note reasoned
+that a larger registry would raise the payoff. The 57,516-row pool referenced
+in Block 3 above (and in the deleted `RECOMMENDATIONS.md` — see `ROADMAP.md`'s
+header for where it went) came from a **housing-data integration that was
+attempted and reverted** (`ROADMAP.md`, item 3) — Tier A
+collapsed to 14/21, 60/90, 32/50, root-caused to `GENERIC_TOKEN_MIN_ROWS = 15`
+being calibrated for ~18k rows. Two things follow:
+
+- Housing reinclusion is deferred post-launch and its blocker is **threshold
+  recalibration (est. 3-5 days), not speed**. `RECOMMENDATIONS.md` had listed
+  "optimize performance" as a precondition for housing; that dependency does
+  not survive contact with the actual failure history, and was one of the
+  reasons that document was deleted.
+- Measured scaling, 200 queries against a 3x-replicated registry: 18,048
+  choices -> extract 4.97s / cdist 1.01s (4.9x); 54,144 choices -> extract
+  15.37s / cdist 3.01s (5.1x). Both paths scale **linearly** and the ratio is
+  flat. So a bigger registry does not make `cdist` relatively better — it
+  just makes the same 5x multiple worth more in absolute seconds.
+
+The one thing that argues for doing it *later* rather than never: if housing
+ever does return, `fuzzy_match`'s scoring is getting recalibrated and Tier A
+re-baselined anyway. That is the moment when the byte-identical gate is
+already being broken deliberately and the 50-row tie-order delta costs
+nothing. Spending that gate now, for 33 seconds, on a registry that is not
+growing, is the expensive version of the same change.
+
+**Recommendation as of 2026-08-15: PERF-4 is investigated and parked, not
+rejected.** The idea works, the speedup is real and reproducible, and the
+Tier A evidence is banked — `scripts/probe_cdist_batching.py` re-establishes
+all of it in about a minute. It is parked because the payoff (33s, on an
+unattended batch job, against a target that no longer exists) does not
+justify the track's first non-byte-identical change to its hottest path.
+
+**If the PERF track continues, the next step is not this.** It is to profile
+`disambiguate_by_address`'s 62.0s — 48% of the run, the single largest
+remaining cost, and **never profiled at all** — with a finer-grained timer
+than `bench_pipeline.py`'s function-level wrapping. It is worth roughly twice
+what PERF-4 is worth, and nothing in this note touches it.

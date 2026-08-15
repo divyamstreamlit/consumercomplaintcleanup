@@ -8,6 +8,40 @@ or `git show 3c9dbb3^ --stat` for the full list. `AUTOPSY_2026-07-26.md` quotes
 the two that still matter (`HANDOFF_GOAL3.md`, `HANDOFF_NET2.md`) directly.
 Read the autopsy for *why* the project circled; read this for what it is now.
 
+`RECOMMENDATIONS.md` was deleted 2026-08-15 — recover with
+`git show 9646288:RECOMMENDATIONS.md` (9646288 is the last commit that still
+had it). It was a strategic-improvement document
+written without running the pipeline, moved into the repo and corrected in
+place 2026-08-14, then removed once the correction pass showed how much of it
+did not survive contact with measurement. What was wrong with it, so nobody
+revives it wholesale:
+
+- **Its central performance diagnosis was backwards.** §2.1 named clustering as
+  the bottleneck with four "likely culprits"; clustering is 0.13s of a 450.8s
+  run (0.03%) and all four culprits were wrong. See `EVAL.md` rows 9-12 for
+  what the cost actually was.
+- **It contained fabricated measurements presented as observations.** §6.1's
+  "Document observed behavior" step is followed by a confidence-distribution
+  table (82% / 10% / 6% / 2% and four more rows) that was never measured —
+  the same failure mode as the "Est. Review Hours Saved" statistic removed
+  from the reviewer app in item 5 below.
+- **Its code snippets were pseudocode wearing a patch's clothes** — §3.1's
+  "modify `_corpus_from_reference`" edits the query side, not the reference
+  corpus; §5.1 invokes a `similarity()` that does not exist and a `.name`
+  attribute that is not what `find_colocated_businesses` returns. Neither
+  shell command in §2.1 or §4.1 ran as written.
+- **Most of the rest was already done or is covered better here** — §1.2
+  (housing) by item 3, §5.2 (threshold calibration) by item 4, §4.2
+  (clustering validation set) by `data/eval/cluster_labels_v1.csv` and the
+  Open question below it.
+
+Two items in it were real, unstarted, and are not covered elsewhere; they are
+worth reviving *as ideas*, from the git history above rather than from memory:
+**a CI gate that runs the Tier A suite** (`EVAL.md` Rule 1 mandates the
+evaluation every build session, but nothing enforces it — there is no
+`.github/`), and **a single tuning guide for the six `src/config.py`
+thresholds** that are still marked "placeholders pending empirical tuning".
+
 ---
 
 ## What this is

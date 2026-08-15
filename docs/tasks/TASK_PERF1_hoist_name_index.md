@@ -589,7 +589,10 @@ verification, and none of them may be folded into this one.
 
 ### Known-stale figures in `RECOMMENDATIONS.md`
 
-Not this task's job to fix, but do not trust them:
+**`RECOMMENDATIONS.md` was deleted 2026-08-15** — these figures are why, plus
+more found later. Recover the file with `git show 9646288:RECOMMENDATIONS.md`
+if you need it; see `ROADMAP.md`'s header for the full account. Kept here as
+the record of what this task was working against:
 
 - Its Measurement Dashboard quotes Tier B as 0.98% / 4.55% / 89.26% — that is
   scoreboard row 4, superseded by row 8's 0.95% / 0.32% / 89.11%.
