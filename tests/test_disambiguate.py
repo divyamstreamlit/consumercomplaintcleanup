@@ -3,6 +3,7 @@ import pytest
 
 from src.clean_names import token_document_frequency, token_name_index
 from src.disambiguate import (
+    OverlapTokens,
     _distinctive_overlap,
     _has_unaccounted_known_distinctive_token,
     _name_leads_candidate,
@@ -10,12 +11,14 @@ from src.disambiguate import (
     _significant_tokens,
     address_consistency_check,
     build_address_index,
+    build_overlap_index,
     build_phrase_index,
     build_registry_token_index,
     build_street_suffix_index,
     conflicts_with_entered_address,
     disambiguate_by_address,
     find_colocated_businesses,
+    precompute_overlap,
     suffix_conflict_shared_basename,
 )
 from src.entity_group_mapping import MappingEntry
@@ -1158,3 +1161,204 @@ def test_blank_name_returns_none_without_touching_registry_tokens():
     than fail vaguely."""
     assert disambiguate_by_address("", "14th St NW", None) is None
     assert disambiguate_by_address("CVS", "", None) is None
+
+
+# --- PERF-5: build_overlap_index / precompute_overlap -----------------------
+
+
+def test_precompute_overlap_derives_stripped_and_distinctive():
+    tokens = _significant_tokens("SHAW'S TAVERN")
+    # TAVERN made generic by construction, independent of any real registry --
+    # SHAW'S stays distinctive.
+    doc_freq = {"TAVERN": 20}
+    overlap = precompute_overlap(tokens, doc_freq)
+    assert overlap.tokens == tokens
+    assert "SHAW" in overlap.stripped
+    assert "SHAW'S" in overlap.distinctive
+    assert "TAVERN" not in overlap.distinctive
+
+
+def test_build_overlap_index_preserves_registry_token_order(reference_df):
+    """The key invariant build_overlap_index's docstring promises: iteration
+    order is inherited from registry_tokens, not rebuilt or resorted."""
+    doc_freq = token_document_frequency(reference_df)
+    registry_tokens = build_registry_token_index(reference_df)
+    overlap_index = build_overlap_index(reference_df, doc_freq, registry_tokens)
+    assert list(overlap_index) == list(registry_tokens)
+
+
+def test_build_overlap_index_matches_inline_derivation(reference_df):
+    doc_freq = token_document_frequency(reference_df)
+    registry_tokens = build_registry_token_index(reference_df)
+    overlap_index = build_overlap_index(reference_df, doc_freq, registry_tokens)
+    for entity_id, tokens in registry_tokens.items():
+        assert overlap_index[entity_id] == precompute_overlap(tokens, doc_freq)
+
+
+@pytest.fixture
+def overlap_paths_df():
+    """One registry covering all four _distinctive_overlap exit paths: exact
+    non-generic overlap (CVS), possessive overlap (Shaw's Tavern), phrase
+    rescue (Compass Coffee -- COMPASS/COFFEE individually common, filler rows
+    push each over the generic floor, same construction as
+    test_multiword_brand_of_individually_common_words_resolves), fuzzy-typo
+    (Walgreens), and no overlap at all."""
+    filler = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf",
+              "Hotel", "India", "Juliet", "Kilo", "Lima", "Mike", "November", "Oscar"]
+    unrelated = [f"Compass Group {w}" for w in filler] + [f"{w} Beans Coffee" for w in filler]
+    rows = [
+        {"entity_id": "P_CVS", "registered_name": "CVS Pharmacy"},
+        {"entity_id": "P_SHAW", "registered_name": "Shaw's Tavern"},
+        {"entity_id": "P_COMPASS", "registered_name": "Compass Coffee"},
+        {"entity_id": "P_WALGREENS", "registered_name": "Walgreens"},
+        {"entity_id": "P_OTHER", "registered_name": "Totally Different Enterprises"},
+    ]
+    rows += [{"entity_id": f"P_X{i:03d}", "registered_name": name} for i, name in enumerate(unrelated)]
+    return pd.DataFrame(rows)
+
+
+@pytest.mark.parametrize(
+    "input_name,ref_name",
+    [
+        ("CVS Pharmacy", "CVS Pharmacy"),                  # exact non-generic overlap
+        ("Shaw Tavern", "Shaw's Tavern"),                   # possessive overlap
+        ("Compass Coffee", "Compass Coffee"),               # phrase rescue
+        ("Wallgreens", "Walgreens"),                        # fuzzy-typo
+        ("Random Name", "Totally Different Enterprises"),   # no overlap
+    ],
+)
+def test_distinctive_overlap_precomputed_matches_unprecomputed(overlap_paths_df, input_name, ref_name):
+    doc_freq = token_document_frequency(overlap_paths_df)
+    name_index = token_name_index(overlap_paths_df)
+    phrase_index = build_phrase_index(name_index)
+    input_tokens = _significant_tokens(input_name)
+    ref_tokens = _significant_tokens(ref_name)
+    baseline = _distinctive_overlap(
+        input_tokens, ref_tokens, doc_freq, name_index,
+        use_phrase_rescue=True, phrase_index=phrase_index,
+    )
+    precomputed = _distinctive_overlap(
+        input_tokens, ref_tokens, doc_freq, name_index,
+        use_phrase_rescue=True, phrase_index=phrase_index,
+        input_pre=precompute_overlap(input_tokens, doc_freq),
+        ref_pre=precompute_overlap(ref_tokens, doc_freq),
+    )
+    assert baseline == precomputed
+
+
+def test_distinctive_overlap_unchanged_for_existing_callers(reference_df):
+    """Guards _distinctive_overlap's four other callers -- none of them pass
+    input_pre/ref_pre, so the original positional signature must still
+    produce the pinned result it always has."""
+    doc_freq = token_document_frequency(reference_df)
+    input_tokens = _significant_tokens("the CVS on 14th")
+    ref_tokens = _significant_tokens("CVS Pharmacy")
+    assert _distinctive_overlap(input_tokens, ref_tokens, doc_freq) == (True, True)
+
+
+def test_disambiguate_by_address_builds_overlap_index_when_omitted(reference_df):
+    result = disambiguate_by_address("the CVS on 14th", "14th St NW", reference_df)
+    assert result is not None
+    assert result.entity_id == "E001"
+
+
+def test_disambiguate_by_address_precomputed_matches_fallback(reference_df):
+    """Same equivalence check as test_precomputed_indexes_match_the_built_in_path,
+    exercising the two NEW params (overlap_index/reference_by_id) specifically,
+    for one HIGH, one MEDIUM, and one None result."""
+    doc_freq = token_document_frequency(reference_df)
+    name_index = token_name_index(reference_df)
+    registry_tokens = build_registry_token_index(reference_df)
+    phrase_index = build_phrase_index(name_index)
+    overlap_index = build_overlap_index(reference_df, doc_freq, registry_tokens)
+    reference_by_id = {row.entity_id: row for row in reference_df.itertuples(index=False)}
+    kwargs = dict(
+        reference_df=reference_df,
+        doc_freq=doc_freq,
+        name_index=name_index,
+        registry_tokens=registry_tokens,
+        phrase_index=phrase_index,
+    )
+    precomputed_kwargs = dict(kwargs, overlap_index=overlap_index, reference_by_id=reference_by_id)
+
+    high = disambiguate_by_address("the CVS on 14th", "1403 14th St NW", **kwargs)
+    high_pre = disambiguate_by_address("the CVS on 14th", "1403 14th St NW", **precomputed_kwargs)
+    assert high == high_pre
+    assert high.confidence == "HIGH"
+
+    # No house number entered, so matched_number is False -> MEDIUM, not HIGH.
+    medium = disambiguate_by_address("CVS Pharmacy", "Connecticut Ave NW", **kwargs)
+    medium_pre = disambiguate_by_address("CVS Pharmacy", "Connecticut Ave NW", **precomputed_kwargs)
+    assert medium == medium_pre
+    assert medium.confidence == "MEDIUM"
+
+    none_result = disambiguate_by_address("Clyde's Georgetown", "14th St NW", **kwargs)
+    none_result_pre = disambiguate_by_address("Clyde's Georgetown", "14th St NW", **precomputed_kwargs)
+    assert none_result == none_result_pre
+    assert none_result is None
+
+
+@pytest.fixture
+def duplicate_name_tied_df():
+    """Two BBL rows for one physical storefront: identical registered_name
+    AND identical address, so no address-score difference and no name-lead
+    difference can separate them -- only the approved-mapping tie-break
+    resolves it. Models the real duplicate-registry-row shape described in
+    _resolve_tied_via_approved_mapping's docstring."""
+    return pd.DataFrame(
+        [
+            {
+                "entity_id": "G001",
+                "registered_name": "Sunrise Market",
+                "address_line1": "700 H St NE",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20002,
+            },
+            {
+                "entity_id": "G002",
+                "registered_name": "Sunrise Market",
+                "address_line1": "700 H St NE",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20002,
+            },
+        ]
+    )
+
+
+def test_build_overlap_index_preserves_tie_resolution_for_duplicate_names(duplicate_name_tied_df):
+    """Tie-order guard, modelled on
+    test_precomputed_choices_preserve_franchise_tie_order in
+    test_clean_names.py: a fixture registry with two rows sharing a
+    registered_name at equally-scoring addresses, asserting the same
+    entity_id wins with and without the precomputed overlap_index/
+    reference_by_id. This is the test that would catch a reordered
+    build_overlap_index."""
+    doc_freq = token_document_frequency(duplicate_name_tied_df)
+    name_index = token_name_index(duplicate_name_tied_df)
+    registry_tokens = build_registry_token_index(duplicate_name_tied_df)
+    phrase_index = build_phrase_index(name_index)
+    overlap_index = build_overlap_index(duplicate_name_tied_df, doc_freq, registry_tokens)
+    reference_by_id = {row.entity_id: row for row in duplicate_name_tied_df.itertuples(index=False)}
+    mapping = {
+        "G001": MappingEntry(canonical_entity_id="G002", group_id="GRP-DUP"),
+        "G002": MappingEntry(canonical_entity_id="G002", group_id="GRP-DUP"),
+    }
+    baseline = disambiguate_by_address(
+        "Sunrise Market", "700 H St NE", duplicate_name_tied_df, mapping=mapping
+    )
+    hoisted = disambiguate_by_address(
+        "Sunrise Market",
+        "700 H St NE",
+        duplicate_name_tied_df,
+        doc_freq=doc_freq,
+        name_index=name_index,
+        registry_tokens=registry_tokens,
+        phrase_index=phrase_index,
+        overlap_index=overlap_index,
+        reference_by_id=reference_by_id,
+        mapping=mapping,
+    )
+    assert baseline == hoisted
+    assert baseline.entity_id == "G002"

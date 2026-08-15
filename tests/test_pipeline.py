@@ -1515,12 +1515,12 @@ def test_process_complaints_accepts_precomputed_indexes(reference_df):
 def test_process_complaints_clustered_builds_each_index_exactly_once(reference_df, monkeypatch):
     """Regression guard for the fix itself: process_complaints_clustered
     calls process_complaints twice internally (representatives pass, then
-    the spot-check pass), so before this fix every one of the eight
-    once-per-run indexes was built twice (three times for doc_freq/
-    registry_tokens, which process_complaints_clustered's own member-
-    suggestion loop also built separately). Each builder must now run
-    exactly once per process_complaints_clustered call, regardless of
-    whether the spot-check pass runs."""
+    the spot-check pass), so before this fix every one of the once-per-run
+    indexes was built twice (three times for doc_freq/registry_tokens, which
+    process_complaints_clustered's own member-suggestion loop also built
+    separately). Each builder must now run exactly once per
+    process_complaints_clustered call, regardless of whether the spot-check
+    pass runs. build_overlap_index (PERF-5) is the ninth such builder."""
     import src.pipeline as pipeline_module
 
     counts = {}
@@ -1532,6 +1532,7 @@ def test_process_complaints_clustered_builds_each_index_exactly_once(reference_d
         "build_name_choices",
         "build_registry_token_index",
         "build_phrase_index",
+        "build_overlap_index",
         "load_approved_mapping",
     ):
         counts[fname] = 0

@@ -10,7 +10,7 @@ like "the"/"on") combined with a street-level address comparison.
 
 import re
 from dataclasses import dataclass
-from typing import Optional
+from typing import NamedTuple, Optional
 
 from rapidfuzz import fuzz
 
@@ -165,6 +165,53 @@ def build_registry_token_index(reference_df) -> dict:
     }
 
 
+class OverlapTokens(NamedTuple):
+    """A token set plus the two sets _distinctive_overlap derives from it.
+
+    `stripped` is the possessive-folded form (_strip_trailing_possessive) used
+    for exact-overlap matching; `distinctive` is the non-generic subset used
+    for the fuzzy-typo fallback. Both are pure functions of `tokens` (and, for
+    `distinctive`, of doc_freq), so on the REGISTRY side they are invariant for
+    a whole run -- see build_overlap_index. On the INPUT side they are
+    invariant for one disambiguate_by_address call.
+    """
+
+    tokens: set
+    stripped: set
+    distinctive: set
+
+
+def precompute_overlap(tokens: set, doc_freq: dict) -> OverlapTokens:
+    """Derive the two sets _distinctive_overlap would otherwise rebuild inline."""
+    return OverlapTokens(
+        tokens=tokens,
+        stripped={_strip_trailing_possessive(t) for t in tokens},
+        distinctive={t for t in tokens if not is_generic_token(t, doc_freq)},
+    )
+
+
+def build_overlap_index(reference_df, doc_freq: dict, registry_tokens: Optional[dict] = None) -> dict:
+    """Build the registry's precomputed overlap sets: entity_id -> OverlapTokens.
+
+    disambiguate_by_address's Step 1 scan rebuilt these for every one of the
+    registry's 18,048 rows on every one of its 701 calls -- 11.3M times per run
+    for 18,048 distinct values. Same defect shape as build_registry_token_index
+    (scoreboard row 10) and build_name_choices (row 9), one level deeper.
+    Measured at 12.1s of the Step 1 scan's 68.8s; this index costs 0.10s.
+
+    CONTRACT: iteration order is inherited from `registry_tokens` and is
+    load-bearing -- brand_candidates inherits it, and Python's stable sort in
+    disambiguate_by_address then lets it decide ties among the 845 duplicate
+    registered_name rows. Do not reorder.
+    """
+    if registry_tokens is None:
+        registry_tokens = build_registry_token_index(reference_df)
+    return {
+        entity_id: precompute_overlap(tokens, doc_freq)
+        for entity_id, tokens in registry_tokens.items()
+    }
+
+
 def _has_unaccounted_known_distinctive_token(
     entered_name: str, candidate_name: str, doc_freq: dict
 ) -> bool:
@@ -206,6 +253,9 @@ def _distinctive_overlap(
     name_index: Optional[dict] = None,
     use_phrase_rescue: bool = False,
     phrase_index: Optional[dict] = None,
+    *,
+    input_pre: Optional[OverlapTokens] = None,
+    ref_pre: Optional[OverlapTokens] = None,
 ) -> tuple[bool, bool]:
     """Classify token overlap between an entered name and a candidate's name.
 
@@ -222,6 +272,15 @@ def _distinctive_overlap(
     `use_phrase_rescue` gates the multi-word-brand rescue below. It is off by
     default and deliberately enabled ONLY in the address-confirmed
     disambiguation path — see is_distinctive_phrase's caller note for why.
+
+    `input_pre` / `ref_pre` (precompute_overlap / build_overlap_index) supply the
+    possessive-stripped and non-generic token sets this function otherwise derives
+    inline. Pass them when scanning many registry rows against one entered name --
+    disambiguate_by_address's Step 1 does, which is 11.3M calls per run. Omitted,
+    they are derived here exactly as before, so all other callers are unaffected.
+
+    CONTRACT: a supplied input_pre/ref_pre MUST have .tokens equal to the
+    input_tokens/ref_tokens passed alongside it. Neither is revalidated.
     """
     exact_shared = input_tokens & ref_tokens
     # "SHAW" vs "SHAW'S", "GRUBB" vs "GRUBB'S": normalize_name keeps
@@ -236,8 +295,10 @@ def _distinctive_overlap(
     # fuzzy step let it typo-match "JOSE" (ratio 85.7), a real regression
     # caught while adding this. See clean_names.normalize_name's docstring
     # for the earlier, broader version of this same mistake.
-    stripped_input = {_strip_trailing_possessive(t) for t in input_tokens}
-    stripped_ref = {_strip_trailing_possessive(t) for t in ref_tokens}
+    stripped_input = (input_pre.stripped if input_pre is not None
+                      else {_strip_trailing_possessive(t) for t in input_tokens})
+    stripped_ref = (ref_pre.stripped if ref_pre is not None
+                    else {_strip_trailing_possessive(t) for t in ref_tokens})
     exact_shared = exact_shared | (stripped_input & stripped_ref)
     if any(not is_generic_token(t, doc_freq) for t in exact_shared):
         return True, True
@@ -273,8 +334,10 @@ def _distinctive_overlap(
         if is_sole_brand_phrase(phrase_tokens, phrase_lookup, doc_freq):
             return True, True
 
-    distinctive_input = {t for t in input_tokens if not is_generic_token(t, doc_freq)}
-    distinctive_ref = {t for t in ref_tokens if not is_generic_token(t, doc_freq)}
+    distinctive_input = (input_pre.distinctive if input_pre is not None
+                         else {t for t in input_tokens if not is_generic_token(t, doc_freq)})
+    distinctive_ref = (ref_pre.distinctive if ref_pre is not None
+                       else {t for t in ref_tokens if not is_generic_token(t, doc_freq)})
     if any(
         fuzz.ratio(a, b) >= _TOKEN_TYPO_THRESHOLD
         for a in distinctive_input
@@ -871,6 +934,8 @@ def disambiguate_by_address(
     mapping: Optional[dict] = None,
     registry_tokens: Optional[dict] = None,
     phrase_index: Optional[dict] = None,
+    overlap_index: Optional[dict] = None,
+    reference_by_id: Optional[dict] = None,
 ) -> Optional[DisambiguationResult]:
     """Attempt to resolve a business using brand-token name matching plus address overlap.
 
@@ -881,15 +946,17 @@ def disambiguate_by_address(
     entity-group mapping loaded by src/entity_group_mapping.py, consulted
     only as a last-resort tie-break -- see _resolve_tied_via_approved_mapping.
 
-    `registry_tokens` (build_registry_token_index()) and `phrase_index`
-    (build_phrase_index()) are the registry-derived indexes Step 1 scans
-    below. Pass them when resolving many rows against one registry --
+    `registry_tokens` (build_registry_token_index()), `phrase_index`
+    (build_phrase_index()), `overlap_index` (build_overlap_index()), and
+    `reference_by_id` are the registry-derived indexes Step 1 scans below.
+    Pass them when resolving many rows against one registry --
     process_complaints builds them once alongside doc_freq/name_index/
     address_index and hands them down, same as those. Omitted, they are
     built here, so every existing caller keeps working unchanged.
 
-    CONTRACT: a supplied `registry_tokens`/`phrase_index` MUST have been
-    built from this same reference_df/name_index. Neither is revalidated.
+    CONTRACT: a supplied `registry_tokens`/`phrase_index`/`overlap_index`/
+    `reference_by_id` MUST have been built from this same
+    reference_df/name_index. None of them is revalidated.
     """
     normalized_name = normalize_name(name)
     entered_parsed = parse_address(address)
@@ -923,19 +990,36 @@ def disambiguate_by_address(
         phrase_index = build_phrase_index(name_index)
     if registry_tokens is None:
         registry_tokens = build_registry_token_index(reference_df)
+    if overlap_index is None:
+        overlap_index = build_overlap_index(reference_df, doc_freq, registry_tokens)
+    if reference_by_id is None:
+        reference_by_id = {row.entity_id: row for row in reference_df.itertuples(index=False)}
     input_tokens = _significant_tokens(name)
+    # Precomputed once per call, not once per registry row: _distinctive_overlap
+    # derives these from input_tokens alone, so rebuilding them inside the scan
+    # repeated the same work 18,048 times (11.8s/run -- see EVAL.md's
+    # disambiguate_by_address profile note).
+    input_pre = precompute_overlap(input_tokens, doc_freq)
     brand_candidates = []
-    for row in reference_df.itertuples(index=False):
+    # Iterate the token index, not reference_df. The loop needs only entity_id,
+    # but reference_df.itertuples() materialises all 7 columns, 6 of them
+    # Arrow-backed strings -- 67.9M arrow->Python conversions per run, 35.0s,
+    # the single largest cost in this function. reference_by_id supplies the
+    # full row for the few candidates that survive. Order is inherited from
+    # registry_tokens and is load-bearing (see build_overlap_index's contract).
+    for entity_id, ref_pre in overlap_index.items():
         has_distinctive, is_exact = _distinctive_overlap(
             input_tokens,
-            registry_tokens[row.entity_id],
+            ref_pre.tokens,
             doc_freq,
             name_index,
             use_phrase_rescue=True,
             phrase_index=phrase_index,
+            input_pre=input_pre,
+            ref_pre=ref_pre,
         )
         if has_distinctive:
-            brand_candidates.append((row, is_exact))
+            brand_candidates.append((reference_by_id[entity_id], is_exact))
     if not brand_candidates:
         # No distinctive-name candidate — but an all-generic name ("Georgetown
         # Cafe") whose entered address pins down exactly one registry business

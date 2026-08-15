@@ -46,6 +46,7 @@ from src.clean_names import (
 from src.disambiguate import (
     address_consistency_check,
     build_address_index,
+    build_overlap_index,
     build_phrase_index,
     build_registry_token_index,
     build_street_suffix_index,
@@ -104,6 +105,7 @@ def process_complaints(
     name_choices: Optional[dict] = None,
     registry_tokens: Optional[dict] = None,
     phrase_index: Optional[dict] = None,
+    overlap_index: Optional[dict] = None,
     approved_mapping: Optional[dict] = None,
 ) -> pd.DataFrame:
     entity_ids = []
@@ -163,6 +165,11 @@ def process_complaints(
         registry_tokens = build_registry_token_index(reference_df)
     if phrase_index is None:
         phrase_index = build_phrase_index(name_index)
+    if overlap_index is None:
+        # Eighth once-per-run index: the precomputed possessive-stripped and
+        # non-generic token sets disambiguate_by_address's Step 1 scan needs.
+        # Pure function of registry_tokens/doc_freq, both already once-per-run.
+        overlap_index = build_overlap_index(reference_df, doc_freq, registry_tokens)
     if approved_mapping is None:
         # Reviewer-approved entity-group mapping (src/entity_group_mapping.py):
         # consulted only as disambiguate_by_address's last-resort address-tie
@@ -232,6 +239,8 @@ def process_complaints(
                 mapping=approved_mapping,
                 registry_tokens=registry_tokens,
                 phrase_index=phrase_index,
+                overlap_index=overlap_index,
+                reference_by_id=reference_by_id,
             )
             if resolved is not None:
                 entity_id = resolved.entity_id
@@ -504,6 +513,7 @@ def process_complaints_clustered(
     name_choices = build_name_choices(reference_df)
     registry_tokens = build_registry_token_index(reference_df)
     phrase_index = build_phrase_index(name_index)
+    overlap_index = build_overlap_index(reference_df, doc_freq, registry_tokens)
     approved_mapping = load_approved_mapping(mapping_path, reference_df)
 
     # Step 3: Batch resolve representatives in one pass
@@ -526,6 +536,7 @@ def process_complaints_clustered(
         name_choices=name_choices,
         registry_tokens=registry_tokens,
         phrase_index=phrase_index,
+        overlap_index=overlap_index,
         approved_mapping=approved_mapping,
     )
     rep_res_map = {rep_keys[i]: rep_res_df.iloc[i].to_dict() for i in range(len(rep_keys))}
@@ -572,6 +583,7 @@ def process_complaints_clustered(
             name_choices=name_choices,
             registry_tokens=registry_tokens,
             phrase_index=phrase_index,
+            overlap_index=overlap_index,
             approved_mapping=approved_mapping,
         )
         # Positional, not index-based: sample_row_to_key is a plain list built
