@@ -200,7 +200,9 @@ done
 | `data/raw/`, `data/cache/`, `output/` | gitignored; document as local-only artifacts |
 | `.claude/` | agent definitions |
 
-`docs/archive/` is empty — do not run a pass on it.
+`docs/archive/` no longer exists; its contents live only in git history
+(`git show 3c9dbb3^:docs/archive/HANDOFF.md`). Do not run a pass on it, and do
+not recreate it.
 
 ---
 

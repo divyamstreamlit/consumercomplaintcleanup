@@ -1,7 +1,8 @@
 """Build a source-to-canonical mapping from manually approved review rows.
 
 Read-only proposal artifact. Reads only
-`output/entity_group_review_queue_20260728.csv` (the human-reviewed queue)
+`data/reference/entity_group_review_queue_20260728.csv` (the human-reviewed
+queue)
 and `data/reference/dc_businesses.csv` (for validation), and reuses (never
 edits) `parse_address`/`standardize_address` from `src/clean_addresses.py`.
 Writes exactly one new CSV; refuses to overwrite it if it already exists.
@@ -29,7 +30,7 @@ sys.path.insert(0, _ROOT)
 from src.clean_addresses import parse_address, standardize_address
 
 QUEUE_PATH = os.path.join(
-    _ROOT, "output", "entity_group_review_queue_20260728.csv"
+    _ROOT, "data", "reference", "entity_group_review_queue_20260728.csv"
 )
 REGISTRY_PATH = os.path.join(_ROOT, "data", "reference", "dc_businesses.csv")
 OUTPUT_PATH = os.path.join(

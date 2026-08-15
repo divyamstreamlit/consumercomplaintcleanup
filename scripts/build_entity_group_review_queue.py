@@ -42,7 +42,9 @@ from src.clean_names import _strip_numeric_tokens, normalize_name
 from src.disambiguate import _NAME_STOPWORDS, _name_leads_candidate
 
 REGISTRY_PATH = os.path.join(_ROOT, "data", "reference", "dc_businesses.csv")
-OUTPUT_PATH = os.path.join(_ROOT, "output", "entity_group_review_queue_20260728.csv")
+OUTPUT_PATH = os.path.join(
+    _ROOT, "data", "reference", "entity_group_review_queue_20260728.csv"
+)
 
 # A bare category word ("CONCESSIONS", "TAG") shared by this many or more
 # rows at one address is treated as vocabulary, not a brand -- see the

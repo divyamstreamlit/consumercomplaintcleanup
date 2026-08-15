@@ -14,3 +14,6 @@ data/cache/
 
 # Regenerable capture cache for scripts/profile_disambiguate.py (129s to rebuild).
 scripts/.disambig_calls.json
+
+# Per-working-copy runtime state written by the agent harness.
+.claude/scheduled_tasks.lock
