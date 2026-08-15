@@ -121,7 +121,6 @@ Contains reference business registries, approved entity-group mappings, and data
 | File | Purpose | Gotcha |
 |------|---------|--------|
 | `approved_entity_group_mapping.csv` | Maps reviewed source entity identifiers to canonical entity identifiers for approved same-premise business groups. | — |
-| `dc_businesses_with_housing_2026-07-28.csv` | Preserves a reference registry snapshot containing residential rental housing license records alongside commercial business licenses. | Historical snapshot; residential rental housing rows remain excluded from the active registry. |
 | `entity_group_review_queue_20260728.csv` | Holds candidate same-premise duplicate license groups with a human reviewer's APPROVED/REJECTED decision and written reasoning in each row. | Carries hand-entered review decisions that exist nowhere else; regenerating it would discard them, so the builder refuses to overwrite it. |
 | `dc_businesses.csv` | Serves as the primary reference registry of active District of Columbia storefronts and certified business enterprises. | Excludes residential rental housing licenses; residential rental complaints will not resolve against this registry. |
 | `SOURCE.md` | Documents reference data provenance, license filtering rules, known multi-tenant limitations, and refresh procedures for the business registry. | — |
