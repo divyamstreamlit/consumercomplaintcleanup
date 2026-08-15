@@ -1,0 +1,203 @@
+# CODEMAP
+
+The OAG Consumer Complaint Entity Cleaner standardizes messy consumer-typed business names and addresses against a DC business registry using fuzzy matching, address disambiguation, clustering, and fallback search nets. Newly arriving agents should start by reading `README.md` for tool capabilities and architecture, `ROADMAP.md` for active project scope, and `EVAL.md` for evaluation standards and status. The core cleaning and resolution logic lives in `src/`, while entry points and benchmark harnesses are located in `scripts/`.
+
+**This file describes purpose, not status.** Progress, open work, and measured
+results live in `ROADMAP.md` and `EVAL.md`. If this file and one of those
+disagree about whether something is done, this file is wrong by construction —
+it does not track that.
+
+**Verified against commit:** 3a2e04c
+
+## Orientation
+
+| If you need to… | Go to |
+|---|---|
+| modify matching, clustering, address parsing, or review queue logic | `src/` |
+| run evaluation benchmarks, profile performance, or rebuild registries | `scripts/` |
+| run unit test suites or add regression coverage | `tests/` |
+| review architectural specs and task implementation briefs | `docs/tasks/` |
+| inspect reference business registries and source provenance | `data/reference/` |
+| check frozen benchmark labels or evaluate cluster scoring | `data/eval/` |
+
+## Folder reference
+
+### `repo root (top level)`
+
+Contains repository configuration, dependency definitions, the Streamlit reviewer application, and foundational documents establishing project scope, authority, and status. An agent comes here to identify project boundaries, check evaluation benchmarks, review dependencies, or run the interactive reviewer.
+
+| File | Purpose | Gotcha |
+|------|---------|--------|
+| `app.py` | Provides a Streamlit interface for OAG reviewers to inspect held-back matches, resolve queues, and export cleaned complaints. | `.venv/bin/streamlit run app.py` |
+| `README.md` | Explains the tool's purpose for users, detailing what the cleaner standardizes, what it deliberately avoids, and confidence flags. | — |
+| `ROADMAP.md` | Defines active project scope, superseding scope assumptions in `AUTOPSY_2026-07-26.md` and prior handoffs. | Do not revive §1.2 or §5.2 from the deleted file — the decision against them is newer than it is. |
+| `EVAL.md` | Serves as the single source of truth for project status, defining measurement rules, tiers, and the historical scoreboard. | Build sessions may run evaluations but must not edit labels, scorers, metric definitions, or past scoreboard rows. |
+| `AUTOPSY_2026-07-26.md` | Diagnoses why the project circled and inventories existing codebase components without providing a backlog, priorities, or next steps. | Contains no backlog, priorities, or next steps; deferred to the roadmap. |
+| `requirements.txt` | Lists required third-party Python dependencies for fuzzy matching, address parsing, testing, reviewer UI, and local semantic embeddings. | — |
+| `.gitignore` | Prevents local virtual environments, test/build caches, raw inputs, and stray root-level pipeline outputs from entering version control. | — |
+
+### `src/`
+
+Holds the core entity resolution pipeline, normalization rules, clustering logic, and review-queue processing modules. Agents come here to modify matching algorithms, adjust address parsing and guardrails, or maintain fallback candidate generators.
+
+| File | Purpose | Gotcha |
+|------|---------|--------|
+| `__init__.py` | UNCLEAR — no docstring; defines no top-level names. | — |
+| `aliases.py` | Expands known DC business abbreviations and colloquial shorthand into canonical names before fuzzy and API matching. | Only add unmistakable DC institutions with aliases specific enough to avoid matching unrelated names. |
+| `api_resolve.py` | Queries the Foursquare Places API as an opt-in fallback to propose candidates for unresolved complaints. | Confidence is always capped at MEDIUM and hit entities must independently re-match a registry row. |
+| `clean_addresses.py` | Normalizes, parses, and standardizes raw complaint address strings into canonical formats using usaddress with regex fallbacks. | — |
+| `clean_names.py` | Normalizes business names, classifies candidate matches, and performs fuzzy matching against the registry index. | Supplied name_choices must be built from the same reference_df without reordering, as insertion order breaks ties. |
+| `clustering.py` | Groups raw complaint records into brand clusters and location sub-clusters prior to entity resolution. | — |
+| `config.py` | Defines global scoring thresholds, default geography, and generic word lists used across resolution modules. | Thresholds are settled for the current registry size; do not recalibrate unless the registry is rebuilt. |
+| `disambiguate.py` | Resolves ambiguous or tied name matches by evaluating brand-token overlap, address consistency, and co-located registry businesses. | Precomputed index iteration order is load-bearing for tie-breaking duplicate names and must not be reordered. |
+| `embedding_resolve.py` | Generates semantic candidate matches over the registry using a local BGE embedding model for unresolved complaints. | Apply the BGE query prefix to query names only, never to the cached corpus embeddings. |
+| `entity_group_mapping.py` | Loads the reviewer-approved entity-group mapping used as a last-resort tie-break for address-tied candidates. | Fails closed to an empty mapping on any validation error, missing column, or stale entity ID. |
+| `entity_ids.py` | Generates deterministic, content-derived hexadecimal entity identifiers from business names and addresses to maintain stable IDs across registry rebuilds. | Do not decrease the 12-digit hash length, sized to prevent collisions across large registry rebuilds. |
+| `pipeline.py` | Orchestrates complaint resolution across fuzzy matching, clustering, address disambiguation, fallback nets, and output generation. | Never overwrites original complaint name and address columns; suggestion columns must not be copied across sub-clusters. |
+| `review.py` | Implements review-queue logic, decision storage, candidate preparation, and English explanations for the reviewer application. | Contains queue business logic separate from Streamlit UI to enable headless unit testing under pytest. |
+| `suggestions.py` | Computes deterministic, display-only branch suggestions ranked by address proximity for human review of held-back complaints. | Strictly display-only; outputs must never feed back into automated resolver decisions or mutate resolver state. |
+
+### `scripts/`
+
+Contains standalone CLI scripts for benchmark evaluation, registry ingestion, performance profiling, and error diagnosis. Agents come here to run evaluation harnesses, score cluster outputs, rebuild reference tables, or benchmark pipeline runtime.
+
+| File | Purpose | Gotcha |
+|------|---------|--------|
+| `baseline_clusters.py` | Generates reference baseline clusterings to provide comparative benchmarks for Tier B clustering evaluation. | `PYTHONPATH=. .venv/bin/python scripts/baseline_clusters.py --which stem --out <path>` |
+| `bench_pipeline.py` | Measures wall-clock execution time and invocation counts across hot pipeline functions without profiler overhead. | `.venv/bin/python -u scripts/bench_pipeline.py` |
+| `build_approved_entity_group_mapping.py` | Compiles an approved source-to-canonical entity mapping CSV from human-reviewed queue rows and registry data. | `PYTHONPATH=. .venv/bin/python scripts/build_approved_entity_group_mapping.py` |
+| `build_cluster_labels.py` | Derives candidate brand roots from registry name prefixes for human adjudication and freezes reviewed cluster labels. | `PYTHONPATH=. .venv/bin/python scripts/build_cluster_labels.py --stage candidates` |
+| `build_entity_group_review_queue.py` | Generates a human-review queue CSV proposing same-premise duplicate entity groups from the business registry. | `PYTHONPATH=. .venv/bin/python scripts/build_entity_group_review_queue.py` |
+| `build_reference_from_bbl.py` | Filters raw BBL active storefront records and standardizes addresses to build or update reference registry rows. | `.venv/bin/python scripts/build_reference_from_bbl.py --input <path> --write` |
+| `build_reference_from_dslbd.py` | Parses certified business enterprise exports to build and update reference registry rows with content-derived IDs. | `.venv/bin/python scripts/build_reference_from_dslbd.py --input <path> --write` |
+| `diagnose_cvs_regression.py` | Traces pipeline scoring, candidate ranking, and guardrail decisions to diagnose specific regression test cases. | `.venv/bin/python scripts/diagnose_cvs_regression.py` |
+| `diagnose_generic_phrases.py` | Audits registry business names where the phrase rescue treats individually generic words as distinctive brand combinations. | `PYTHONPATH=. .venv/bin/python scripts/diagnose_generic_phrases.py` |
+| `embedding_smoke.py` | Smoke-tests nearest-neighbor retrieval from the cached registry embedding index against representative test queries. | `PYTHONPATH=. .venv/bin/python scripts/embedding_smoke.py` |
+| `eval_against_labels.py` | Evaluates pipeline resolution accuracy against labeled test sets, reporting per-row passes and outcome matches. | `.venv/bin/python scripts/eval_against_labels.py --labels <path>` |
+| `eval_path_agreement.py` | Compares resolution outputs between the row-by-row and clustered pipeline paths across Tier A evaluation sets. | `.venv/bin/python -u scripts/eval_path_agreement.py` |
+| `probe_cdist_batching.py` | Benchmarks batched distance matrix calculations against per-query extraction to evaluate potential fuzzy matching speedups. | `.venv/bin/python -u scripts/probe_cdist_batching.py` |
+| `probe_oracle_resolution_ceiling.py` | Measures the maximum possible resolution accuracy by injecting known-correct candidate entities directly into pipeline guardrails. | `PYTHONPATH=. .venv/bin/python scripts/probe_oracle_resolution_ceiling.py` |
+| `profile_disambiguate.py` | Captures, profiles, and ablates address disambiguation execution to identify performance bottlenecks across registry scans. | `.venv/bin/python -u scripts/profile_disambiguate.py` |
+| `rekey_entity_ids.py` | Migrates legacy positional entity IDs in evaluation datasets and tests to deterministic content-derived hashes. | One-shot migration: reference file must not be rebuilt before running `PYTHONPATH=. .venv/bin/python scripts/rekey_entity_ids.py --apply`. |
+| `score_clusters.py` | Scores cluster predictions against frozen Tier B labels, reporting pairwise precision, recall, and determinism metrics. | `PYTHONPATH=. .venv/bin/python scripts/score_clusters.py --clusters <path>` |
+
+### `tests/`
+
+Contains automated pytest unit and regression test suites protecting the entity resolution pipeline, address parsing, and review queue logic. Agents come here to run test suites or add regression tests when modifying matching rules or guardrails.
+
+| File | Purpose | Gotcha |
+|------|---------|--------|
+| `__init__.py` | UNCLEAR — no docstring; defines no top-level names. | — |
+| `test_aliases.py` | Verifies business alias expansion for bare shorthand, trailing location qualifiers, punctuation variants, and word boundary constraints. | — |
+| `test_api_resolve.py` | Verifies Foursquare API search parsing, failure handling, caching, confidence capping at MEDIUM, and unparseable address lead generation. | — |
+| `test_app.py` | Protects reviewer app manual search, registry choice lookups, and batch review UI rendering from runtime errors. | — |
+| `test_clean_addresses.py` | Protects address normalization, cross-street and OCR correction, compass-letter street recovery, and intersection detection. | — |
+| `test_clean_names.py` | Protects name normalization, fuzzy match scoring, generic token identification, distinctive phrase rescues, and precomputed registry index ordering. | — |
+| `test_clustering.py` | Protects brand stem clustering, containment merges, generic street collision guards, location sub-clustering, and clustering determinism. | — |
+| `test_disambiguate.py` | Protects address-assisted disambiguation, quadrant conflict guards, possessive handling, unique co-location resolutions, and approved mapping tie-breaking. | — |
+| `test_embedding_resolve.py` | Protects semantic embedding candidate selection, single-survivor resolution, tie-window enforcement, and address guardrails using mock vectors. | — |
+| `test_entity_group_mapping.py` | Protects approved entity-group mapping validation, ensuring failed loads disable gracefully with warnings rather than partial mappings. | — |
+| `test_entity_ids.py` | Protects entity identifier stability against row additions, reordering, deletions, case drift, and normalization collisions. | — |
+| `test_pipeline.py` | Protects end-to-end pipeline execution, clustered member resolution, alternate column generation, and display-only suggestion isolation. | — |
+| `test_review.py` | Protects review queue bucketing, decision persistence, export generation, candidate ordering, and jargon-free explanations. | — |
+| `test_suggestions.py` | Protects display-only brand branch suggestion ranking, direction conflict formatting, evidence serialization, and registry shuffle invariance. | — |
+
+### `docs/tasks/`
+
+Holds individual task implementation briefs specifying feature architectures, bug fixes, and performance optimization requirements. Agents visit this directory to review technical specifications, constraints, and scope boundaries for specific units of work.
+
+| File | Purpose | Gotcha |
+|------|---------|--------|
+| `TASK_A_cluster_eval_harness.md` | Specifies building a frozen evaluation label set and scoring harness to measure per-entity complaint counting accuracy. | Carries no status authority; done-ness lives in the evaluation scoreboard. |
+| `TASK_B_clustering_pass.md` | Specifies implementing a two-tier complaint clustering pass with brand-level counting clusters and location-level resolution sub-clusters. | Resolutions must run strictly at location sub-clusters, never at brand clusters. |
+| `TASK_CLUSTER1_blank_address_subcluster.md` | Specifies preventing unparseable and blank address rows from being admitted into located sub-clusters during clustering. | Scope is limited to `src/clustering.py`; do not modify pipeline spot-check logic or disagreement guards. |
+| `TASK_PERF1_hoist_name_index.md` | Specifies hoisting precomputed registry name choices out of repeated fuzzy matching calls without changing resolution outputs. | Changes must produce byte-identical matching output without altering score rankings or tie-break order. |
+| `TASK_PERF5_disambiguate_step1_scan.md` | Specifies precomputing token overlap indexes and optimizing candidate scans during address disambiguation without changing outputs. | Do not edit `src/suggestions.py`; changes must preserve exact byte-identical outputs across all evaluation sets. |
+
+### `data/reference/`
+
+Contains reference business registries, approved entity-group mappings, and dataset provenance documentation. Agents visit this directory to inspect the ground-truth business dataset, check source provenance, or look up canonical entity group mappings.
+
+| File | Purpose | Gotcha |
+|------|---------|--------|
+| `approved_entity_group_mapping.csv` | Maps reviewed source entity identifiers to canonical entity identifiers for approved same-premise business groups. | — |
+| `dc_businesses_with_housing_2026-07-28.csv` | Preserves a reference registry snapshot containing residential rental housing license records alongside commercial business licenses. | Historical snapshot; residential rental housing rows remain excluded from the active registry. |
+| `dc_businesses.csv` | Serves as the primary reference registry of active District of Columbia storefronts and certified business enterprises. | Excludes residential rental housing licenses; residential rental complaints will not resolve against this registry. |
+| `SOURCE.md` | Documents reference data provenance, license filtering rules, known multi-tenant limitations, and refresh procedures for the business registry. | — |
+
+### `data/synthetic/`
+
+Contains synthetic complaint evaluation datasets, sample input files, dataset authoring specifications, and benchmark test notes. Agents come here to inspect benchmark evaluation inputs or review the specification for generating labeled test cases.
+
+| File | Purpose | Gotcha |
+|------|---------|--------|
+| `adversarial_cases_codex_3_address_alternates.csv` | Provides a labeled adversarial evaluation set testing address typos, OCR errors, transpositions, and alternate candidate rankings. | Frozen evaluation dataset; build sessions must not edit label rows or expected outcomes. |
+| `adversarial_cases_codex_4_address_alternates_50.csv` | Provides a labeled evaluation set testing resolution accuracy and alternate ranking behavior across address error categories. | Frozen evaluation dataset; build sessions must not edit label rows or expected outcomes. |
+| `adversarial_notes_codex_3_address_alternates.md` | Documents design intent, error categories, and expected candidate ranking behaviors for the third adversarial evaluation dataset. | — |
+| `api_test_cases.csv` | Provides labeled evaluation cases for testing external API and semantic candidate lookup fallbacks. | — |
+| `EVAL_CSV_SPEC.md` | Specifies requirements, schema columns, and reference anchoring rules for authoring labeled evaluation complaint datasets. | Every expected entity ID must be copied verbatim from the active reference registry without inventing IDs. |
+| `eval_dirty_cases_1.csv` | Serves as a Tier A regression benchmark testing entity resolution on abbreviations and landmark-assisted complaints. | Frozen evaluation dataset; build sessions must not edit label rows or expected outcomes. |
+| `eval_dirty_cases_2.csv` | Serves as a Tier A regression benchmark testing entity resolution on conversational phrasing and proximity references. | Frozen evaluation dataset; build sessions must not edit label rows or expected outcomes. |
+| `eval_dirty_cases_3.csv` | Serves as a Tier A regression benchmark testing typo tolerance, quadrant checks, and co-located subtenant lead generation. | Frozen evaluation dataset; build sessions must not edit label rows or expected outcomes. |
+| `eval_dirty_cases_3_NOTES.md` | Documents test rationale, category coverage, and known intentional judgment calls for the third dirty cases evaluation set. | — |
+| `sample_complaints.csv` | Provides sample unlabelled complaint records for testing batch execution and pipeline formatting. | — |
+
+### `data/eval/`
+
+Holds frozen ground-truth evaluation datasets and candidate audit records for measuring complaint clustering accuracy. Agents come here to inspect Tier B evaluation labels or verify candidate brand groupings.
+
+| File | Purpose | Gotcha |
+|------|---------|--------|
+| `cluster_label_candidates.csv` | Records candidate brand root proposals and human adjudication verdicts used to audit and generate frozen cluster labels. | Audit record read by build_cluster_labels.py freeze stage; edit only during candidate adjudication passes. |
+| `cluster_labels_v1.csv` | Serves as the frozen Tier B ground-truth label set for evaluating complaint brand clustering and location sub-clustering accuracy. | Frozen benchmark label set; build sessions must not edit label rows or true identifiers. |
+
+### `local-only artifacts (data/raw/, data/cache/, output/)`
+
+Contains local, gitignored artifacts including raw government data downloads, regenerable semantic and API response caches, and pipeline evaluation outputs. Agents inspect these directories to examine intermediate benchmark outputs, verify cache validity, or review raw source data.
+
+| File | Purpose | Gotcha |
+|------|---------|--------|
+| `data/raw/DC_Basic_Business_Licenses.csv` | Stores raw open-data export records of District of Columbia Basic Business Licenses used to build reference storefront rows. | External raw download; regenerable and excluded from version control. |
+| `data/raw/DC_Certified_Business_Enterprise_-_DSLBD.csv` | Stores raw Certified Business Enterprise export records from DSLBD used to build local business reference entries. | External raw download; regenerable and excluded from version control. |
+| `data/raw/DC_Corporate_Registration_Registry.csv` | Stores raw corporate registration export records used as fallback reference data for businesses lacking basic business licenses. | External raw download; regenerable and excluded from version control. |
+| `data/cache/foursquare_cache.json` | Caches raw venue search results returned by the Foursquare Places API to avoid redundant outbound network requests. | Regenerable runtime cache; safe to delete when testing live API behavior. |
+| `data/cache/registry_embeddings_fingerprint.json` | Records row counts, SHA-256 corpus hash, and model metadata to validate the cached registry embeddings matrix. | Regenerable cache metadata; deleting or modifying triggers an embedding re-computation. |
+| `data/cache/registry_embeddings_ids.json` | Stores the ordered list of registry entity identifiers corresponding to rows in the cached embedding matrix. | Regenerable cache; parallel to embedding matrix rows and invalidated if the corpus changes. |
+| `data/cache/registry_embeddings.npy` | Stores the precomputed unit-normalized float32 embedding vector matrix for the normalized registry business names. | Regenerable cache; automatically rebuilt if the model or source registry changes. |
+| `output/api_log.csv` | Logs Foursquare API requests, recording timestamps, query inputs, cache hits, call status, and resolved entity identifiers. | Append-only diagnostic log; regenerable during pipeline API runs. |
+| `output/baseline_all.csv` | Stores baseline clustering predictions where all complaints are merged into a single cluster for Tier B benchmark scoring. | Generated evaluation baseline output; safe to overwrite or delete. |
+| `output/baseline_none.csv` | Stores baseline clustering predictions where each complaint row remains its own isolated cluster for Tier B benchmark scoring. | Generated evaluation baseline output; safe to overwrite or delete. |
+| `output/baseline_oracle.csv` | Stores oracle baseline clustering predictions matching perfect ground-truth labels to test the Tier B scoring harness. | Generated evaluation baseline output; safe to overwrite or delete. |
+| `output/baseline_stem.csv` | Stores baseline clustering predictions generated by exact brand stem matching without corporate suffixes or store numbers. | Generated evaluation baseline output; safe to overwrite or delete. |
+| `output/entity_group_review_queue_20260728.csv` | Stores candidate same-premise duplicate license groups generated from the registry for human review and approval. | Human-review queue artifact; required input for building approved entity group mappings. |
+| `output/run1.csv` | Stores cluster predictions from an initial pipeline run for checking determinism against subsequent runs. | Temporary evaluation artifact; compared against run2 for byte-identical determinism checks. |
+| `output/run2.csv` | Stores cluster predictions from a duplicate pipeline run for checking determinism against prior runs. | Temporary evaluation artifact; compared against run1 for byte-identical determinism checks. |
+| `output/sample_cleaned.csv` | Stores standardized entity suggestions, confidence flags, reviewer leads, and alternate candidates for sample complaint inputs. | Generated pipeline output; safe to overwrite or delete. |
+| `output/stem_clusters.json` | Stores interim stem-based cluster groupings generated during baseline clustering evaluation. | Generated artifact; safe to overwrite or delete. |
+| `output/task_b_clusters.csv` | Stores brand and location sub-cluster assignments generated by the clustering pass over complaint evaluation rows. | Generated evaluation output; safe to overwrite or delete. |
+| `output/task_b_eval.csv` | Stores intermediate clustering output generated during evaluation scoring passes. | Generated evaluation output; safe to overwrite or delete. |
+| `output/task_b_resolved_clusters.csv` | Stores cluster predictions and resolved entity identifiers generated by running resolution over location sub-clusters. | Generated pipeline output; safe to overwrite or delete. |
+
+### `.claude/`
+
+Contains Claude subagent prompt definitions and agent configurations. Agents come here to review role specifications and instructions for specialized automated audit and review workflows.
+
+| File | Purpose | Gotcha |
+|------|---------|--------|
+| `agents/cluster-auditor.md` | Defines a read-only subagent prompt to audit clustering outputs for wrong business merges before appending scoreboard rows. | Read-only auditor; reports findings without modifying files and must never propose editing evaluation label files. |
+| `scheduled_tasks.lock` | Records the session ID and process holding the scheduled-task lock for one working copy. | Machine-local runtime state, not source; it is tracked in git but nothing should read or edit it. |
+
+### `docs/prompts/`
+
+Holds the prompt engineering used to regenerate this CODEMAP with an external model. Agents come here only when files have been added or removed and the map needs rebuilding.
+
+| File | Purpose | Gotcha |
+|------|---------|--------|
+| `CODEMAP_generation.md` | Specifies the two-pass prompt design, per-folder batching rules, and acceptance checks for regenerating the codemap. | Rules here must stay in sync with `build_codemap_prompts.sh`, which carries the executable copy. |
+| `build_codemap_prompts.sh` | Generates ready-to-send prompt files, one per folder, with repository contents and the current commit interpolated. | Wipes its output directory on every run: `bash docs/prompts/build_codemap_prompts.sh` |
+
+## Maintenance
+
+> Regenerate with `docs/prompts/CODEMAP_generation.md` when files are added or
+> removed. Update the verified-against commit when you do. If an entry here is
+> wrong, fix the entry — do not add a correction note beneath it.
