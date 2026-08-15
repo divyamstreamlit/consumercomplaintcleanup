@@ -1,6 +1,7 @@
 """Unit tests for Stage 0a (Brand Clustering) and Stage 0b (Location Sub-Clustering) in src/clustering.py."""
 
 import pytest
+from src.brand_merge_decisions import merge_key
 from src.clustering import (
     cluster_records,
     compute_corpus_generic_tokens,
@@ -29,15 +30,35 @@ def test_stem_extraction_number_word_protection():
 
 
 def test_stubhub_clustering_without_registry():
+    # Spelling-variant merges: "STUB HUB"/"STUBHUB" carries a margin of 15.0 and
+    # merges outright. The transposed typo "SUTBHUB" scrapes the floor at
+    # compact_sim 85.71 -- margin 0.71 -- and the merge veto now routes it to
+    # review rather than applying it (see tests/test_merge_veto.py for why 4.0).
+    #
+    # This test was rewritten when the veto landed. It previously asserted all
+    # three variants land in one cluster; that outcome is still reachable and
+    # still asserted below, but it now requires a reviewer's APPROVED rather
+    # than happening silently. This is the missed-merge cost of the veto made
+    # concrete (EVAL.md: 0.32% -> 0.98%), not a regression to fix by widening
+    # the threshold.
     records = [
         {"row_id": "1", "entered_name": "stubhub", "entered_address": ""},
         {"row_id": "2", "entered_name": "sutbhub", "entered_address": ""},
         {"row_id": "3", "entered_name": "Stub Hub Inc", "entered_address": ""},
     ]
-    results = cluster_records(records)
-    brand_ids = {r["brand_cluster"] for r in results}
-    # All 3 variants should land in the same brand cluster
-    assert len(brand_ids) == 1
+
+    pending = []
+    results = cluster_records(records, pending_merges=pending)
+    # The unambiguous pair still merges; the typo is proposed, not applied.
+    assert {r["row_id"]: r["brand_cluster"] for r in results}["1"] == \
+           {r["row_id"]: r["brand_cluster"] for r in results}["3"]
+    assert len(pending) == 1
+    assert "SUTBHUB" in {pending[0]["seed_stem"], pending[0]["cand_stem"]}
+
+    # Approved by a reviewer, all three land together as they always did.
+    approved = {merge_key(pending[0]["seed_stem"], pending[0]["cand_stem"]): "APPROVED"}
+    results = cluster_records(records, merge_decisions=approved)
+    assert len({r["brand_cluster"] for r in results}) == 1
 
 
 def test_starbucks_containment_merges_via_wratio():
@@ -73,13 +94,30 @@ def test_whole_foods_wholefoods_market_merges_via_prefix_precondition():
     # prefix of the other (with a 5-char floor on the shorter side, so junk like
     # "EL" can't prefix-match into "ELCAMINO"), the precondition is satisfied too.
     # "WHOLEFOODS" is a prefix of "WHOLEFOODSMARKET", so this pair now merges.
+    #
+    # Rewritten when the merge veto landed. The prefix precondition still lets
+    # this pair reach the score check -- which is what this test is about -- but
+    # WRatio comes in at 85.71, a margin of 0.71 over the floor, so the veto
+    # proposes the merge instead of applying it. The precondition property is
+    # asserted by the pair being *considered* at all (it appears as a proposal
+    # rather than never surfacing), and the merge outcome is asserted through
+    # the approved path.
     records = [
         {"row_id": "1", "entered_name": "Whole Foods", "entered_address": ""},
         {"row_id": "2", "entered_name": "wholefoods market", "entered_address": ""},
     ]
-    results = cluster_records(records)
-    brand_ids = {r["brand_cluster"] for r in results}
-    assert len(brand_ids) == 1
+
+    pending = []
+    results = cluster_records(records, pending_merges=pending)
+    assert len({r["brand_cluster"] for r in results}) == 2
+    assert len(pending) == 1, "the prefix precondition must still let this pair be considered"
+    assert {pending[0]["seed_stem"], pending[0]["cand_stem"]} == {
+        "WHOLE FOODS", "WHOLEFOODS MARKET"
+    }
+
+    approved = {merge_key("WHOLE FOODS", "WHOLEFOODS MARKET"): "APPROVED"}
+    results = cluster_records(records, merge_decisions=approved)
+    assert len({r["brand_cluster"] for r in results}) == 1
 
 
 def test_safeway_walgreens_do_not_merge():

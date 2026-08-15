@@ -520,6 +520,9 @@ comparable again (they don't touch the live registry for Stage 0a).
 | 12 | Track step 3 — eliminate `process_complaints_clustered`'s duplicate index builds (`src/pipeline.py`) | 2026-08-14 | 44/45, 45/45, 21/21, 84/90, 46/50 | none (byte-identical diff, all five sets) | 0.95% | 0.32% | 89.11% | 9 | `process_complaints_clustered` calls `process_complaints` twice internally (representatives pass, then a conditional spot-check pass) and each call independently rebuilt all eight once-per-run indexes (`reference_by_id`, `doc_freq`, `name_index`, `address_index`, `suffix_index`, `name_choices`, `registry_tokens`, `phrase_index`, `approved_mapping`) — plus `process_complaints_clustered` itself built a third, separately-scoped copy of `doc_freq`/`registry_tokens` for its own member-suggestion loop. `process_complaints` now takes all eight as optional keyword-only params with the usual build-if-None fallback (same pattern as rows 9-11); `process_complaints_clustered` builds each exactly once up front and threads it into both internal calls and its own member-suggestion loop. Verified by a new regression test (`test_process_complaints_clustered_builds_each_index_exactly_once`) that monkeypatches all eight builders and asserts each fires exactly once across a `process_complaints_clustered` run that exercises both the representatives and spot-check passes — confirmed by `bench_pipeline.py`'s call counts too (`build_address_index`/`build_street_suffix_index`/`token_name_index`: 2->1 call; `token_document_frequency`: 3->1; `build_name_choices`/`build_registry_token_index`/`build_phrase_index`/`load_approved_mapping`, newly wrapped this row: 1 call each, previously invisible to the bench). **Wall-clock: 128.0s -> 129.2s (flat, within run-to-run noise)** — the double/triple-build defect is real and now fixed, but its total cost was only ~1-3s of the 128s (the small builders sum to well under a second each; `build_address_index`/`build_street_suffix_index` were the largest at ~1.4s combined redundant cost). `fuzzy_match` + `disambiguate_by_address` + `suggest_for_row` still account for ~97% of total runtime (122.8-125.9s of ~128-129s across rows 11-12), so index-rebuild duplication was never the source of the remaining gap to the <90s target — closing it further would require reducing per-row cost inside those three functions themselves, not more index hoisting. No further "obvious pull" duplicate-build lever remains in this track. Confidence distribution unchanged: HIGH 1,361 / REVIEW 234 / MEDIUM 7 / NO_MATCH 3. Tests: 384 passed (was 382, +2 new). |
 | 13 | PERF-5 — cut `disambiguate_by_address`'s Step 1 registry scan (`src/disambiguate.py`, `src/pipeline.py`) | 2026-08-15 | 44/45, 45/45, 21/21, 84/90, 46/50 | none (byte-identical diff, all five sets) | 0.95% | 0.32% | 89.11% | 9 | Pure hoist plus a cheaper walk over the same data, no behavior change by construction. Three defects in the 11.3M-iteration Step 1 scan: (a) `itertuples` materialised all 7 columns -- 6 of them Arrow-backed strings, 67.9M arrow->Python conversions -- to read only `entity_id` (35.0s); (b) `stripped_input`/`distinctive_input` rebuilt per registry row though invariant per call (11.8s); (c) `stripped_ref`/`distinctive_ref` rebuilt 11.3M times though run-invariant, now `build_overlap_index`, 0.10s to build (12.1s). Clustered run: 128.1s -> 79.1s; `disambiguate_by_address` 62.3s -> 12.9s (88.9 -> 18.5 ms/call). Defect (a) is dtype-driven and newer than the code: pandas 3.0 made `str` Arrow-backed. The <90s target was withdrawn 2026-08-15 and is not what this measures against. `suggest_for_row` (21.8s) has defect (a) verbatim and is deliberately left for a follow-up. Confidence distribution unchanged: HIGH 1,361 / REVIEW 234 / MEDIUM 7 / NO_MATCH 3. Tests: 396 passed (was 384, +12 new/expanded parametrized cases across 8 new tests + 1 extended regression test). |
 | 14 | TASK_CLUSTER-1 — stop admitting address-less rows to a located sub-cluster (`src/clustering.py`) | 2026-08-15 | 44/45, 45/45, 21/21, 84/90, 46/50 | none (identical to row 13, all five sets — Tier A never calls `cluster_records`, so this is flat by construction, not evidence of no-op) | 0.95% (unchanged) | 0.32% (unchanged) | 89.11% (unchanged) | 9 (unchanged) | **This row's headline is path agreement, not Tier A or the Tier B brand tier — both are flat by construction** (Stage 0a, which produces brand clusters and therefore the four brand-tier metrics, runs entirely before this change's step and is untouched; Tier A never invokes `cluster_records` at all). Deleted the `len(distinct_loc_keys) == 1` branch in Stage 0b (`src/clustering.py:355-364` pre-change) that attached a brand's address-less rows to its one known location's sub-cluster; the `else` branch (pool into `UNKNOWN`) is now unconditional and `distinct_loc_keys` is gone (`grep -n distinct_loc_keys src/clustering.py` — no hits). A row whose own address won't parse (`is_blank_addr`, which also covers disjunctive addresses like "701 Monroe St or 1914 14th St NW") carries no location evidence; admitting it into a sibling's address-keyed sub-cluster fed the spot-check disagreement guard (`src/pipeline.py:558-597`, unmodified) a member that structurally resolves to `None`, and the guard — correctly — blanked `entity_id` for every member of that sub-cluster, including an addressed row that had resolved correctly. **Path agreement (`scripts/eval_path_agreement.py`): 249/251 (99%) -> 251/251 (100%)**, zero disagreements remaining, both known cases fixed (`C105`/`C133` in `eval_dirty_cases_2`, `C317`/`C318`/`C319` in `eval_dirty_cases_3`). Tier B location accuracy 88.42% -> 88.61%; unknown-bucket 6.36% -> 6.54% (health signal, "honest, not necessarily bad" per the rubric above, not a regression). Determinism gate: PASS (two runs over `data/eval/cluster_labels_v1.csv`, byte-identical). Row-level diff over the same 1,605-row set: 0 `brand_cluster` changes, 3 `sub_cluster` changes, 3 `entity_id` changes, all `(none)` -> correct id, 0 lost, 0 redirected — `R00158` -> `B451f28979a32`, `R00660` -> `Be8b7f9512c71`, `R00888` -> `B8ab3bd6c2a7c`, matching `docs/tasks/TASK_CLUSTER1_blank_address_subcluster.md`'s prototyped numbers exactly. Runtime unchanged (this is a correctness change, not a performance one; ~80s run-to-run noise, not reported as a speedup). `src/pipeline.py` untouched. Tests: two rewritten (`test_location_subclustering_blank_addresses` -> `test_location_subclustering_blank_address_never_joins_a_located_subcluster`, inverted to assert the blank row now routes to `UNKNOWN`; `test_clustered_members_get_their_own_address_suggestions_not_the_representatives` -> `test_blank_address_member_isolated_in_unknown_gets_no_address_suggestions`, reframed since its shared-sub-cluster premise became unreachable — the clone-corruption property it also guarded remains covered by `test_member_review_via_subcluster_disagreement_gets_its_own_suggestions`, unchanged), plus two new regression tests pinning the fix's impact under both member orderings (`test_addressed_row_resolution_survives_a_blank_sibling_appended_after_it`, `..._before_it`). 398 passed (was 396, +2 net: 2 rewritten, 2 added). |
+| 15 | TASK_INSTR-1 — record why each Stage 0a merge happened (`src/clustering.py`, `scripts/diagnose_merge_evidence.py`) | 2026-08-15 | 44/45, 45/45, 21/21, 84/90, 46/50 | none (identical to row 14, all five sets — Tier A never calls `cluster_records`, so this is flat by construction, not evidence of no-op) | 0.95% (unchanged) | 0.32% (unchanged) | 89.11% (unchanged) | 9 (unchanged) | **Measurement pass — every metric on this row is unchanged by construction, and that is the pass condition, not the finding.** `cluster_records` gains one optional keyword-only `merge_log` param (inert when `None`, which is what `src/pipeline.py:489` still passes — that file is untouched). Byte-identical gate: serialized `cluster_records` output for `data/eval/cluster_labels_v1.csv` (1,605 rows) and `data/synthetic/sample_complaints.csv` (40 rows), captured before the edit, matches after the edit both with and without `merge_log` — 4/4 comparisons `cmp`-clean. Determinism gate: PASS, and now covers `merge_log` contents (two runs, byte-identical clusters **and** byte-identical log). Path agreement 251/251 (unchanged). **Headline: `margin <= 4.0` alone would cut wrong-merge from 0.95% to 0.47% and raise count-exact from 89.11% to 98.03%, at a queue of 35 merges** (counterfactual on `cluster_labels_v1.csv`, scored by `scripts/score_clusters.py`; missed-merge 0.32% -> 0.98%). At the merge-event level it catches 33 of the 39 wrong admissions (84.62% recall) while touching 2 of the 72 correct ones (94.29% precision). **The three-valued merge policy is viable, provided the veto is `margin` alone.** The union of all three conditions (the "band", 83.78% of merges) is strictly dominated: same wrong-merge (0.48%), 9x the missed-merge (8.84%), worse count-exact (95.01%), and a 93-item queue — `containment_only` is almost pure cost (65.28% of correct merges flagged, 39.74% precision). Wrong-merge does **not** reach 0: the 4 residual admissions are the `1 PARKING` family and `EL CAMINO DC`/`EL CAMINO`, all with margin >= 5.0. Full distribution and the correction history in "Investigation notes — Stage 0a merge evidence" below. Full distribution in "Investigation notes — Stage 0a merge evidence" below. Tests: 409 passed (was 398, +11 new in `tests/test_merge_evidence.py`, none removed or rewritten). |
+
+| 16 | MERGE-VETO — demote narrow-margin Stage 0a merges to reviewed proposals (`src/clustering.py`, `src/brand_merge_decisions.py`, `src/pipeline.py`) | 2026-08-15 | 44/45, 45/45, 21/21, 84/90, 46/50 | none (identical to row 15, all five sets — Tier A drives the row pipeline, which never calls `cluster_records`) | **0.47%** (was 0.95%) | **0.98%** (was 0.32%) | **98.03%** (was 89.11%) | 9 (unchanged) | **The first change in this pipeline that declines a merge the scorer would have made.** `cluster_records` applies a score-gated merge only when its winning score clears `wratio_floor` by more than `veto_margin` (4.0); a narrower pair stays in two brand clusters and is emitted on `pending_merges` for human review. `veto_margin=None` reproduces pre-veto output exactly (verified row-for-row on `cluster_labels_v1.csv`), so the change is opt-out and the prior behavior is still reachable. **Threshold is measured, not tuned:** row 15's label join showed `margin <= 4.0` catches 33 of 39 wrong admissions at a cost of 2 of 72 correct ones (94.29% precision, 84.62% recall) — the best of every signal recorded, and far better than `containment_only`, which was rejected here precisely because it flags 65% of *correct* merges. **Wrong-merge nearly halves and count-exact gains 8.92 points**, which is the metric closest to "the count in front of a court is right"; the price is missed-merge 0.32% -> 0.98%, taken deliberately because a missed merge leaves the data as it already is while a wrong merge inflates a count supporting action against a business. Location accuracy 88.61% -> **88.77%** (full clustered pipeline run, 1,605 rows); unknown-bucket 6.54% and brand-only attach 100% both unchanged. Path agreement 251/251 (unchanged, and this row does exercise the clustered path). Determinism gate: PASS, including `pending_merges` ordering. **Row-level diff over the same 1,605 rows: 37 `brand_cluster` changes, 0 `sub_cluster` changes, 630 -> 665 distinct brand clusters, and 0 rows joined a different pre-existing cluster** — every single change is a split, never a re-association, which is the shape a veto should have. **Wrong-merge does NOT reach 0** (0.47%): the residual is the `1 PARKING` family and `EL CAMINO DC`/`EL CAMINO`, all margin >= 5.0, and `BRAND_1_PARKING` remains the max overcount at 9 — a generic-token defect, not a merge-gate one. **Review loop** (mirrors the `entity_group_review_queue` -> `approved_entity_group_mapping` pattern): `scripts/build_brand_merge_review_queue.py` writes a queue sorted narrowest-margin-first with example entered names per side and refuses to overwrite; a reviewer fills `decision` with APPROVED/REJECTED; `scripts/build_approved_brand_merges.py` builds `data/reference/approved_brand_merges.csv`; `src/brand_merge_decisions.py` loads it fail-closed (any defect disables *every* decision rather than applying the good rows, so a corrupt file leaves merges vetoed rather than applied). APPROVED applies a vetoed merge; REJECTED blocks one the veto would have allowed. An absent decisions file is a normal state and warns nothing. On the label corpus the queue is **43 proposed pairs**, margins 0.50-3.89. Tests: 427 passed (was 409, +18 new in `tests/test_merge_veto.py`); 2 rewritten in `tests/test_clustering.py` (`test_stubhub_clustering_without_registry`, `test_whole_foods_wholefoods_market_merges_via_prefix_precondition` — both asserted an auto-merge at margin 0.71 that the veto now proposes instead; each keeps its original property by asserting the merge still happens through an APPROVED decision, so the coverage is preserved rather than deleted) and 1 reframed in `tests/test_merge_evidence.py` (pin 5 now characterises the classifiers under `veto_margin=None` and additionally asserts the veto catches what `containment_only` misses). |
 
 **Row 6 notes.**
 
@@ -1181,3 +1184,194 @@ first:* pandas compares object columns element-wise and `None == None` is
 both-paths-declined row as a disagreement (81 false positives on the first run).
 `scripts/eval_path_agreement.py` uses an explicit `"(none)"` sentinel instead.
 Any future path comparison in this repo has the same trap.
+
+---
+
+### Investigation notes — Stage 0a merge evidence, 2026-08-15 (scoreboard row 15)
+
+Produced by `scripts/diagnose_merge_evidence.py` (TASK_INSTR-1). This is a
+diagnostic, not a scorer: nothing here feeds a scoreboard metric, and no
+threshold in `src/clustering.py` changed. Reproduce with:
+
+```bash
+PYTHONPATH=. .venv/bin/python scripts/diagnose_merge_evidence.py \
+    --input data/eval/cluster_labels_v1.csv
+PYTHONPATH=. .venv/bin/python scripts/diagnose_merge_evidence.py \
+    --input data/synthetic/sample_complaints.csv
+```
+
+**Stage 0a merges at two sites, and only one of them is a decision.** This was
+the finding that reshaped the task, and it is not visible from the code's
+control flow:
+
+| Site | Where | Mechanism | Evidence available before this task |
+|---|---|---|---|
+| 1 — stem collapse | `src/clustering.py`, the `stem_counts` build | two normalized names produce the same stem and become **one dictionary key** | none — no score, no candidate loop, no threshold is consulted |
+| 2 — candidate admission | the `max(...) >= wratio_floor` check | two **different** stems joined by score | all four scores existed as locals and were discarded |
+
+`ACME HOLDINGS`/`ACME` (a wrong merge) and `CVS PHARMACY`/`CVS` (a merge the
+project wants) both collapse at site 1, by the identical mechanism, with
+opposite correctness. A pair reaching site 2 has by definition *not* collapsed
+at site 1, so suffix evidence belongs to site 1 records only.
+
+#### `data/eval/cluster_labels_v1.csv` (1,605 rows) — 353 evidence records
+
+**Site 1 — 242 collapsed stems**, absorbing 613 distinct normalized names across
+1,045 complaint rows.
+
+| Dropped-token class | Stems touching it | Share of collapses |
+|---|---:|---:|
+| `legal_form` | 214 | 88.43% |
+| `structure_marker` | 63 | 26.03% |
+| `store_number` | 33 | 13.64% |
+| `trade_descriptor` | 12 | 4.96% |
+
+Classes are not exclusive — a stem can collapse on several at once, so the
+column does not sum to 242. The exact combinations: `legal_form` alone 140,
+`legal_form`+`structure_marker` 63, `store_number` alone 19,
+`legal_form`+`store_number` 7, `store_number`+`trade_descriptor` 6,
+`legal_form`+`trade_descriptor` 3, `trade_descriptor` alone 2, one collapse with
+nothing dropped (a leading-`THE` difference), one three-way.
+
+The `structure_marker` tokens actually driving those 63: `GROUP` 15, `SERVICES`
+15, `SOLUTIONS` 9, `MANAGEMENT` 7, `SERVICE` 5, `INTERNATIONAL` 4, `ASSOCIATES`
+3, `SYSTEMS` 3, `ENTERPRISES` 2, then `ENTERPRISE`/`GLOBAL`/`HOLDINGS`/
+`PARTNERS` at 1 each.
+
+**Site 2 — 111 admitted merges** across 69 receiving brand clusters.
+
+| Signal | Count | Share |
+|---|---:|---:|
+| `containment_only` (WRatio alone carried it) | 78 | 70.27% |
+| `margin <= 4.0` above the floor | 35 | 31.53% |
+| `address_relation == conflict` | 35 | 31.53% |
+| **any of the three (the ambiguous band)** | **93** | **83.78%** |
+
+The three are not disjoint and a naive sum (148) overstates the band by 55.
+Overlaps: containment∩margin 31, containment∩conflict 23, margin∩conflict 23,
+all three 22.
+
+`margin` is strongly bimodal rather than spread — 31 merges land in `[0, 1)` and
+47 in `[5, 6)`, together 70% of all admissions, with `[10, 11)` holding another
+15. The `[5, 6)` spike is the containment shape: WRatio returns a flat 90.0 for
+`BRAND` against `BRAND <descriptor>`, giving margin exactly 5.0 over and over.
+`carried_by` says the same thing from the other side: `wratio` alone 78,
+all four scorers 28, `compact_sim`+`wratio` 5, and no other combination occurs.
+
+`address_relation`: `not_applicable` 71, `conflict` 35, `compatible` 5 — i.e.
+the address question has no answer for 64% of merges, which is why it is
+recorded three-valued rather than as a boolean.
+
+`precondition_via`: `shared_distinctive` 53, `shared_distinctive|prefix_match|
+compact_sim` 20, `shared_distinctive|prefix_match` 16, `prefix_match` 9,
+`compact_sim` 8, `shared_distinctive|compact_sim` 3, `prefix_match|compact_sim`
+2.
+
+#### `data/synthetic/sample_complaints.csv` (40 rows) — 6 evidence records
+
+2 stem collapses (both `trade_descriptor`, one also `store_number`; zero
+`structure_marker`) and 4 admissions, all 4 `containment_only`, all carried by
+`wratio` alone, 1 with an address conflict. The band is 4/4 = 100%.
+
+The two files' band shares differ (83.78% vs 100%), and per TASK_INSTR-1's Step
+5 that is a finding rather than an inconsistency to reconcile: at 40 rows the
+`min_count=4` floor in `compute_corpus_generic_tokens` leaves almost nothing
+classified as corpus-generic, and 4 merges is too small a denominator to carry a
+percentage. **The 1,605-row file is the one to quote.**
+
+#### Against the labels — which conditions catch the merges that are WRONG
+
+**Everything above this heading counts merges. None of it says whether the
+flagged merges are the wrong ones**, and the two can point opposite ways: a
+condition covering 70% of merges is worthless as a veto if the wrong merges sit
+in the other 30%. This section is the join that decides it, added after the
+first version of this note drew a conclusion without it. Reproduce with
+`--labels`.
+
+Event-level definitions, deliberately *not* the Tier B pairwise metric: a stem's
+truth set is the `true_brand_id`s of its records; a site-2 admission is **wrong**
+when the seed's and candidate's truth sets are disjoint; a site-1 collapse is
+**wrong** when the stem spans two or more true brands.
+
+**Site 2: 111 admissions = 39 wrong + 72 correct.**
+
+| Condition | Recall on the 39 wrong | Cost on the 72 correct | Precision |
+|---|---:|---:|---:|
+| `margin <= 4.0` | **33 (84.62%)** | **2 (2.78%)** | **94.29%** |
+| `containment_only` | 31 (79.49%) | 47 (65.28%) | 39.74% |
+| `address_relation == conflict` | 24 (61.54%) | 11 (15.28%) | 68.57% |
+| union (the band) | 35 (89.74%) | 58 (80.56%) | 37.63% |
+
+**`margin` is the signal. `containment_only` is almost pure cost.** It flags two
+thirds of the correct merges to reach two fewer wrong ones than `margin` does,
+and including it in the veto is what made the band look unaffordable.
+
+Note the event-level wrong share (39/111 = 35%) against the pairwise Tier B rate
+(0.95%). Not a contradiction: wrong merges join small stems and generate few
+pairs, correct merges join large brand clusters and generate many. The two are
+not comparable and neither replaces the other.
+
+**Site 1: 242 collapses = 0 wrong + 242 correct.** Every stem collapse in this
+corpus is correct, including all 63 that drop a `structure_marker`. That
+classifier has **0% precision** as a wrong-merge signal here.
+
+#### Counterfactual — what a veto would actually cost
+
+Measured, not projected: `--veto` writes the clusters CSV each rule would
+produce and `scripts/score_clusters.py` scores it normally.
+
+| Veto | Queue | Wrong-merge | Missed-merge | Count-exact |
+|---|---:|---:|---:|---:|
+| none (today) | 0 | 0.95% | 0.32% | 89.11% |
+| **`margin <= 4.0`** | **35** | **0.47%** | **0.98%** | **98.03%** |
+| `containment_only` | 78 | 0.55% | 8.67% | 95.16% |
+| union (the band) | 93 | 0.48% | 8.84% | 95.01% |
+
+`margin` **dominates the band on every axis at once** — same wrong-merge, a
+ninth of the missed-merge, better count-exact, a third of the queue. Count-exact
+at 98.03% is the striking number: that is the metric closest to "the count in
+front of a court is right".
+
+#### What this means for the three-valued merge policy
+
+**The policy is viable, with `margin` as the veto.** An earlier version of this
+note concluded the opposite — see the corrections below. Three things the
+numbers do and do not support:
+
+1. **Wrong-merge does not reach 0.** The residual is 4 admissions no condition
+   reaches: `PARKING`+`1 PARKING`/`1 PARKING H`/`1 PARKING K` (margin 5.0-10.0)
+   and `EL CAMINO DC`+`EL CAMINO` (margin 10.0, and `address_relation` says
+   `compatible` — the address signal actively votes the wrong way there). The
+   honest claim remains "0 wrong merges among auto-applied merges" only if the
+   band is widened until it swallows everything; at `margin <= 4.0` the claim is
+   a halving, not an elimination. The `PARKING` family is a generic-token defect
+   (`BRAND_1_PARKING` is also the largest overcount at 15 vs 6) and is a
+   different fix.
+2. **`containment_only` should not gate anything.** It is the shape of the
+   ordinary correct chain merge in this data.
+3. **Site 1 needs no veto on this evidence.** Whether to split
+   `_CORPORATE_SUFFIXES` in production is still undecided, but 0/242 wrong
+   removes the urgency this note originally claimed for it.
+
+#### Corrections to earlier versions of this note
+
+Both were caught by asking whether the process actually minimizes wrong merges,
+and both came from reporting counts without joining them to truth.
+
+1. **"A negative result for the three-valued merge policy."** Wrong. That
+   inferred "the band is mostly correct merges" from band size (84%) against the
+   pairwise wrong-merge rate (0.95%) — arithmetic, not measurement. Joined to
+   the labels, the correct conclusion is the opposite for `margin`.
+2. **"Target site 1 instead — 26.03% drop a `structure_marker`, the
+   parent/operating-entity shape by construction."** Unsupported, and measured
+   false: 0 of 242 collapses are wrong. This was a shape argument asserted from
+   the token vocabulary and never checked against a label — the same failure
+   mode TASK_INSTR-1's own deployment notes flag for PERF-1.
+3. **`margin <= 4.0`'s stated justification.** The brief calls it "the smallest
+   band containing both remaining must-split pairs". It is not: `HAKI
+   CONSULTING`/`HARIKA CONSULTING` (margin 2.5) is inside, `EL CAMINO DC`/`EL
+   CAMINO` (margin 10.0) is outside, and a band holding both covers 90.09% of
+   admissions. The threshold is now justified by its measured precision/recall
+   above rather than by that reasoning, and it remains a *candidate* — this note
+   supplies evidence, not a decision, and TASK_INSTR-1 forbids implementing
+   Apply/Suggest/Split.

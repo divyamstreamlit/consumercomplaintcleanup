@@ -56,6 +56,10 @@ from src.disambiguate import (
     lacks_distinctive_name_evidence,
     references_known_brand,
 )
+from src.brand_merge_decisions import (
+    DEFAULT_DECISIONS_PATH as DEFAULT_BRAND_MERGE_DECISIONS_PATH,
+    load_merge_decisions,
+)
 from src.entity_group_mapping import DEFAULT_MAPPING_PATH, load_approved_mapping
 from src.suggestions import suggest_for_row
 
@@ -465,11 +469,17 @@ def process_complaints_clustered(
     progress_callback=None,
     *,
     mapping_path: str = DEFAULT_MAPPING_PATH,
+    brand_merge_decisions_path: str = DEFAULT_BRAND_MERGE_DECISIONS_PATH,
 ) -> pd.DataFrame:
     """Run two-tier clustering pass first (Stage 0a/0b), then resolve location sub-clusters.
 
     Serves ROADMAP item 1 / TASK_B_clustering_pass.md.
     Runs resolution per sub-cluster instead of per row, eliminating redundant 18,048-row scans.
+
+    Stage 0a applies the narrow-margin merge veto (see cluster_records). A merge
+    it demotes leaves the two brands apart until a reviewer approves the pair in
+    `brand_merge_decisions_path`; absent that file every low-margin merge simply
+    stays unapplied, which is the safe direction on count data.
     """
     if progress_callback:
         progress_callback(0.10, "Extracting complaint records & normalizing names...")
@@ -486,7 +496,17 @@ def process_complaints_clustered(
     if progress_callback:
         progress_callback(0.30, "Clustering complaints into brand & location sub-clusters...")
 
-    clustered = cluster_records(records)
+    # Stage 0a's merge veto demotes narrow-margin merges to proposals rather
+    # than applying them; reviewer decisions come back through
+    # brand_merge_decisions. pending_merges is collected here so a caller can
+    # surface the queue (scripts/build_brand_merge_review_queue.py) -- it does
+    # not affect resolution, and an absent decisions file is a normal state.
+    pending_merges: list[dict] = []
+    clustered = cluster_records(
+        records,
+        merge_decisions=load_merge_decisions(brand_merge_decisions_path),
+        pending_merges=pending_merges,
+    )
     row_to_cluster = {c["row_id"]: c for c in clustered}
 
     # Step 2: Group records by sub_cluster for resolution
