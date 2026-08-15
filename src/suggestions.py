@@ -19,6 +19,7 @@ has no v1 suggestion family either — a recorded limitation, not an oversight.
 
 import re
 from dataclasses import dataclass
+from typing import Optional
 
 from rapidfuzz import fuzz
 
@@ -34,6 +35,7 @@ from src.disambiguate import (
     _house_numbers,
     _significant_tokens,
     _street_line,
+    build_registry_token_index,
 )
 
 _HOUSE_NUMBER_RANK = {"match": 0, "unavailable": 1, "mismatch": 2}
@@ -147,6 +149,8 @@ def suggest_for_row(
     reference_df,
     doc_freq: dict,
     limit: int = 3,
+    *,
+    registry_tokens: Optional[dict] = None,
 ) -> list[BranchSuggestion]:
     """Up to `limit` deterministic, address-ranked branch suggestions.
 
@@ -154,6 +158,15 @@ def suggest_for_row(
     src/pipeline.py's two call sites) — this module does not import or call
     src.aliases itself, so the same expanded name reaches both the row-level
     and clustered paths.
+
+    `registry_tokens` (build_registry_token_index(), keyed by entity_id) lets
+    a caller that already built it for disambiguate_by_address hand it down
+    here instead of it being rebuilt: this loop used to call
+    _significant_tokens(row.registered_name) fresh for every one of the
+    registry's rows on every call -- 124.9 ms of it, same defect shape (and
+    same fix) as disambiguate_by_address's Step 1 scan. Falls back to
+    building it here if not supplied, so this stays a drop-in for any
+    existing caller.
     """
     entered_parsed = parse_address(entered_address)
     if "StreetName" not in entered_parsed:
@@ -163,11 +176,14 @@ def suggest_for_row(
     if not input_tokens:
         return []
 
+    if registry_tokens is None:
+        registry_tokens = build_registry_token_index(reference_df)
+
     entered_numbers = _house_numbers(entered_parsed.get("AddressNumber"))
 
     scored = []
     for row in reference_df.itertuples(index=False):
-        ref_tokens = _significant_tokens(row.registered_name)
+        ref_tokens = registry_tokens[row.entity_id]
         _, is_exact = _distinctive_overlap(input_tokens, ref_tokens, doc_freq)
         if not is_exact:
             continue

@@ -4,6 +4,7 @@ import pandas as pd
 import pytest
 
 from src.clean_names import token_document_frequency
+from src.disambiguate import _significant_tokens, build_registry_token_index
 from src.suggestions import suggest_for_row
 
 
@@ -233,3 +234,52 @@ def test_rank_evidence_matches_pinned_format(real_reference_df, real_doc_freq):
         assert m is not None, s.rank_evidence
         addr_score = int(m.group(4))
         assert 0 <= addr_score <= 100
+
+
+def test_build_registry_token_index_maps_entity_ids_to_significant_tokens(real_reference_df):
+    registry_tokens = build_registry_token_index(real_reference_df)
+    assert registry_tokens[TATTE_ENTITY_ID] == _significant_tokens(
+        real_reference_df.set_index("entity_id").loc[TATTE_ENTITY_ID, "registered_name"]
+    )
+    assert registry_tokens[MAGIC_MAKER_ENTITY_ID] == _significant_tokens(
+        real_reference_df.set_index("entity_id").loc[MAGIC_MAKER_ENTITY_ID, "registered_name"]
+    )
+
+
+@pytest.mark.parametrize(
+    "lookup_name,entered_address",
+    [
+        ("Tatte Vaker", "Wisconsin Ave SE"),
+        ("Tatte Vaker", "3601 Wisconsin"),
+        ("Clyde's Georgetown", "3251 Prospect St NW"),
+        ("Compass Coffee", "1535 7th St NW"),
+        ("Wisconsin Bakery", ""),
+        ("", "Wisconsin Ave SE"),
+    ],
+)
+def test_precomputed_registry_tokens_match_the_built_in_path(
+    real_reference_df, real_doc_freq, lookup_name, entered_address
+):
+    registry_tokens = build_registry_token_index(real_reference_df)
+    baseline = suggest_for_row(lookup_name, entered_address, real_reference_df, real_doc_freq, limit=20)
+    precomputed = suggest_for_row(
+        lookup_name, entered_address, real_reference_df, real_doc_freq, limit=20,
+        registry_tokens=registry_tokens,
+    )
+    assert precomputed == baseline
+
+
+def test_registry_tokens_not_mutated_by_repeated_use(real_reference_df, real_doc_freq):
+    registry_tokens = build_registry_token_index(real_reference_df)
+    before = {k: set(v) for k, v in registry_tokens.items()}
+    for _ in range(3):
+        suggest_for_row(
+            "Tatte Vaker", "Wisconsin Ave SE", real_reference_df, real_doc_freq, limit=20,
+            registry_tokens=registry_tokens,
+        )
+    assert registry_tokens == before
+
+
+def test_blank_name_returns_empty_without_touching_registry_tokens(real_reference_df, real_doc_freq):
+    assert suggest_for_row("", "Wisconsin Ave SE", real_reference_df, real_doc_freq, registry_tokens=None) == []
+    assert suggest_for_row("Wisconsin Bakery", "", real_reference_df, real_doc_freq, registry_tokens=None) == []

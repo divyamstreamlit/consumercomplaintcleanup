@@ -360,7 +360,14 @@ def process_complaints(
         # when this row's confidence is exactly REVIEW; every other
         # confidence gets None in every sugg_* slot, never an empty run.
         suggestions = (
-            suggest_for_row(lookup_name, row.entered_address, reference_df, doc_freq, limit=NUM_SUGGESTIONS)
+            suggest_for_row(
+                lookup_name,
+                row.entered_address,
+                reference_df,
+                doc_freq,
+                limit=NUM_SUGGESTIONS,
+                registry_tokens=registry_tokens,
+            )
             if confidence == "REVIEW"
             else []
         )
@@ -512,9 +519,11 @@ def process_complaints_clustered(
 
     # Reviewer suggestions are computed per member below, from that member's
     # own entered name/address -- not derived from the representative's
-    # resolution, so this index is built once here rather than reused from
-    # process_complaints's own internal (and separately-scoped) doc_freq.
+    # resolution, so this index (and registry_tokens alongside it) is built
+    # once here rather than reused from process_complaints's own internal
+    # (and separately-scoped) doc_freq/registry_tokens.
     doc_freq = token_document_frequency(reference_df)
+    registry_tokens = build_registry_token_index(reference_df)
 
     resolved_rows = {}
     for key, members in subcluster_groups.items():
@@ -560,6 +569,7 @@ def process_complaints_clustered(
                     reference_df,
                     doc_freq,
                     limit=NUM_SUGGESTIONS,
+                    registry_tokens=registry_tokens,
                 )
             else:
                 member_suggestions = []
