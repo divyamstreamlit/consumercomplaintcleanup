@@ -7,7 +7,7 @@ results live in `ROADMAP.md` and `EVAL.md`. If this file and one of those
 disagree about whether something is done, this file is wrong by construction —
 it does not track that.
 
-**Verified against commit:** 3a2e04c
+**Verified against commit:** 6fc25a3
 
 ## Orientation
 
