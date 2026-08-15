@@ -2,8 +2,9 @@
 
 The recorded explanation for the embedding layer resolving 0 rows across all
 five Tier A eval sets is that the bottleneck is SELECTION, not RETRIEVAL
-(docs/NET2_TASKA_RESULTS_2026-07-25.md: recall@20 = 18/18 on
-api_test_cases.csv Bucket A, yet nothing resolves). That explanation has never
+(recall@20 = 18/18 on api_test_cases.csv Bucket A, yet nothing resolves --
+docs/NET2_TASKA_RESULTS_2026-07-25.md, removed in 3c9dbb3, recoverable with
+`git show 3c9dbb3^:docs/NET2_TASKA_RESULTS_2026-07-25.md`). That has never
 been tested directly. This script tests it by removing retrieval from the
 question entirely: the labeled-correct registry row is handed to the guardrail
 chain at rank 1, for free, and we count how many rows the guardrails then let

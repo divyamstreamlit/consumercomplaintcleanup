@@ -74,7 +74,8 @@ EMBED_BATCH_SIZE = 64
 
 # Candidates retrieved per unresolved row. Measured on api_test_cases.csv:
 # recall of the expected entity was 8/18 @ K=1, 15/18 @ K=5, and 18/18 @ K=20,
-# flat thereafter (see docs/NET2_TASKA_RESULTS_2026-07-25.md). Retrieval is a
+# flat thereafter (docs/NET2_TASKA_RESULTS_2026-07-25.md, removed in 3c9dbb3 --
+# `git show 3c9dbb3^:docs/NET2_TASKA_RESULTS_2026-07-25.md`). Retrieval is a
 # single matmul against a cached 26 MB matrix, so a wide K is essentially free;
 # the guardrails below, not the retrieval depth, are what keep this safe.
 EMBEDDING_TOP_K = 20
@@ -95,7 +96,7 @@ EMBEDDING_MIN_SIMILARITY = 0.60
 # model rates equally — it may never *rescue* one the model ranked worse.
 #
 # This is the embedding form of the rule the Foursquare net learned the hard
-# way (HANDOFF.md Key Discovery #2: only ever trust rank 1, never cascade into
+# way (HANDOFF.md Key Discovery #2 -- only ever trust rank 1, never cascade into
 # lower-ranked results). Cascading produced identical false positives here:
 # for "Anacostia Medical Supplies" the *correct* registry row ranked #1 at
 # 0.944 but was rejected by the name-evidence guard, whereupon the scan

@@ -176,7 +176,10 @@ Wrong-merge is still bounded, just no longer at 0%.
 
 Row 3's fixes (see its Notes cell) landed the same day they were reviewed, and
 the review found row 3's own writeup had overstated things — see
-`docs/TASK_B_COMPLETION_REPORT.md`'s "Corrections (2026-07-27)" section. Row 4
+`docs/TASK_B_COMPLETION_REPORT.md`'s "Corrections (2026-07-27)" section
+(removed in 3c9dbb3; `git show 3c9dbb3^:docs/TASK_B_COMPLETION_REPORT.md`).
+The correction itself is restated in full below, so the trade is legible
+without retrieving that file. Row 4
 is the re-measurement after the fixes, and it must be read as a trade, not a
 win:
 

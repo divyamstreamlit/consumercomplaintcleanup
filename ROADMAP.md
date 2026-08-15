@@ -1,7 +1,11 @@
 # Roadmap — OAG Entity Cleaner
 
 Decided 2026-07-26. Supersedes the scope assumptions in `AUTOPSY_2026-07-26.md` §5,
-and with it the eight `HANDOFF_*.md` files.
+and with it the eight `HANDOFF_*.md` files. Those, and the rest of
+`docs/archive/`, were deleted from the working tree in 3c9dbb3 once they were
+superseded — git is their archive: `git show 3c9dbb3^:docs/archive/HANDOFF.md`,
+or `git show 3c9dbb3^ --stat` for the full list. `AUTOPSY_2026-07-26.md` quotes
+the two that still matter (`HANDOFF_GOAL3.md`, `HANDOFF_NET2.md`) directly.
 Read the autopsy for *why* the project circled; read this for what it is now.
 
 ---
@@ -284,8 +288,10 @@ already achieves so a score can mean something. Still open for
   losses in §3, more build sessions ahead) was made and overruled.
 
 *Decided 2026-07-27, after a review of the Task B completion report found it
-overstated results (see `docs/TASK_B_COMPLETION_REPORT.md`'s "Corrections"
-section and `EVAL.md` scoreboard row 4).*
+overstated results (`docs/TASK_B_COMPLETION_REPORT.md`'s "Corrections"
+section — removed in 3c9dbb3, recoverable with `git show
+3c9dbb3^:docs/TASK_B_COMPLETION_REPORT.md` — and `EVAL.md` scoreboard row 4,
+whose own notes carry the correction).*
 
 - **Item 6, embedding layer as a clustering merge criterion — closed
   2026-07-27, negative result. The layer is kept, not deleted.** Measured:
