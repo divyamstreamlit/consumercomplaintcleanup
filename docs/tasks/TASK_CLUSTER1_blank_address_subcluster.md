@@ -288,18 +288,64 @@ they gain their correct id purely because a blank sibling stopped vetoing them:
 
 **Determinism gate: PASS** (two runs, byte-identical).
 
-### The honest caveat on this design
+### What the deleted branch was actually buying — measured
 
-Removing the attachment means an address-less row in a **single-location**
-brand no longer inherits that location's `entity_id`. On the current label set
-that costs nothing — measured, zero rows lost an entity — because the
-sub-clusters where a blank row attached were precisely the ones that then
-tripped the disagreement guard and lost everything anyway. **On other data it
-could cost something**, and that is an accepted trade, not an oversight: the
-row genuinely has no location evidence, and `EVAL.md` treats a higher
-unknown-bucket rate as honest. The signal to watch is unknown-bucket rate
-(+0.18pp here); if a future run shows it climbing sharply, that is worth a
-note, not a revert.
+The obvious worry is that removing the attachment strands address-less rows
+that used to inherit a resolution. Measured on the 1,605-row Tier B set, it
+strands nobody, because **the branch never delivered a resolution to anyone**:
+
+| | rows |
+|---|---:|
+| total rows | 1,605 |
+| address-less (`is_blank_addr`) | 105 |
+| — already pooled into `UNKNOWN` (brand had 0 or 2+ known locations) | 102 |
+| — **attached to a located sub-cluster by the deleted branch** | **3** |
+| of those 3, how many held an `entity_id` in the before-run | **0** |
+
+The branch fires only when a brand has *exactly one* known location, which on
+this data is 3 rows out of 105. Each of those 3 sat in a two-member
+sub-cluster, paired 1:1 with the addressed row it destroyed:
+
+| address-less row | its addressed sibling | sibling before → after |
+|---|---|---|
+| `R00159` Clarity Healthcare Services L.L.C. (`0 AVE NW`) | `R00158` | none → `B451f28979a32` |
+| `R00659` Page Southerland Page (`0 NW`) | `R00660` | none → `Be8b7f9512c71` |
+| `R00887` Story District (`0 - NE`) | `R00888` | none → `B8ab3bd6c2a7c` |
+
+(Their addresses are corrupted stubs — `0 AVE NW` and friends — which is why
+they parse as uncertain.) In the before-run the address-less row held nothing
+**and** its sibling held nothing. After the fix the address-less row still
+holds nothing — it moves to `UNKNOWN`, having lost a resolution it never had —
+and the sibling holds its correct id. On this dataset the branch was 100% harm
+and 0% benefit. "Zero rows lost an entity" is not luck; it is arithmetic.
+
+### When the branch *could* deliver something, and why that is not a loss
+
+It is worth knowing the one shape where the attachment survives long enough to
+hand over an id, because it explains why this is not a real trade.
+
+An attached address-less row usually resolves to `None` on its own, and
+`None != <rep's id>` is a disagreement, which blanks the whole sub-cluster. So
+the attachment self-destructs — *unless the row escapes the spot check*. The
+spot check samples `members[1:1+spot_check_sample_size]`, i.e. positions 2–4
+(`src/pipeline.py:566–567`). A blank row at position 5 or later is never
+independently resolved, never registers a disagreement, and silently inherits
+the representative's `entity_id`.
+
+So the benefit case is: a sub-cluster with **five or more** members, in a
+single-location brand, where the address-less rows happen to fall late in input
+file order. And what it delivers there is an inherited location for a row with
+no location evidence, which the spot check by construction never checked.
+
+That is precisely what the Tier A labels say must not happen — C133, C317 and
+C318 are `franchise_ambiguity` / `disjunctive_address` rows expected at REVIEW
+(see "Rejected alternatives"). **The only thing this change can cost is an
+unverified inheritance the eval sets classify as wrong.** Removing it is a
+correctness improvement, not a trade against one.
+
+The signal to watch is still the unknown-bucket rate (+0.18pp here), which
+`EVAL.md` describes as "honest, not necessarily bad". If a future run shows it
+climbing sharply, that is worth a note — not a revert.
 
 ---
 
