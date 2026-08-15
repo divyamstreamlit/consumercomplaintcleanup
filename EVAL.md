@@ -947,3 +947,133 @@ justify the track's first non-byte-identical change to its hottest path.
 remaining cost, and **never profiled at all** — with a finer-grained timer
 than `bench_pipeline.py`'s function-level wrapping. It is worth roughly twice
 what PERF-4 is worth, and nothing in this note touches it.
+
+> **Done 2026-08-15 — and it is worth more than "roughly twice".** See the
+> next subsection. A validated prototype takes the clustered run from 128.1s
+> to 77.0s with **byte-identical output**, i.e. it clears the gate PERF-4
+> cannot. PERF-4 stays parked; this supersedes it as the live opportunity.
+
+---
+
+### Investigation notes — `disambiguate_by_address` profile, 2026-08-15 (not a scoreboard row)
+
+**Status: prototype measured, nothing landed. No code in `src/` changed.** No
+Tier A capture, no Tier B run, no scoreboard row — this does not meet Rule 1's
+bar and must not be read as a completed change. What it does have, which the
+PERF-4 note above does not, is a **byte-identical end-to-end diff**.
+
+Reproduce with `.venv/bin/python -u scripts/profile_disambiguate.py` (add
+`--ablate` to skip the cProfile pass). It captures the 701 real
+`(name, address)` argument pairs from a live clustered run, caches them, and
+replays them offline so the profile can be re-run without paying 129s a time.
+
+**Why this sat unexamined for four scoreboard rows.** `bench_pipeline.py`
+wraps whole functions, so this cost was visible only as one opaque
+88.5 ms/call number. Going inside it took a different tool, not more thought.
+
+**Where the 62s goes.** Replay reproduces the bench exactly (62.3s,
+88.9 ms/call). Top of the cProfile, by `tottime`, 2.1x instrumentation
+overhead:
+
+| | ncalls | tottime |
+|---|---:|---:|
+| `pandas/arrow/array.py:819(__iter__)` | 67,905,354 | 32.0s |
+| `_distinctive_overlap` | 11,316,096 | 26.9s |
+| `disambiguate_by_address` itself | 701 | 12.3s |
+| `re.Pattern.sub` | 66,021,996 | 11.5s |
+| `is_generic_token` | 65,625,469 | 11.1s |
+| `_strip_trailing_possessive` | 65,603,814 | 8.3s |
+
+Effectively all of it is **Step 1** — the scan over all 18,048 registry rows
+that finds distinctive-token candidates. 627 of the 701 calls reach it
+(the rest exit on the blank-name/blank-street or disjunctive-address guards),
+giving 627 x 18,048 = 11.3M `_distinctive_overlap` calls.
+
+**Three separable defects, all of them the "recompute an invariant" shape that
+rows 9-12 fixed at the outer level.** Cumulative ablation of the Step 1 scan
+(`--ablate`), 68.8s down to 9.8s:
+
+| Change | After | Saved |
+|---|---:|---:|
+| v0 as shipped | 68.8s | — |
+| **(a)** iterate the token dict, no namedtuples | 33.7s | **-35.0s** |
+| **(b)** hoist input-side loop invariants | 21.9s | **-11.8s** |
+| **(c)** precompute registry side once per run | 9.8s | **-12.1s** |
+
+- **(a) is the biggest single item in the whole PERF track, and it is not an
+  algorithm change at all.** The loop reads exactly one field —
+  `row.entity_id` — but `reference_df.itertuples(index=False)` builds a
+  7-field namedtuple per row, and six of those columns are Arrow-backed
+  strings (pandas 3.x default dtype), so every row pays six arrow->Python
+  conversions. 6 x 11.3M = 67.9M of them, which is the 32s at the top of the
+  profile. `registry_tokens` is already keyed by `entity_id`, so iterating it
+  directly skips all of it; the few rows that survive Step 1 get materialized
+  from a `reference_by_id` dict (`process_complaints` already builds one).
+- **(b)** `stripped_input` and `distinctive_input` inside `_distinctive_overlap`
+  depend only on the entered name, but are rebuilt once per registry row —
+  18,048 times per call instead of once.
+- **(c)** `stripped_ref` and `distinctive_ref` are pure functions of the
+  registry and `doc_freq`, so they are **run**-invariant, not just call-
+  invariant: 18,048 computations per run instead of 11.3M. This is exactly
+  the `registry_tokens`/`phrase_index` pattern from rows 10-11, one level
+  deeper — the same defect the track has now found four times.
+
+Together these are most of the 66.0M `re.sub` and 65.6M `is_generic_token`
+calls in the profile.
+
+**Prototype result — this is the number that matters:**
+
+| | wall clock | output |
+|---|---:|---|
+| baseline, full clustered run | 128.1s | — |
+| prototype (a)+(b)+(c) | **77.0s** | **byte-identical CSV** |
+
+Also verified at the function level: all 701 replayed calls return
+`DisambiguationResult` objects equal to the current implementation's, 0
+mismatches. The new once-per-run index costs 0.10s to build.
+
+**Why this outranks PERF-4.** It saves ~51s where PERF-4 saves ~33s, it is
+contained to `disambiguate.py` plus one new index threaded through
+`pipeline.py` (versus restructuring `process_complaints`'s row loop into two
+phases), and it is **equivalent by construction** — pure hoisting and a
+cheaper iteration over the same data, no scorer swap — so it keeps the
+byte-identical gate that has governed every row of this track. PERF-4's
+50-row tie-order deviation has no counterpart here.
+
+**Open items before this can land:**
+
+1. **Not integrated, and the prototype is a copy, not a diff.**
+   `disambiguate_fast` was written as a standalone replica to measure the
+   ceiling; landing it means editing `_distinctive_overlap` and
+   `disambiguate_by_address` in place, keeping the build-it-yourself fallback
+   every optional index in this codebase has (`if x is None: x = build_x(...)`).
+2. **`_distinctive_overlap` has four other callers.** The prototype inlined
+   it, which a real change cannot do unilaterally:
+   `lacks_distinctive_name_evidence` (`disambiguate.py:657`),
+   `references_known_brand` (`disambiguate.py:702`), `suggest_for_row`
+   (`suggestions.py:187`), plus `tests/test_disambiguate.py:204` and two
+   `scripts/` probes. The (b)/(c) hoists change what the function is *given*,
+   not what it computes, so the clean shape is optional precomputed
+   parameters with the usual `None` fallback — same as every index in rows
+   9-12 — rather than a new function or an inlined copy.
+3. **The empty-`exact_shared` phrase-rescue call is a constant.** When
+   `exact_shared` is empty the shipped code still calls
+   `is_sole_brand_phrase(set(), ...)` once per registry row; its result cannot
+   depend on the row. The prototype preserved that call to stay equivalent,
+   but it should be hoisted (or proven always-False) rather than copied.
+4. **Rule 1 still applies.** Byte-identical output on the Tier B set is
+   necessary, not sufficient: the five Tier A sets and a scoreboard row are
+   required before this counts as landed.
+5. **This does not exhaust the function.** 9.8s of Step 1 scan remains, and it
+   is still an 18,048-row scan per call — an inverted index from token to
+   candidate entity_ids would make it sublinear. That is an algorithm change
+   with real equivalence risk, and it is not what any of the above is.
+
+**`suggest_for_row` (21.8s, 16.9%) has defect (a) verbatim.**
+`suggestions.py:184-190` runs the same `reference_df.itertuples(index=False)`
+scan over all 18,048 rows, reads only `row.entity_id` to look up
+`registry_tokens[...]`, and touches `row.address_line1` only for the rows that
+pass the `is_exact` filter — the identical arrow-conversion waste, in a
+function row 11 already visited for a different defect. Not measured here, but
+the same fix applies and it is the obvious companion to this work. That would
+put the two remaining large costs of the run in scope for one coherent change.

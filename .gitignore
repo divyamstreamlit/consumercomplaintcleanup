@@ -11,3 +11,6 @@ data/cache/
 .claude/settings.local.json
 # Pipeline output belongs in output/; these are stray runs that landed at root.
 *_CLEANED*.csv
+
+# Regenerable capture cache for scripts/profile_disambiguate.py (129s to rebuild).
+scripts/.disambig_calls.json
