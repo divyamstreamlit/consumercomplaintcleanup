@@ -2,8 +2,9 @@
 
 `entity_id` used to be a row number: `[f"B{n:05d}" for n in range(1, len(rows) + 1)]`.
 That made the id mean "position in the file", not "this business". Rebuilding
-the registry with a different row set — roadmap item 3 adds 36,999 rental
-housing rows — shifted every id, and every label file (five Tier A sets, the
+the registry with a different row set — the rental-housing rebuild (roadmap
+item 3, attempted 2026-07-28, dropped 2026-08-15) would have added 36,999 rows
+— shifted every id, and every label file (five Tier A sets, the
 frozen Tier B labels, and the hardcoded ids in tests) then pointed at a
 different company. The failure mode is the dangerous kind: nothing errors, the
 evals just report a collapse that is really a renumbering.
@@ -34,8 +35,11 @@ import re
 # with an existing one can therefore take the base id and bump the existing row
 # to `-2` — silently changing the id this module exists to keep stable.
 #
-# Measured, not assumed: at 8 hex digits, simulating roadmap item 3 (adding
-# 36,999 rental-housing rows and fully reordering the file) changed 2 of 16,080
+# Measured, not assumed: at 8 hex digits, simulating the largest rebuild this
+# registry has ever faced (roadmap item 3's 36,999 rental-housing rows plus a
+# full reorder of the file — since dropped, but it remains the stress case that
+# sized this constant, so do not shrink _DIGITS on the grounds that it is no
+# longer planned) changed 2 of 16,080
 # existing ids that way. At 12 it changes none — 48 bits puts the expected
 # number of colliding pairs at ~5e-6 for a 53k-row registry.
 _DIGITS = 12

@@ -1,15 +1,23 @@
 """Central configuration: thresholds and shared constants.
 
-Threshold values are placeholders pending empirical tuning against a labeled
-evaluation set (see README "Limitations & next steps" / plan follow-up work).
+Threshold values were originally written as placeholders pending empirical
+tuning against a labeled evaluation set.
 
 CAUTION (verified 2026-07-26): every figure quoted in the comments below was
 measured against an earlier ~2,000-row registry. The registry in
 data/reference/dc_businesses.csv now holds 18,048 rows and the counts have
 moved by roughly an order of magnitude. Each block below has been corrected
-in place; the *values* have not been changed. Recalibration is ROADMAP.md
-item 4. Do not trust a document-frequency claim in this file that is not
-dated 2026-07-26.
+in place; the *values* have not been changed. Do not trust a
+document-frequency claim in this file that is not dated 2026-07-26 or later.
+
+STATUS 2026-08-15: recalibration is **no longer a scheduled roadmap item**.
+ROADMAP item 4 (recalibrate GENERIC_TOKEN_MIN_ROWS) was dropped together with
+item 3 (rebuild the registry with rental housing) — the registry is staying at
+18,048 rows, and the measured margins at that size are wide (see
+GENERIC_TOKEN_MIN_ROWS below). Read "pending tuning" in the comments that
+follow as "settled at this registry size", not as scheduled work. If the
+registry is ever rebuilt, re-derive these from freshly measured document
+frequencies rather than adjusting them by argument.
 """
 
 # rapidfuzz match-score cutoffs (0-100 scale) for classify_match in clean_names.py
@@ -51,7 +59,10 @@ ADDRESS_TIE_GAP = 5  # score gap below which two candidate locations are still c
 # ROADMAP item 3 (including rental-housing rows) was reverted the same day
 # it landed — see ROADMAP.md and EVAL.md scoreboard — so the "50, for the
 # larger 57,000-row registry" calibration this floor briefly had no longer
-# applies either; reverted to 15 alongside the registry.
+# applies either; reverted to 15 alongside the registry. Item 3 was then
+# DROPPED outright 2026-08-15, and with it ROADMAP item 4 (recalibrate this
+# floor): no registry-size change is coming, so this value is settled, not
+# a placeholder awaiting tuning. Re-derive it only if the registry is rebuilt.
 GENERIC_TOKEN_MIN_ROWS = 15
 
 # DC neighborhood/place names are a second, distinct source of false brand
@@ -63,8 +74,9 @@ GENERIC_TOKEN_MIN_ROWS = 15
 # in 83 distinct names and is already generic by frequency alone, as are
 # DUPONT 37, WASHINGTON 282, CAPITOL 128. The list is now mostly redundant
 # rather than wrong — it still earns its place on the genuinely rare ones
-# (SHAW 12, PETWORTH 3), which do sit under the floor. Kept as-is; whether
-# it survives recalibration is ROADMAP.md item 4.
+# (SHAW 12, PETWORTH 3), which do sit under the floor. Kept as-is — the
+# recalibration that would have revisited it (ROADMAP item 4) was dropped
+# 2026-08-15, so this list is settled at the current registry size.
 #
 # This is a complete, externally-defined list (DC's named
 # neighborhoods), the same kind of systematic fix as the USPS state-name
@@ -97,7 +109,8 @@ DC_NEIGHBORHOOD_WORDS = {
 #   STREET 199 · HOME 132 · HOUSE 106 · AVENUE 48 · WORKS 38 · PLACE 33
 #   -> already generic by frequency; the list adds nothing for these
 #   WORK 13 -> under the floor; this is the only entry still doing work
-# Kept as-is pending ROADMAP.md item 4.
+# Kept as-is. ROADMAP item 4, which would have revisited this, was dropped
+# 2026-08-15 — settled at the current registry size, not pending.
 COMMON_NONBRAND_WORDS = {
     "STREET", "AVENUE", "PLACE", "WORK", "WORKS", "HOME", "HOUSE",
 }

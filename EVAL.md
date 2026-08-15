@@ -260,8 +260,9 @@ is bit-for-bit identical across the migration, which is the evidence that
 claim is true rather than merely asserted.
 
 *What changed.* `entity_id` was a row number —
-`[f"B{n:05d}" for n in range(1, len(bbl_new) + 1)]`. Roadmap item 3 adds 36,999
-rental-housing rows, which would have shifted every id while all five Tier A
+`[f"B{n:05d}" for n in range(1, len(bbl_new) + 1)]`. Roadmap item 3 would have
+added 36,999 rental-housing rows (that item was dropped 2026-08-15; the hazard
+it illustrates applies to any registry rebuild), shifting every id while all five Tier A
 sets, `cluster_labels_v1.csv` and 76 hardcoded ids in tests kept pointing at
 the old numbers. Nothing would have errored; the evals would simply have
 reported a collapse that was really a renumbering. Ids are now
@@ -293,10 +294,12 @@ property; 211 unit tests pass.
 labels after the migration produced 660 brands where row 1 recorded 658 — the
 distractor sample was ordered by `entity_id`, so re-keying silently reselected
 it. Fixed by ordering on name + address; the builder no longer depends on how
-the registry is keyed at all. **Roadmap item 3 will still change this label
-set** — it is derived from the registry, and adding 36,999 rows changes what
-there is to sample. That is rule 5 working as intended, not a bug: item 3
-starts a new block.
+the registry is keyed at all. *An earlier version of this note warned that
+**roadmap item 3 will still change this label set** — it is derived from the
+registry, and adding 36,999 rows changes what there is to sample, so item 3
+would start a new block. **Item 3 was dropped 2026-08-15**; no registry-size
+change is coming, so no new block is pending on that account. The rule-5
+reasoning stands for any future registry rebuild.*
 
 *Stale caches deleted*, not rewritten: `data/cache/registry_embeddings*`. The
 embedding cache stores a parallel id list and checks freshness with a hash of
@@ -914,27 +917,39 @@ retired experiment, not a plan.** An earlier version of this note reasoned
 that a larger registry would raise the payoff. The 57,516-row pool referenced
 in Block 3 above (and in the deleted `RECOMMENDATIONS.md` — see `ROADMAP.md`'s
 header for where it went) came from a **housing-data integration that was
-attempted and reverted** (`ROADMAP.md`, item 3) — Tier A
-collapsed to 14/21, 60/90, 32/50, root-caused to `GENERIC_TOKEN_MIN_ROWS = 15`
-being calibrated for ~18k rows. Two things follow:
+attempted and reverted** (`ROADMAP.md`, item 3) — Tier A collapsed to
+14/21, 60/90, 32/50. *Correction, 2026-08-15:* an earlier version of this note
+root-caused that collapse to `GENERIC_TOKEN_MIN_ROWS = 15` being calibrated for
+~18k rows. That is **not** the root cause. Direct tracing attributed it to
+WRatio candidate ranking degrading in the larger, more heterogeneous pool
+(`"Target on 14th"` ranking `Bet on Gaming Holdings DC, LLC` above Target), and
+the threshold story was itself an artifact of `normalize_name` not splitting on
+"/" — see `ROADMAP.md` item 4 for the re-measured doc-frequencies. Two things
+follow:
 
-- Housing reinclusion is deferred post-launch and its blocker is **threshold
-  recalibration (est. 3-5 days), not speed**. `RECOMMENDATIONS.md` had listed
-  "optimize performance" as a precondition for housing; that dependency does
-  not survive contact with the actual failure history, and was one of the
-  reasons that document was deleted.
+- **Housing reinclusion is dropped, not deferred** (`ROADMAP.md` item 3,
+  2026-08-15), and its blocker was never speed *or* threshold recalibration —
+  it is candidate ranking at scale. `RECOMMENDATIONS.md` had listed "optimize
+  performance" as a precondition for housing; that dependency does not survive
+  contact with the actual failure history, and was one of the reasons that
+  document was deleted.
 - Measured scaling, 200 queries against a 3x-replicated registry: 18,048
   choices -> extract 4.97s / cdist 1.01s (4.9x); 54,144 choices -> extract
   15.37s / cdist 3.01s (5.1x). Both paths scale **linearly** and the ratio is
   flat. So a bigger registry does not make `cdist` relatively better — it
   just makes the same 5x multiple worth more in absolute seconds.
 
-The one thing that argues for doing it *later* rather than never: if housing
-ever does return, `fuzzy_match`'s scoring is getting recalibrated and Tier A
-re-baselined anyway. That is the moment when the byte-identical gate is
-already being broken deliberately and the 50-row tie-order delta costs
-nothing. Spending that gate now, for 33 seconds, on a registry that is not
-growing, is the expensive version of the same change.
+The one thing that argued for doing it *later* rather than never: if housing
+ever returned, `fuzzy_match`'s scoring would be getting recalibrated and Tier A
+re-baselined anyway — the moment when the byte-identical gate is already being
+broken deliberately and the 50-row tie-order delta costs nothing.
+
+**That argument expired 2026-08-15.** Housing (item 3) is dropped, so the free
+moment it was waiting for is not coming. PERF-4 no longer has a cheap window to
+ride in on; landing it means spending the byte-identical gate deliberately, on
+its own merits, for 33s on an unattended batch job. That is a call for the
+project owner, and the honest framing is now **"probably never"** rather than
+"later" — the evidence stays banked either way.
 
 **Recommendation as of 2026-08-15: PERF-4 is investigated and parked, not
 rejected.** The idea works, the speedup is real and reproducible, and the
@@ -1086,3 +1101,72 @@ inlined replica measured above: keeping `_distinctive_overlap` a real function
 with its four other callers intact costs 3.5s (80.5s rather than 77.0s), and
 the brief takes that trade deliberately. The 80.5s figure was validated
 end-to-end, byte-identical, before the brief was written.
+
+---
+
+### Investigation notes — path agreement (ROADMAP item 2's signal), 2026-08-15 (not a scoreboard row)
+
+**Not a scoreboard row: no code in `src/` changed.** This measures an existing
+acceptance signal that had never been run. Reproduce with
+`.venv/bin/python -u scripts/eval_path_agreement.py` (add `--show-rows` for the
+disagreeing rows).
+
+**What this is, and what it is not.** ROADMAP item 2 states its signal as: the
+five Tier A sets driven through cluster→resolve produce the same `entity_id`
+per row as the row pipeline does. That is a **different check from Tier A**, and
+both `EVAL.md` and `ROADMAP.md` say so — Tier A runs the *unchanged row
+pipeline* against the labels as a regression tripwire and says nothing about the
+clustered path. Every scoreboard row from 0 to 13 records Tier A; none of them
+records this. It had been an unmeasured acceptance criterion since 2026-07-26.
+
+| set | rows | entity agree | confidence agree |
+|---|---:|---:|---:|
+| `eval_dirty_cases_1` | 45 | 45/45 (100%) | 45/45 |
+| `eval_dirty_cases_2` | 45 | 44/45 (98%) | 44/45 |
+| `eval_dirty_cases_3` | 21 | 20/21 (95%) | 20/21 |
+| `adversarial_cases_codex_3` | 90 | 90/90 (100%) | 90/90 |
+| `adversarial_cases_codex_4` | 50 | 50/50 (100%) | 50/50 |
+| **total** | **251** | **249/251 (99%)** | **249/251** |
+
+Raw agreement alone would not have been worth much — clustering deliberately
+resolves one representative per sub-cluster and propagates, so it is *expected*
+to differ somewhere. The script therefore scores each disagreement against the
+labels to say which path is right. Both disagreements go the same way:
+
+| set | id | entered name | row path | clustered path |
+|---|---|---|---|---|
+| `eval_dirty_cases_2` | C105 | "the Starbucks near GWU" | `Bfd243913708d`, HIGH | none, REVIEW |
+| `eval_dirty_cases_3` | C319 | "Trader Joe's" | `B030720a98c8f`, HIGH | none, REVIEW |
+
+**Zero wrong merges, and the clustered path never invents an id the row path
+did not have.** It loses correct answers, in the conservative direction, and
+the representative's answer survives in `suggested_entity_id` so a reviewer
+still sees it. One root cause for both:
+
+> Stage 0b keys a sub-cluster by standardized address, and rows whose *own*
+> address is unusable get filed under a sibling's key. `C133`'s address is
+> "Massachusetts Ave NE or H St NE" and `C317`'s is "701 Monroe St or 1914 14th
+> St NW" — disjunctive, which `disambiguate_by_address` refuses outright via
+> `_DISJUNCTIVE_ADDRESS_RE`; `C318`'s is blank. Each joined the sub-cluster
+> keyed by the one sibling that *did* have a clean address, then failed to
+> resolve on its own, tripping the spot-check disagreement guard — which blanks
+> `entity_id` for **every** member, including the row that was right.
+
+The guard is doing its job; the defect is upstream of it, in what Stage 0b is
+willing to admit to a location sub-cluster. A row with no parseable address of
+its own carries no location evidence and should not inherit a sibling's key.
+Second-order, visible in the same two cases: the Stage 0a brand key absorbed a
+descriptor — `BRAND_STARBUCKS NEAR UNION STATION` also contains "the Starbucks
+near GWU", two different locations under one brand cluster.
+
+**Verdict: the signal passes as stated** — 99%, zero wrong merges, failures in
+the safe direction — **but it is not clean**, and the cause above is a live
+defect rather than noise. Item 2's `entity_id`-agreement criterion is met; the
+sub-cluster admission rule is now the open follow-up.
+
+*One caveat on the script itself, recorded because it produced a wrong answer
+first:* pandas compares object columns element-wise and `None == None` is
+`False` there, so normalizing unresolved ids to `None` reported every
+both-paths-declined row as a disagreement (81 false positives on the first run).
+`scripts/eval_path_agreement.py` uses an explicit `"(none)"` sentinel instead.
+Any future path comparison in this repo has the same trap.

@@ -30,10 +30,12 @@ revives it wholesale:
   corpus; §5.1 invokes a `similarity()` that does not exist and a `.name`
   attribute that is not what `find_colocated_businesses` returns. Neither
   shell command in §2.1 or §4.1 ran as written.
-- **Most of the rest was already done or is covered better here** — §1.2
-  (housing) by item 3, §5.2 (threshold calibration) by item 4, §4.2
-  (clustering validation set) by `data/eval/cluster_labels_v1.csv` and the
-  Open question below it.
+- **Most of the rest was already done, covered better here, or since dropped**
+  — §1.2 (housing) and §5.2 (threshold calibration) were items 3 and 4, both
+  **dropped 2026-08-15 as out of scope** (see below); §4.2 (clustering
+  validation set) by `data/eval/cluster_labels_v1.csv` and the Open question
+  below it. Do not revive §1.2 or §5.2 from the deleted file — the decision
+  against them is newer than it is.
 
 Two items in it were real, unstarted, and are not covered elsewhere; they are
 worth reviving *as ideas*, from the git history above rather than from memory:
@@ -107,85 +109,146 @@ per row. This is a distinct check from Tier A, which runs the *unchanged* row
 pipeline as a regression tripwire; do not conflate them. Also: one resolution per
 sub-cluster instead of per row removes redundant 18,048-row scans at 0.28s each.
 
-**3. Rebuild the registry with rental housing included.**
-`scripts/build_reference_from_bbl.py` excludes `Housing: Residential` (31,820)
-and `Housing: Transient` (5,179) — **36,999 rows, 54% of all active DC business
-licenses**, against the 18,048 that were kept. CTR is Consumer and *Tenant*
-Response, so the tenant half of the named audience is exactly what was filtered
-out. Unlike the national-brand gap, this data is already on disk.
-*Outcome:* tenant complaints resolve at all. Landlord as brand, building as
-location — the two-tier design's best-fitting case.
-*Signal:* a tenant complaint naming a building resolves to a licensed rental
-entity; brand clusters aggregate across a landlord's portfolio.
-**Must precede item 4**, or thresholds get recalibrated twice against two
-different registries.
-**Blocked on the `entity_id` re-key below — do not start this without it.**
+**Signal measured 2026-08-15 — `scripts/eval_path_agreement.py`, first time this
+was run.** It had been a stated acceptance signal with no recorded result either
+way since 2026-07-26. **249/251 rows agree (99%)**, per set: 45/45, 44/45, 20/21,
+90/90, 50/50. Confidence agrees on the same 249.
 
-**Completed then reverted, both 2026-07-28.** Landed same-day as above, then
-re-verified per `EVAL.md`'s standard (which the landing session skipped) and
-found to regress Tier A hard: 44/45,45/45,21/21,84/90,46/50 → 29/45,25/45,
-14/21,60/90,32/50. Root cause was **not** housing-specific — direct tracing
-showed WRatio candidate ranking losing to short/generic-shaped names in the
-larger, more heterogeneous 57,516-row pool regardless of subtype (e.g.
-`"Target on 14th"` ranked `Bet on Gaming Holdings DC, LLC` over Target). The
-registry was reverted to its 18,048-row, non-housing state (also cleaning up
-~16,033 exact-duplicate rows discovered along the way, an unrelated defect
-in `build_reference_from_bbl.py`'s incremental-merge design — it reads the
-*current* file as a base and only ever adds, so any re-run risks re-adding
-rows already present). Docstring and `SOURCE.md` reverted to match. Item 3
-is **open again** — see `EVAL.md` scoreboard blocks 3–4 for full numbers.
-The underlying tenant-complaint gap this item was meant to close is real and
-undone; a future attempt should budget for re-verifying Tier A *before*
-calling it complete, and account for the WRatio-at-scale problem surfaced
-here independent of housing content.
+Both disagreements run the same way — the clustered path *loses* a row the row
+path resolved correctly, demoting a HIGH to REVIEW with no `entity_id`
+(`C105` "the Starbucks near GWU", `C319` "Trader Joe's"). Neither is a wrong
+merge, and the representative's answer survives in `suggested_entity_id`, so
+a reviewer still sees it. One root cause, and it is worth fixing rather than
+tolerating:
 
-**4. Recalibrate the generic-token floor.**
-`GENERIC_TOKEN_MIN_ROWS = 15` is documented as calibrated against a "~2,000-row
-registry" where "CVS x3 sits comfortably below this floor." Against the actual
-18,048-row registry: CVS 47, 7/ELEVEN 48/27, SUBWAY 22, SAFEWAY 15 — all
-classified **generic**, i.e. not distinctive name evidence, which is what
-`lacks_distinctive_name_evidence` rests on. CVS is the README's headline example.
-*Outcome:* real multi-location brands stop being treated as vocabulary.
-*Signal:* named brands classify distinctive; per-row eval diff shows no
-regressions. This is not a placeholder needing tuning — its stated basis is false.
-**Still open, 2026-07-27 — do not read this as fixed.** A bug of exactly this
-shape (a flat "appears in ≥N names" test conflating FREQUENT with GENERIC, and
-misclassifying real brands as generic vocabulary) was found and fixed today,
-but in a *different* function: `compute_corpus_generic_tokens`
-(`src/clustering.py`), which feeds Stage 0a brand clustering (see item 1 and
-`EVAL.md` scoreboard row 4). `GENERIC_TOKEN_MIN_ROWS` in `src/config.py` —
-what this item names — is untouched, still 15, and still feeds
-`lacks_distinctive_name_evidence` in `clean_names.py` behind `disambiguate.py`
-and the row-level `process_complaints()` resolver, i.e. behind all five Tier A
-eval sets. **This is the single most likely misreading of today's work: the
-clustering-side floor was fixed, the resolution-side floor named by this item
-was not touched. Item 4 remains open.**
+> Stage 0b keys a sub-cluster by a standardized address, and rows whose own
+> address is **unusable** get filed under a sibling's key. `C133`'s address is
+> "Massachusetts Ave NE or H St NE" and `C317`'s is "701 Monroe St or 1914 14th
+> St NW" — disjunctive, which `disambiguate_by_address` explicitly refuses;
+> `C318`'s is blank. Each landed in the sub-cluster keyed by the *one* sibling
+> with a clean address, then failed to resolve on its own, tripping the
+> spot-check disagreement guard — which blanks `entity_id` for **every** member,
+> including the row that was right.
 
-**Completed 2026-07-28**: Adjusted `GENERIC_TOKEN_MIN_ROWS` to 50 to properly reflect the larger 57,000-row registry. Also updated unit tests to correctly model enough variance to clear this new threshold. Item 4 is closed.
+So the guard is behaving as designed; the defect is upstream, in what Stage 0b
+is willing to put in one sub-cluster. A row with no parseable address of its own
+is not evidence about a location and should not join a location sub-cluster on a
+sibling's key. (Second-order, same two cases: the brand key absorbed a
+descriptor — `BRAND_STARBUCKS NEAR UNION STATION` also holds "the Starbucks near
+GWU", two different locations.)
 
-**Reverted 2026-07-28, same day.** The 57,000-row registry this was calibrated
-against was itself reverted (see item 3). Re-measured against the restored
-18,048-row registry with `normalize_name`'s "/" tokenization bug fixed
-(`src/clean_names.py` — "CVS/PHARMACY" was one fused token, which is what
-actually produced the old inflated "CVS 47" count, not registry growth):
-CVS 4, STARBUCKS 5, SAFEWAY 3, TARGET 6, SUBWAY 7, WALGREENS 2, MCDONALD 3 —
-all comfortably below **either** 15 or 50, with the lowest genuinely-generic
-token (LLC/INC/GROUP/CONSULTING-shaped vocabulary) at 178+. Reverted to 15
-alongside the registry, since the specific 57k-row justification for 50 no
-longer holds and there's wide margin for 15 to still be correct. The unit
-test changes (larger filler-row counts) are a superset and remain valid at
-15; not reverted. Item 4 is open again in the sense that "is 15 the right
-number" was never independently re-derived — it happens to still work
-because the real fix was the tokenization bug, not the floor value.
+*Verdict:* the signal passes as stated — 99% agreement, zero wrong merges, and
+the 1% is conservative in the safe direction. It is **not** clean, and the cause
+above is a live open defect, not a rounding error.
+
+**3. ~~Rebuild the registry with rental housing included.~~ DROPPED 2026-08-15.**
+
+**Out of scope. Not deferred, not blocked, not waiting on a fix — dropped.**
+Numbering is kept so the many cross-references to "item 3" still resolve; do
+not renumber items 4–7. Nothing anywhere should gate on this item. If you find
+a doc that still does, that doc is stale — fix it.
+
+The item was: `scripts/build_reference_from_bbl.py` excludes `Housing:
+Residential` (31,820) and `Housing: Transient` (5,179) — 36,999 rows, 54% of
+all active DC business licenses, against the 18,048 kept — so tenant
+complaints cannot resolve at all.
+
+Why it is dropped, in the order the reasons actually weigh:
+
+1. **This is a demo, and the item's own signal is unmeasurable inside it.** The
+   stated signal was "a tenant complaint naming a building resolves to a
+   licensed rental entity." There are no tenant complaints. Real complaint data
+   was never coming (see "Also not blocked" below) and the synthetic sets are
+   storefront-shaped. The item could be *built* and never *shown to work*.
+2. **It was tried and it regressed the thing that does work.** Landed and
+   reverted the same day, 2026-07-28: Tier A fell 44/45, 45/45, 21/21, 84/90,
+   46/50 → 29/45, 25/45, 14/21, 60/90, 32/50.
+3. **Its real blocker is a different project.** The regression was *not*
+   housing-specific. Direct tracing showed WRatio candidate ranking losing to
+   short/generic-shaped names in the larger, heterogeneous 57,516-row pool
+   regardless of subtype (`"Target on 14th"` ranked `Bet on Gaming Holdings DC,
+   LLC` above Target). Doing item 3 properly means first fixing candidate
+   ranking at scale — a matching-quality project, not a data-loading one.
+4. **The trade is bad.** It regresses measured, demonstrable behavior to add a
+   capability the demo cannot demonstrate.
+
+**What is lost, and it must be said out loud rather than quietly dropped:**
+CTR is Consumer and *Tenant* Response. The tenant half of the sponsor's named
+audience is filtered out of the registry, so tenant complaints do not resolve
+and will not. This is now a **stated limitation of the demo, not a gap being
+worked** — item 7's writeup is required to name it in those terms. Presenting
+this tool to OAG without saying so would misrepresent its coverage.
+
+Consequences: item 4 is dropped too (below). The registry stays at 18,048 rows
+and `GENERIC_TOKEN_MIN_ROWS` stays 15. Reopen only on an explicit scope change
+from the project owner — and if it is reopened, reason 3 is the starting point,
+not the data load. Full numbers for the attempt: `EVAL.md` scoreboard blocks
+3–4 and row 6.
+
+*One unrelated finding worth keeping from the revert:* it cleaned up ~16,033
+exact-duplicate rows caused by a real defect in `build_reference_from_bbl.py`'s
+incremental-merge design — it reads the *current* file as a base and only ever
+adds, so any re-run risks re-adding rows already present. That defect is
+independent of housing and is still there.
+
+**4. ~~Recalibrate the generic-token floor.~~ DROPPED 2026-08-15.**
+
+**`GENERIC_TOKEN_MIN_ROWS` stays 15. There is no calibration question left at
+this registry size.** Dropped as a direct consequence of item 3 — read the two
+together.
+
+This item existed on the premise that the constant's documented basis was
+false: against the 18,048-row registry it recorded CVS 47, 7/ELEVEN 48/27,
+SUBWAY 22, SAFEWAY 15 — real brands landing above a floor of 15 and therefore
+classified as generic vocabulary, which is what `lacks_distinctive_name_evidence`
+rests on. **That premise turned out to be an artifact of a different bug.**
+`normalize_name` was not splitting on "/", so "CVS/PHARMACY" counted as one
+fused token; the inflated counts came from the tokenizer, not from registry
+size. Re-measured 2026-07-28 against the restored registry with that bug fixed:
+
+| | doc-frequency |
+|---|---:|
+| CVS | 4 |
+| STARBUCKS | 5 |
+| SAFEWAY | 3 |
+| TARGET | 6 |
+| SUBWAY | 7 |
+| WALGREENS | 2 |
+| MCDONALD | 3 |
+| **floor** | **15** |
+| lowest genuinely-generic token (LLC/INC/GROUP/CONSULTING-shaped) | 178+ |
+
+Real brands sit at 2–7. Genuine vocabulary starts at 178. The floor sits at 15,
+with roughly 2x margin below and 12x above — nothing is near the boundary, so
+moving it would change no classification. "Is 15 exactly right" is not a
+question this registry can answer or needs to.
+
+The one thing that would reopen it was a change in registry size — which was
+item 3, now dropped. **With no registry change coming, the trigger is gone.**
+Reopen only if the registry is rebuilt, and then re-derive from measured
+doc-frequencies rather than from this table.
+
+*Historical note, since it caused a real misreading once:* an identically-shaped
+bug (a flat "appears in ≥N names" test conflating FREQUENT with GENERIC) was
+found and fixed 2026-07-27 in `compute_corpus_generic_tokens`
+(`src/clustering.py`), which feeds Stage 0a brand clustering. That is a
+*different* constant in a *different* function. `GENERIC_TOKEN_MIN_ROWS` in
+`src/config.py` — what this item named — feeds `lacks_distinctive_name_evidence`
+behind the row-level resolver. Do not read either one's history as the other's.
+A brief attempt to set this floor to 50 (2026-07-28, calibrated against the
+57k-row registry) was reverted with that registry the same day; the unit-test
+changes from it were a superset and remain valid at 15.
 
 **5. Aggregate screen in the reviewer app.**
 *Outcome:* the demo's claim is visible rather than narrated — entities ranked by
 complaint volume, expandable to the raw strings that merged into each.
 *Signal:* a viewer reaches "these 46 entries are one business" unaided.
 The existing per-row review queue stays, demoted to secondary; it is the
-human-in-the-loop evidence and should not be cut. Deliberately after items 3–4:
-chain brands are what clustering produces best and what the miscalibrated floor
-resolves worst, so building the screen first would showcase the weakest output.
+human-in-the-loop evidence and should not be cut. ~~Deliberately after items
+3–4:~~ *that sequencing constraint is void* — items 3 and 4 are dropped, and the
+"miscalibrated floor" it rested on was an artifact of the "/" tokenization bug
+(see item 4). Item 5 closed 2026-07-28 regardless; this line is kept only so the
+ordering rationale is not read as still binding.
 **Progress 2026-07-27, not a completion — the human has not signed this off.**
 Three fixes to the existing screen: the aggregation pass is now cached
 (`st.cache_data`) after an Entity Inspector interaction was found re-running
@@ -264,15 +327,17 @@ already achieves so a score can mean something. Still open for
 
 - **`entity_id` re-key — done 2026-07-26.** Ids were assigned by row position
   (`[f"B{n:05d}" for n in range(1, len(bbl_new) + 1)]`), so they meant "row
-  number", not "this business". Item 3 adds 36,999 rows; every id would have
-  shifted and all five Tier A sets, the frozen Tier B labels and 76 hardcoded
-  ids in tests would have pointed at different companies — presenting as a
-  catastrophic regression that was really a renumbering. Ids are now derived
-  from a hash of name + address (`src/entity_ids.py`), so a rebuild preserves
-  the id of every row whose content did not change. Migration:
-  `scripts/rekey_entity_ids.py`, 2,971 references across 11 files. Tier A and
-  Tier B are bit-for-bit unchanged; `tests/test_entity_ids.py` guards the
-  property. **Item 3 is unblocked.**
+  number", not "this business". Any registry rebuild that changed the row set
+  (item 3 would have added 36,999) shifted every id, so all five Tier A sets,
+  the frozen Tier B labels and 76 hardcoded ids in tests would have pointed at
+  different companies — presenting as a catastrophic regression that was really
+  a renumbering. Ids are now derived from a hash of name + address
+  (`src/entity_ids.py`), so a rebuild preserves the id of every row whose
+  content did not change. Migration: `scripts/rekey_entity_ids.py`, 2,971
+  references across 11 files. Tier A and Tier B are bit-for-bit unchanged;
+  `tests/test_entity_ids.py` guards the property. *(This entry used to end
+  "Item 3 is unblocked." Item 3 is now dropped — the re-key stands on its own
+  merits and is not scaffolding for it.)*
 - **Wrong-merge tolerance — as low as possible.** 0% is a hard constraint, not
   one side of a trade. Missed-merge is the thing being optimised against it.
   Operable target for item 1: **hold wrong-merge at 0%, beat the stem

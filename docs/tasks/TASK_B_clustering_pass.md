@@ -196,7 +196,9 @@ steps 1–8, then re-resolve a small sample of the sub-cluster's other members.
 - Agreement → apply the result to all members.
 - Disagreement → flag the sub-cluster, do not apply. Disagreement is a *signal
   that the cluster is wrong*, and it is the cheapest coherence check available.
-  Record the flag; it feeds the aggregate screen in roadmap item 3.
+  Record the flag; it feeds the aggregate screen in roadmap item **5** (this
+  brief said "item 3", which was always the wrong number and now points at a
+  dropped item; the aggregate screen is item 5, closed 2026-07-28).
 
 ## Labels
 
@@ -249,8 +251,11 @@ did its job. All four metrics get reported, every time, unblended.
 - Do not edit existing eval CSVs, `scripts/eval_against_labels.py`, or
   scoreboard rows above yours.
 - Do not change `GENERIC_TOKEN_MIN_ROWS` or any `config.py` value. If this task
-  is blocked by the miscalibration, **stop and say so** — that is roadmap item 4
-  and it needs the full verification standard.
+  is blocked by the miscalibration, **stop and say so** — that was roadmap item 4
+  and it needs the full verification standard. *(Item 4 was dropped 2026-08-15:
+  the "miscalibration" it named turned out to be an artifact of `normalize_name`
+  not splitting on "/", since fixed. The instruction stands — still do not change
+  config.py values here — but there is no longer a roadmap item waiting to.)*
 - Do not touch the embedding layer. Repurposing Net 2 is roadmap item 5,
   deliberately after this, so there is a deterministic baseline to measure it
   against. Note the recall@20 30% figure does **not** transfer — it was measured
@@ -260,5 +265,9 @@ did its job. All four metrics get reported, every time, unblended.
 
 ## What this brief does not decide
 
-The aggregate UI (roadmap item 3) and threshold recalibration (item 4). This
-task produces clusters, counts and flags; it needs no screen to be scoreable.
+The aggregate UI (roadmap item **5** — this brief said "item 3", the wrong
+number) and threshold recalibration (item 4). This task produces clusters,
+counts and flags; it needs no screen to be scoreable.
+
+*Since resolved:* item 5 closed 2026-07-28; item 4 dropped 2026-08-15 along
+with item 3. Neither is outstanding work handed on from here.

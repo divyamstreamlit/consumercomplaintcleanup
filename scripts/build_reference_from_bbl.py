@@ -20,7 +20,11 @@ What this does, and why (see data/reference/SOURCE.md for the full narrative):
   — see `ROADMAP.md` and `EVAL.md` scoreboard block 3/4 — the ~3x larger,
   more heterogeneous registry it produced degraded WRatio candidate ranking
   across the board (e.g. "Target on 14th" no longer ranking Target in its
-  top 3), not just on housing-shaped queries.
+  top 3), not just on housing-shaped queries. **Item 3 was dropped outright
+  2026-08-15**: this exclusion is now a settled scope decision, not a
+  temporary filter awaiting reinclusion. Removing it is a scope change that
+  needs the project owner, and would need the candidate-ranking problem above
+  solved first.
 - Prefers ENTITYTRADENAME (the consumer-facing DBA name) over ENTITYNAME
   (the legal name, which has confirmed typo variants like "STARBUCK
   CORPORATION" vs "STARBUCKS CORPORATION" in the raw data).
@@ -180,9 +184,11 @@ def build_reference(bbl_path: str) -> tuple[pd.DataFrame, dict]:
     stats["skipped_dslbd_duplicates"] = len(bbl) - len(bbl_new)
 
     bbl_new = bbl_new.reset_index(drop=True)
-    # Content-derived, not positional: adding rows (roadmap item 3 adds 36,999
-    # rental-housing ones) must not renumber the rows already here, or every
-    # label file silently points at a different business. See src/entity_ids.py.
+    # Content-derived, not positional: adding rows must not renumber the rows
+    # already here, or every label file silently points at a different business.
+    # (Roadmap item 3's 36,999 rental-housing rows were the case that forced
+    # this; that item is dropped, but any future rebuild has the same hazard.)
+    # See src/entity_ids.py.
     bbl_new.insert(0, "entity_id", assign_entity_ids(bbl_new, "B"))
     stats["new_b_rows"] = len(bbl_new)
 

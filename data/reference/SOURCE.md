@@ -26,7 +26,11 @@ evaluated and removed — no address field, never usable for this pipeline.)
   2026-07-28 and reverted it the same day** — see `ROADMAP.md` and
   `EVAL.md` scoreboard blocks 3/4; the larger, more heterogeneous registry
   it produced degraded WRatio candidate ranking broadly, not just on
-  housing-shaped queries. Notably does **not** filter on `PREMISEINDC` —
+  housing-shaped queries. **That item was dropped outright 2026-08-15**, so
+  this exclusion is a settled scope boundary rather than a pending TODO —
+  the consequence, stated plainly because the sponsor's office is Consumer
+  and *Tenant* Response: tenant/rental complaints are outside this
+  registry's coverage and will not resolve. Notably does **not** filter on `PREMISEINDC` —
   spot-checking found that flag is wrong on some real DC storefronts
   (confirmed on the actual Google Store Georgetown record); the script's
   own address-parsing `state == 'DC'` check is used instead, since it
