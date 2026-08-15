@@ -1,13 +1,17 @@
 import pandas as pd
 import pytest
 
+from src.clean_names import token_document_frequency, token_name_index
 from src.disambiguate import (
     _distinctive_overlap,
     _has_unaccounted_known_distinctive_token,
     _name_leads_candidate,
+    _possessive_canonical_index,
     _significant_tokens,
     address_consistency_check,
     build_address_index,
+    build_phrase_index,
+    build_registry_token_index,
     build_street_suffix_index,
     conflicts_with_entered_address,
     disambiguate_by_address,
@@ -1020,3 +1024,137 @@ def test_has_unaccounted_known_distinctive_token_ignores_unknown_typo_tokens():
         )
         is False
     )
+
+
+def test_build_registry_token_index_maps_ids_to_significant_tokens(reference_df):
+    idx = build_registry_token_index(reference_df)
+    assert idx["E001"] == _significant_tokens("CVS Pharmacy")
+    assert idx["E006"] == _significant_tokens("Starbucks Coffee")
+    assert set(idx) == set(reference_df["entity_id"])
+
+
+def test_build_phrase_index_matches_possessive_canonical_index():
+    name_index = token_name_index(pd.DataFrame([{"registered_name": "Shaw's Tavern"}]))
+    assert build_phrase_index(name_index) == _possessive_canonical_index(name_index)
+
+
+@pytest.mark.parametrize(
+    "query_name,query_address",
+    [
+        ("the CVS on 14th", "14th St NW"),
+        ("CVS Pharmacy", "3401 Connecticut Ave NW"),
+        ("Starbucks Coffee", "1801 Connecticut Ave NW"),
+        ("Starbucks", "I St NW"),
+        ("Clyde's Georgetown", "14th St NW"),
+        ("", "14th St NW"),
+        ("CVS", ""),
+        ("CVS Pharmacy", "9999 Nowhere Ave XX"),
+    ],
+)
+def test_precomputed_indexes_match_the_built_in_path(reference_df, query_name, query_address):
+    """The hoist must be invisible: same resolution, same confidence, same entity_id.
+
+    This is the drift guard between disambiguate_by_address's two code
+    paths -- the precomputed one production uses, and the build-it-yourself
+    one every other caller and existing test uses.
+    """
+    doc_freq = token_document_frequency(reference_df)
+    name_index = token_name_index(reference_df)
+    registry_tokens = build_registry_token_index(reference_df)
+    phrase_index = build_phrase_index(name_index)
+    baseline = disambiguate_by_address(query_name, query_address, reference_df)
+    hoisted = disambiguate_by_address(
+        query_name,
+        query_address,
+        reference_df,
+        doc_freq=doc_freq,
+        name_index=name_index,
+        registry_tokens=registry_tokens,
+        phrase_index=phrase_index,
+    )
+    assert baseline == hoisted
+
+
+def test_precomputed_indexes_match_on_the_phrase_rescue_path():
+    """Same equivalence check, but on a query that only resolves through the
+    possessive-aware phrase rescue (registry_tokens AND phrase_index both
+    engaged) -- the CVS/Starbucks fixture above never reaches that branch."""
+    ref = pd.DataFrame(
+        [
+            {
+                "entity_id": "B0c7569c3635f",
+                "registered_name": "Shaw's Tavern",
+                "address_line1": "512 520 Florida Ave NW",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20001,
+            }
+        ]
+    )
+    doc_freq = token_document_frequency(ref)
+    name_index = token_name_index(ref)
+    registry_tokens = build_registry_token_index(ref)
+    phrase_index = build_phrase_index(name_index)
+    baseline = disambiguate_by_address("Shaw Tavern", "512 Florida Ave NW", ref)
+    hoisted = disambiguate_by_address(
+        "Shaw Tavern",
+        "512 Florida Ave NW",
+        ref,
+        doc_freq=doc_freq,
+        name_index=name_index,
+        registry_tokens=registry_tokens,
+        phrase_index=phrase_index,
+    )
+    assert baseline == hoisted
+    assert baseline.confidence == "HIGH"
+
+
+def test_precomputed_indexes_match_on_a_same_address_tie(colocated_same_brand_df):
+    """Same equivalence check, on the tie-break path (two same-brand rows at
+    one address, resolved by which name _name_leads_candidate)."""
+    doc_freq = token_document_frequency(colocated_same_brand_df)
+    name_index = token_name_index(colocated_same_brand_df)
+    registry_tokens = build_registry_token_index(colocated_same_brand_df)
+    phrase_index = build_phrase_index(name_index)
+    baseline = disambiguate_by_address(
+        "Grubb's Pharmacy", "326 East Capitol St NE", colocated_same_brand_df
+    )
+    hoisted = disambiguate_by_address(
+        "Grubb's Pharmacy",
+        "326 East Capitol St NE",
+        colocated_same_brand_df,
+        doc_freq=doc_freq,
+        name_index=name_index,
+        registry_tokens=registry_tokens,
+        phrase_index=phrase_index,
+    )
+    assert baseline == hoisted
+    assert baseline.entity_id == "D81f452a5e366"
+
+
+def test_registry_tokens_and_phrase_index_not_mutated_by_repeated_use(reference_df):
+    """Both indexes are shared across ~701 calls per run, so nothing in
+    disambiguate_by_address may write to them."""
+    name_index = token_name_index(reference_df)
+    registry_tokens = build_registry_token_index(reference_df)
+    phrase_index = build_phrase_index(name_index)
+    tokens_before = dict(registry_tokens)
+    phrase_before = dict(phrase_index)
+    for _ in range(20):
+        disambiguate_by_address(
+            "CVS Pharmacy",
+            "1403 14th St NW",
+            reference_df,
+            registry_tokens=registry_tokens,
+            phrase_index=phrase_index,
+        )
+    assert registry_tokens == tokens_before
+    assert phrase_index == phrase_before
+
+
+def test_blank_name_returns_none_without_touching_registry_tokens():
+    """The early return must precede the index-build fallback. Passing None
+    as reference_df makes an ordering regression raise AttributeError rather
+    than fail vaguely."""
+    assert disambiguate_by_address("", "14th St NW", None) is None
+    assert disambiguate_by_address("CVS", "", None) is None

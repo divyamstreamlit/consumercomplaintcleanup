@@ -116,6 +116,19 @@ def _possessive_canonical_index(name_index: dict) -> dict:
     return {key: frozenset(names) for key, names in merged.items()}
 
 
+def build_phrase_index(name_index: dict) -> dict:
+    """Public entry point for _possessive_canonical_index, so a caller outside
+    this module (src/pipeline.py) can build it once per run and hand it down.
+
+    disambiguate_by_address rebuilt this on every call even though it's a
+    cheap transform of the already-hoisted name_index (no registry rescan) --
+    measured at 15.2 ms/call, 701 calls, ~10.7s of a 116.9s run. Small next to
+    build_registry_token_index's cost but the same defect shape, and hoisting
+    it costs nothing extra once the fallback plumbing is in place.
+    """
+    return _possessive_canonical_index(name_index)
+
+
 def _all_tokens_generic(tokens: set, doc_freq: dict) -> bool:
     return bool(tokens) and all(is_generic_token(t, doc_freq) for t in tokens)
 
@@ -128,6 +141,27 @@ def _significant_tokens(name: str) -> set:
         token
         for token in normalize_name(name).split()
         if token not in _NAME_STOPWORDS and (len(token) >= _MIN_TOKEN_LEN or token.isdigit())
+    }
+
+
+def build_registry_token_index(reference_df) -> dict:
+    """Build the registry's significant-token index consumed by disambiguate_by_address.
+
+    Maps entity_id -> _significant_tokens(registered_name), keyed by entity_id
+    (not registered_name) because 845 registry rows share a registered_name
+    with another row under a different entity_id -- see clean_names.py's
+    NameChoices for the same keying reasoning.
+
+    Both this index and _significant_tokens are pure functions of
+    reference_df, which never changes during a run. disambiguate_by_address's
+    Step 1 candidate scan called _significant_tokens(row.registered_name)
+    fresh for every one of the registry's 18,048 rows on every one of its 701
+    calls -- 124.9 ms of its ~172.5 ms/call, the dominant cost. Building this
+    once and passing it in is the fix, same shape as clean_names.build_name_choices.
+    """
+    return {
+        row.entity_id: _significant_tokens(row.registered_name)
+        for row in reference_df.itertuples(index=False)
     }
 
 
@@ -835,6 +869,8 @@ def disambiguate_by_address(
     name_index: Optional[dict] = None,
     address_index: Optional[dict] = None,
     mapping: Optional[dict] = None,
+    registry_tokens: Optional[dict] = None,
+    phrase_index: Optional[dict] = None,
 ) -> Optional[DisambiguationResult]:
     """Attempt to resolve a business using brand-token name matching plus address overlap.
 
@@ -844,6 +880,16 @@ def disambiguate_by_address(
     `mapping` (optional, default None == disabled) is the reviewer-approved
     entity-group mapping loaded by src/entity_group_mapping.py, consulted
     only as a last-resort tie-break -- see _resolve_tied_via_approved_mapping.
+
+    `registry_tokens` (build_registry_token_index()) and `phrase_index`
+    (build_phrase_index()) are the registry-derived indexes Step 1 scans
+    below. Pass them when resolving many rows against one registry --
+    process_complaints builds them once alongside doc_freq/name_index/
+    address_index and hands them down, same as those. Omitted, they are
+    built here, so every existing caller keeps working unchanged.
+
+    CONTRACT: a supplied `registry_tokens`/`phrase_index` MUST have been
+    built from this same reference_df/name_index. Neither is revalidated.
     """
     normalized_name = normalize_name(name)
     entered_parsed = parse_address(address)
@@ -873,13 +919,16 @@ def disambiguate_by_address(
         doc_freq = token_document_frequency(reference_df)
     if name_index is None:
         name_index = token_name_index(reference_df)
-    phrase_index = _possessive_canonical_index(name_index)
+    if phrase_index is None:
+        phrase_index = build_phrase_index(name_index)
+    if registry_tokens is None:
+        registry_tokens = build_registry_token_index(reference_df)
     input_tokens = _significant_tokens(name)
     brand_candidates = []
     for row in reference_df.itertuples(index=False):
         has_distinctive, is_exact = _distinctive_overlap(
             input_tokens,
-            _significant_tokens(row.registered_name),
+            registry_tokens[row.entity_id],
             doc_freq,
             name_index,
             use_phrase_rescue=True,

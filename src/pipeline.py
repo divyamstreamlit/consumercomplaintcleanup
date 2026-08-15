@@ -45,6 +45,8 @@ from src.clean_names import (
 from src.disambiguate import (
     address_consistency_check,
     build_address_index,
+    build_phrase_index,
+    build_registry_token_index,
     build_street_suffix_index,
     conflicts_with_entered_address,
     disambiguate_by_address,
@@ -127,6 +129,14 @@ def process_complaints(
     # Same reference_df for every row in the loop below, so it is built here
     # once, exactly like doc_freq/name_index/address_index above.
     name_choices = build_name_choices(reference_df)
+    # Sixth and seventh once-per-run indexes: disambiguate_by_address's Step 1
+    # candidate scan called _significant_tokens(row.registered_name) fresh for
+    # every registry row on every call -- 124.9 ms of its ~172.5 ms/call --
+    # and rebuilt its possessive-folded phrase index (15.2 ms/call) alongside
+    # it. Both are pure functions of reference_df/name_index, which don't
+    # change during a run, so built once here, same as the indexes above.
+    registry_tokens = build_registry_token_index(reference_df)
+    phrase_index = build_phrase_index(name_index)
     # Reviewer-approved entity-group mapping (src/entity_group_mapping.py):
     # consulted only as disambiguate_by_address's last-resort address-tie
     # tie-break. Loaded once per run, same as the indexes above. Fails
@@ -193,6 +203,8 @@ def process_complaints(
                 name_index=name_index,
                 address_index=address_index,
                 mapping=approved_mapping,
+                registry_tokens=registry_tokens,
+                phrase_index=phrase_index,
             )
             if resolved is not None:
                 entity_id = resolved.entity_id
