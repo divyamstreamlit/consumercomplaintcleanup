@@ -286,7 +286,11 @@ Before committing the generated `docs/CODEMAP.md`, verify:
      grep -q "$(basename "$f")" docs/CODEMAP.md || echo "MISSING: $f"
    done
    ```
-2. **No invented files.** Every backticked filename in the map exists on disk.
+2. **No invented files.** Every backticked filename in the map exists on disk,
+   with one deliberate exception: the local-only section (`data/raw/`,
+   `data/cache/`, `output/`) documents artifacts by the script that produces
+   them, so its entries are expected to be absent on a clean checkout or after
+   an `output/` sweep. Do not delete those rows to make this check pass.
 3. **No status language.** This should return nothing:
    ```bash
    grep -niE '\b(new|recently|now|currently|deprecated|planned|TODO|improved|fixed|WIP)\b' docs/CODEMAP.md
