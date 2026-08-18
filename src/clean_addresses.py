@@ -269,6 +269,61 @@ def _ocr_correct_house_number(token: str) -> str:
     return "".join(_OCR_DIGIT_SUBS.get(c.upper(), c) for c in token)
 
 
+# The same idea as _ocr_correct_house_number, one granularity up: DC's numbered
+# streets suffer the same glyph confusion ("2lst St" for "21st St", "Sth St" for
+# "5th St"), but a street name is compared with fuzz.ratio against a fixed
+# threshold, and a ratio cutoff is length-sensitive — one bad character in
+# "MASSACHUSETTS" scores 92.3 and passes, the same damage in "5TH" scores 66.7
+# and is rejected. DC's vocabulary is mostly short, so the threshold is blindest
+# exactly where the city's streets are densest. This rule measures no similarity
+# at all; it asks whether one specific, enumerable corruption happened.
+#
+# The map is deliberately wider than _OCR_DIGIT_SUBS (S->5, B->8, Z->2 as well)
+# and _OCR_DIGIT_SUBS must NOT be widened to match: a house number has no
+# grammar to check a result against, so "SSS" would happily become "555". An
+# ordinal does have a grammar, and checking it is what makes the wider map safe.
+_OCR_STREET_SUBS = {"O": "0", "I": "1", "L": "1", "S": "5", "B": "8", "Z": "2"}
+_OCR_ORDINAL_RE = re.compile(r"^([0-9OILSBZ]+)(ST|ND|RD|TH)$")
+_CANONICAL_ORDINAL_RE = re.compile(r"^\d+(ST|ND|RD|TH)$")
+
+
+def _ordinal_suffix(n: int) -> str:
+    """The English ordinal suffix for n: 1ST, 2ND, 3RD, 4TH ... 11TH, 21ST."""
+    if n % 100 in (11, 12, 13):
+        return "TH"
+    return {1: "ST", 2: "ND", 3: "RD"}.get(n % 10, "TH")
+
+
+def ocr_repair_ordinal_street(token: str) -> str | None:
+    """The numbered street `token` is a glyph misreading of, or None.
+
+    The grammar check at the end is load-bearing, not decoration: "LIST"
+    substitutes to "11ST", and 11 takes TH, so the repair declines it. Without
+    that line the rule would rewrite ordinary English words ending in ST or TH.
+    It is also the only reason the substitution map can be wider than the
+    house-number one.
+
+    Callers must still confirm the result against the registry's street
+    vocabulary — the repair can produce a well-formed ordinal that is not a real
+    street ("BOOTH" -> "800TH"). Deciding that is the caller's job, not this
+    function's; see the guard in disambiguate.address_consistency_check.
+    """
+    token = token.upper()
+    if _CANONICAL_ORDINAL_RE.fullmatch(token):
+        return None  # already a well-formed ordinal; nothing to repair
+    match = _OCR_ORDINAL_RE.fullmatch(token)
+    if not match:
+        return None
+    prefix, suffix = match.groups()
+    digits = "".join(_OCR_STREET_SUBS.get(c, c) for c in prefix)
+    if not digits.isdigit():
+        return None
+    number = int(digits)
+    if number == 0 or _ordinal_suffix(number) != suffix:
+        return None
+    return f"{number}{suffix}"
+
+
 # usaddress reads a lone compass letter as a directional rather than a street
 # name, so DC's E, N, S and W Streets collide with their own quadrant: "650 E St
 # NW" tags both "E" and "NW" as StreetNamePostDirectional and raises

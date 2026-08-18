@@ -18,6 +18,7 @@ from src.clean_addresses import (
     abbreviate_directional,
     abbreviate_street_type,
     canonicalize_street_name,
+    ocr_repair_ordinal_street,
     parse_address,
     standardize_address,
 )
@@ -609,6 +610,31 @@ def address_consistency_check(
 
     entered_street = canonicalize_street_name(entered_parsed.get("StreetName", "")).upper()
     ref_street = canonicalize_street_name(ref_parsed.get("StreetName", "")).upper()
+
+    # OCR glyph damage in a numbered street ("2lst" for "21st", "Sth" for "5th")
+    # lands 8-18 points under _STREET_NAME_MATCH_THRESHOLD, so the fuzzy path
+    # below cannot reach it and the row is pushed to REVIEW with the right
+    # entity already sitting in suggested_entity_id. Two guards keep the repair
+    # from inventing anything:
+    #
+    #   1. entered_street not in suffix_index — suffix_index's keys are the
+    #      street names the registry actually uses, so a street the registry
+    #      knows is never reinterpreted as a typo of another one. This is also
+    #      what rejects the repair's one measured misfire: "BOOTH" substitutes
+    #      to a well-formed "800TH", which is not a DC street.
+    #   2. the repair must land on *this candidate's* street. It can only
+    #      confirm the candidate the name path already chose — never redirect a
+    #      match onto a business the entered address did not name.
+    #
+    # Deliberately not applied in disambiguate_by_address: that path searches
+    # for candidates, where a bad repair would pull a whole different street's
+    # businesses into contention. Here the candidate is already fixed.
+    if (
+        entered_street != ref_street
+        and entered_street not in suffix_index
+        and ocr_repair_ordinal_street(entered_street) == ref_street
+    ):
+        entered_street = ref_street
 
     if entered_street != ref_street:
         ratio = fuzz.ratio(entered_street, ref_street)

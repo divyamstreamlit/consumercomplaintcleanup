@@ -557,6 +557,77 @@ def test_address_consistency_ok_on_exact_match(suffix_variant_df):
     ) == "ok"
 
 
+# --- OCR repair of numbered streets, under its two guards --------------------
+
+
+@pytest.fixture
+def ordinal_street_df():
+    # The vocabulary the guards check against is whatever this fixture puts on
+    # file, which is what makes the BOOTH/800TH pair below testable: no real
+    # registry street is rewritten by the repair (measured 0 of 785), so the
+    # guard-1 case has to be constructed.
+    return pd.DataFrame(
+        [
+            {"entity_id": "B1", "registered_name": "Cafe Twenty One",
+             "address_line1": "1504 1506 21ST ST NW", "city": "Washington", "state": "DC", "zip": 20036},
+            {"entity_id": "B2", "registered_name": "Fifth Street Deli",
+             "address_line1": "1309 5TH ST NE", "city": "Washington", "state": "DC", "zip": 20002},
+            {"entity_id": "B3", "registered_name": "Fourteenth Street Books",
+             "address_line1": "1500 14TH ST NW", "city": "Washington", "state": "DC", "zip": 20005},
+            {"entity_id": "B4", "registered_name": "Monroe Grocery",
+             "address_line1": "701 MONROE ST NE", "city": "Washington", "state": "DC", "zip": 20017},
+            {"entity_id": "B5", "registered_name": "Booth Street Hardware",
+             "address_line1": "40 BOOTH ST NW", "city": "Washington", "state": "DC", "zip": 20011},
+            {"entity_id": "B6", "registered_name": "Eight Hundredth Street Cleaners",
+             "address_line1": "40 800TH ST NW", "city": "Washington", "state": "DC", "zip": 20011},
+        ]
+    )
+
+
+def test_address_consistency_repairs_ocr_damage_in_a_numbered_street(ordinal_street_df):
+    # "2lst" scores 75.0 against "21ST" and "Sth" scores 66.7 against "5TH",
+    # both far under _STREET_NAME_MATCH_THRESHOLD, so the fuzzy path cannot
+    # reach either. C682, C631 and C724.
+    suffix_idx = build_street_suffix_index(ordinal_street_df)
+    assert address_consistency_check(
+        "1506 2lst St NW", "1504 1506 21ST ST NW", suffix_idx
+    ) == "ok"
+    assert address_consistency_check(
+        "1309 Sth St NE", "1309 5TH ST NE", suffix_idx
+    ) == "ok"
+
+
+def test_address_consistency_ocr_repair_cannot_redirect_a_match(ordinal_street_df):
+    # Guard 2. "2lst" repairs to a street the registry knows — but not to this
+    # candidate's street, so the candidate stays rejected. The repair may only
+    # confirm the business the name path already chose.
+    suffix_idx = build_street_suffix_index(ordinal_street_df)
+    assert address_consistency_check(
+        "1506 2lst St NW", "1500 14TH ST NW", suffix_idx
+    ) == "street_name_mismatch"
+
+
+def test_address_consistency_never_repairs_a_street_the_registry_knows(ordinal_street_df):
+    # Guard 1, and the reason ocr_repair_ordinal_street is allowed to return
+    # "800TH" for "BOOTH". Both streets are on file here, so the repair would
+    # otherwise land: the entered street being a real street is what stops it.
+    # A street the registry knows is never reinterpreted as a typo of another.
+    suffix_idx = build_street_suffix_index(ordinal_street_df)
+    assert "BOOTH" in suffix_idx and "800TH" in suffix_idx
+    assert address_consistency_check(
+        "40 Booth St NW", "40 800TH ST NW", suffix_idx
+    ) == "street_name_mismatch"
+
+
+def test_address_consistency_still_rejects_a_transposed_street(ordinal_street_df):
+    # RESOLVE-3's row, pinned here so the two tasks stay separable: "Monore" is
+    # a transposition, not glyph confusion, and no substitution map reaches it.
+    suffix_idx = build_street_suffix_index(ordinal_street_df)
+    assert address_consistency_check(
+        "701 Monore St NE", "701 MONROE ST NE", suffix_idx
+    ) == "street_name_mismatch"
+
+
 # Group C: two same-brand candidates at one address, separated by name shape
 
 

@@ -2,6 +2,7 @@ from src.clean_addresses import (
     is_intersection_address,
     names_no_street,
     normalize_whitespace_punctuation,
+    ocr_repair_ordinal_street,
     parse_address,
     standardize_address,
 )
@@ -325,3 +326,56 @@ def test_names_no_street_false_for_an_empty_address():
     # predicate's purpose.
     for addr in (None, "", "   ", float("nan")):
         assert names_no_street(addr) is False, repr(addr)
+
+
+# --- OCR repair of numbered street names -------------------------------------
+
+
+def test_ocr_repair_ordinal_street_fixes_glyph_confusion():
+    # The three shapes seen in the eval sets: L for 1, S for 5, and both at
+    # once. Lower case is folded, because the caller canonicalizes but the
+    # function must not depend on that.
+    assert ocr_repair_ordinal_street("2LST") == "21ST"
+    assert ocr_repair_ordinal_street("2lst") == "21ST"
+    assert ocr_repair_ordinal_street("STH") == "5TH"
+    assert ocr_repair_ordinal_street("SIST") == "51ST"
+
+
+def test_ocr_repair_ordinal_street_declines_a_well_formed_ordinal():
+    # Nothing to repair. Returning the input unchanged would be worse than
+    # None: the caller's second guard tests the result against the candidate's
+    # street, and an identity "repair" would make every ordinal look repaired.
+    for token in ("21ST", "5TH", "1ST", "2ND", "3RD", "11TH"):
+        assert ocr_repair_ordinal_street(token) is None, token
+
+
+def test_ocr_repair_ordinal_street_enforces_ordinal_grammar():
+    # The load-bearing check. "LIST" substitutes cleanly to "11ST" and "MIST"
+    # to "M1ST"; the first is rejected because 11 takes TH, the second because
+    # M is outside the substitution charset. Without the grammar check the rule
+    # would rewrite ordinary English words ending in ST or TH.
+    for token in ("LIST", "BEST", "WEST", "EAST", "FIRST", "MIST", "12ND", "11ST"):
+        assert ocr_repair_ordinal_street(token) is None, token
+
+
+def test_ocr_repair_ordinal_street_declines_letters_outside_the_map():
+    # U and R are not confusable glyphs, so the compass words never reach the
+    # substitution at all.
+    for token in ("SOUTH", "NORTH", "ZOO", "OLIVE", "BOOST"):
+        assert ocr_repair_ordinal_street(token) is None, token
+
+
+def test_ocr_repair_ordinal_street_declines_a_zero_ordinal():
+    # "OTH" substitutes to "0TH", which is well-formed by the suffix rule and
+    # is not a street. Streets are 1-indexed.
+    assert ocr_repair_ordinal_street("OTH") is None
+
+
+def test_ocr_repair_ordinal_street_still_fires_on_booth():
+    # The rule's one measured misfire, asserted deliberately rather than
+    # suppressed: "BOOTH" is a well-formed ordinal after substitution. What
+    # stops it is the caller's vocabulary guard — "800TH" is not a DC street —
+    # not this function. Tightening the repair to reject it would mean adding a
+    # rule with no principle behind it; see
+    # test_address_consistency_never_repairs_a_street_the_registry_knows.
+    assert ocr_repair_ordinal_street("BOOTH") == "800TH"
