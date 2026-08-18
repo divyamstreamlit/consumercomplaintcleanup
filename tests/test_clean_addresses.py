@@ -262,6 +262,43 @@ def test_is_intersection_address_ignores_proximity_beside_a_real_house_number():
         assert is_intersection_address(addr) is False, addr
 
 
+def test_is_intersection_address_matches_a_trailing_named_cross_street():
+    # A named cross street confirms a house number exactly as poorly as a
+    # numbered one. "Marion Barry Ave SE near Good Hope Rd" is the labeled
+    # near_cross_street case; before this the cap only saw numbers, and the row
+    # kept HIGH from an exact name match with nothing to pin the location.
+    for addr in (
+        "Marion Barry Ave SE near Good Hope Rd",
+        "Georgia Ave NW at Missouri Ave",
+        "H Street NE near Bladensburg Road",
+    ):
+        assert is_intersection_address(addr) is True, addr
+
+
+def test_is_intersection_address_named_cross_street_needs_a_street_type():
+    # What separates a cross street from a landmark mention. Neither of these
+    # names a street type, so neither is a cross street — the same distinction
+    # the numbered rule draws by requiring a trailing number.
+    for addr in (
+        "3000 Connecticut Avenue NW near Woodley Park",
+        "Rhode Island Ave NE near the zoo",
+        "Union Market near 5th and Neal",
+    ):
+        assert is_intersection_address(addr) is False, addr
+
+
+def test_is_intersection_address_named_cross_street_yields_to_a_house_number():
+    # A bare house number anywhere means the address can be confirmed and the
+    # proximity phrase is incidental. "Dupont Circle" ends in a street type and
+    # would otherwise match, which is exactly why the guard is a house-number
+    # test rather than a suffix test.
+    for addr in (
+        "1234 M St NW at Dupont Circle",
+        "1231 Marion Barry Ave SE near Good Hope Rd",
+    ):
+        assert is_intersection_address(addr) is False, addr
+
+
 def test_names_no_street_true_for_a_landmark_only_address():
     for addr in ("Union Market near 5th and Neal", "DC", "Wisconsin between P and Q NW"):
         assert names_no_street(addr) is True, addr

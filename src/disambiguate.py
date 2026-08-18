@@ -45,6 +45,12 @@ _NAME_STOPWORDS = {
 }
 _MIN_TOKEN_LEN = 3
 
+# Minimum token count for the exact-name identity escape in
+# lacks_distinctive_name_evidence. Two tokens, so a registry row literally
+# named "Washington" can never be resolved by a complainant typing
+# "Washington" -- see _is_exact_name_identity.
+_MIN_IDENTITY_TOKENS = 2
+
 # Per-token fuzzy-match cutoff used for brand-candidate filtering, tolerant
 # of typos in the brand word itself (e.g. "Wallgreens"/"Starbux"). Kept
 # fairly low (rather than requiring near-exact) because a false-positive
@@ -697,6 +703,23 @@ def find_colocated_businesses(address: str, address_index: dict) -> list:
     return hits
 
 
+def _is_exact_name_identity(entered: str, registered: str) -> bool:
+    """True if the entered name normalizes to exactly the registered name.
+
+    Whole normalized strings, not token sets: normalize_name is the same
+    function build_name_choices applies to the registry side, so this fires on
+    exactly the pairs rapidfuzz scored against an identical string. Token-set
+    equality would be materially looser -- _significant_tokens drops tokens
+    under _MIN_TOKEN_LEN, so "DC Group LLC" and "BC Group LLC" both reduce to
+    {GROUP, LLC}, which is the false positive the generic-token net exists to
+    catch.
+    """
+    entered_norm = normalize_name(entered)
+    if not entered_norm or entered_norm != normalize_name(registered):
+        return False
+    return len(entered_norm.split()) >= _MIN_IDENTITY_TOKENS
+
+
 def lacks_distinctive_name_evidence(name: str, reference_row, doc_freq: dict) -> bool:
     """True if `name`'s overlap with reference_row's registered_name is only generic vocabulary.
 
@@ -714,7 +737,19 @@ def lacks_distinctive_name_evidence(name: str, reference_row, doc_freq: dict) ->
     a rare-but-generic phrase ("Smoke Shop") must not earn brand credit here.
     A real multi-word brand still resolves via disambiguate_by_address, where
     the address independently confirms it.
+
+    Escapes when the entered name *is* the registered name. The question this
+    net asks -- "is the overlap only generic vocabulary?" -- presupposes a
+    partial overlap, with part of each name unaccounted for and the match
+    resting on the shared remainder. "Starbucks Dupont" vs "Dupont Circle
+    Pharmacy" has that shape. An exact whole-name match has no unaccounted
+    remainder on either side: the complainant did not type a generic word that
+    happened to hit, they typed the business's name. Identity is not overlap.
+    Ambiguity between two identically named registry rows is still caught,
+    earlier, by classify_match's TIE_SCORE_GAP guard.
     """
+    if _is_exact_name_identity(name, reference_row.registered_name):
+        return False
     input_tokens = _significant_tokens(name)
     ref_tokens = _significant_tokens(reference_row.registered_name)
     has_distinctive, _ = _distinctive_overlap(input_tokens, ref_tokens, doc_freq)

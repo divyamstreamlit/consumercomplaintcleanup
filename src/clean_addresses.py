@@ -175,11 +175,15 @@ def is_intersection_address(raw: str) -> bool:
     cleaned = normalize_whitespace_punctuation(raw)
     if not cleaned:
         return False
-    return bool(
+    if (
         _CORNER_OF_RE.match(cleaned)
         or _CROSS_STREET_RE.search(cleaned)
         or _INTERSECTION_CROSS_STREET_RE.search(cleaned)
-    )
+    ):
+        return True
+    if any(_BARE_NUMBER_RE.match(token) for token in cleaned.split()):
+        return False
+    return bool(_INTERSECTION_NAMED_CROSS_STREET_RE.search(cleaned))
 
 
 # Reuses the street-type table above as its vocabulary rather than introducing a
@@ -187,6 +191,32 @@ def is_intersection_address(raw: str) -> bool:
 # this module already knows about.
 _STREET_TYPE_WORDS = frozenset(_STREET_TYPE_ABBREV) | frozenset(_STREET_TYPE_ABBREV.values())
 _BARE_NUMBER_RE = re.compile(r"^\d+$")
+
+
+# The same trailing-cross-street shape with a *named* street instead of a
+# numbered one: "Marion Barry Ave SE near Good Hope Rd". Nothing about the
+# reasoning above depends on the cross street being a number — "near Good Hope
+# Rd" confirms a house number exactly as poorly as "near 14th" does — but the
+# regex above can only see numbers, so named cross streets slipped the cap.
+#
+# Two things keep it as narrow as its numbered sibling. It requires a street
+# *type* word as the last thing said, which is what separates a cross street
+# from the landmark mentions the comment above rules out: "near Woodley Park"
+# and "by the zoo" name no street type and do not match. And it declines any
+# address carrying a bare house number anywhere, so "near 3100 14th St NW" and
+# "1234 M St NW at Dupont Circle" keep their exactness — there the proximity
+# word is incidental to an address that can be confirmed, which is precisely
+# the distinction the cap turns on. Ordinals ("14th") are not house numbers and
+# do not trip that guard.
+#
+# Deliberately reuses _STREET_TYPE_WORDS rather than listing suffixes again.
+_INTERSECTION_NAMED_CROSS_STREET_RE = re.compile(
+    r"\b(?:at|near)\s+(?:[A-Za-z0-9'\u2019.\-]+\s+){0,3}"
+    r"(?:" + "|".join(sorted(_STREET_TYPE_WORDS, key=len, reverse=True)) + r")\b"
+    r"\s*(?:NW|NE|SW|SE)?\s*$",
+    re.IGNORECASE,
+)
+
 
 
 def names_no_street(raw: str) -> bool:

@@ -5,6 +5,7 @@ from src.clean_names import token_document_frequency, token_name_index
 from src.disambiguate import (
     OverlapTokens,
     _distinctive_overlap,
+    _is_exact_name_identity,
     _has_unaccounted_known_distinctive_token,
     _name_leads_candidate,
     _possessive_canonical_index,
@@ -18,6 +19,7 @@ from src.disambiguate import (
     conflicts_with_entered_address,
     disambiguate_by_address,
     find_colocated_businesses,
+    lacks_distinctive_name_evidence,
     precompute_overlap,
     suffix_conflict_shared_basename,
 )
@@ -1362,3 +1364,140 @@ def test_build_overlap_index_preserves_tie_resolution_for_duplicate_names(duplic
     )
     assert baseline == hoisted
     assert baseline.entity_id == "G002"
+
+
+# --- exact-name identity escape (lacks_distinctive_name_evidence) -----------
+#
+# The generic-token net asks "is the overlap between these two names only
+# generic vocabulary?", which presupposes a *partial* overlap. When the entered
+# name is the registered name there is no unaccounted remainder on either side,
+# so the question does not apply. These tests pin both halves: the escape fires
+# on identity, and the net still fires on every partial overlap it was built
+# for.
+
+
+@pytest.fixture
+def identity_df():
+    """Registry rows whose every significant token is generic vocabulary.
+
+    RIGGS is the striking one: doc_freq 3 in the real registry, as distinctive
+    a word as it holds, and generic anyway because Riggs Park is a DC
+    neighborhood. WASHINGTON is generic by both list membership and frequency.
+    """
+    return pd.DataFrame(
+        [
+            {"entity_id": "R1", "registered_name": "RIGGS WASHINGTON DC",
+             "address_line1": "900 F ST NW",
+             "city": "Washington", "state": "DC", "zip": 20004},
+            {"entity_id": "R2", "registered_name": "Washington",
+             "address_line1": "1100 15TH ST NW",
+             "city": "Washington", "state": "DC", "zip": 20005},
+            {"entity_id": "R3", "registered_name": "Dupont Circle Pharmacy",
+             "address_line1": "1500 CONNECTICUT AVE NW",
+             "city": "Washington", "state": "DC", "zip": 20036},
+            {"entity_id": "R4", "registered_name": "Anacostia Medical Supply",
+             "address_line1": "1231 MARION BARRY AVE SE",
+             "city": "Washington", "state": "DC", "zip": 20020},
+            {"entity_id": "R5", "registered_name": "Maketto LLC",
+             "address_line1": "1351 H ST NE",
+             "city": "Washington", "state": "DC", "zip": 20002},
+        ]
+    )
+
+
+@pytest.fixture
+def identity_rows(identity_df):
+    return {row.entity_id: row for row in identity_df.itertuples(index=False)}
+
+
+@pytest.fixture
+def identity_doc_freq():
+    """Document frequencies as measured on the real 18,048-row registry.
+
+    token_document_frequency over a five-row fixture would score every token
+    at 1 — below GENERIC_TOKEN_MIN_ROWS — and so make MEDICAL distinctive,
+    which it is not. These counts are the ones the pipeline actually sees.
+    """
+    return {
+        "WASHINGTON": 272, "RIGGS": 3,
+        "DUPONT": 37, "CIRCLE": 28, "PHARMACY": 31,
+        "ANACOSTIA": 17, "MEDICAL": 58, "SUPPLY": 62, "SUPPLIES": 62,
+        "STARBUCKS": 21, "MAKETTO": 1, "CAFE": 44, "LLC": 4102,
+    }
+
+
+def test_identity_escape_allows_exact_whole_name_match(identity_rows, identity_doc_freq):
+    """A complainant who typed the entire registered name is not vetoed.
+
+    Every significant token of "RIGGS WASHINGTON DC" is generic (DC is dropped
+    by the _MIN_TOKEN_LEN floor), so the net vetoed this before the escape —
+    discarding a 100.0, untied, correct match.
+    """
+    assert not lacks_distinctive_name_evidence(
+        "Riggs Washington DC", identity_rows["R1"], identity_doc_freq
+    )
+
+
+def test_generic_partial_overlap_is_still_vetoed(identity_rows, identity_doc_freq):
+    """The net's original case. This test is what proves the escape is narrow.
+
+    "Starbucks Dupont" vs "Dupont Circle Pharmacy" leaves half the input and
+    two thirds of the candidate unexplained; the match hangs on one
+    neighborhood name. Do not delete or weaken this if it fails — a failure
+    means the escape has widened past identity.
+    """
+    assert lacks_distinctive_name_evidence(
+        "Starbucks Dupont", identity_rows["R3"], identity_doc_freq
+    )
+
+
+def test_identity_escape_requires_two_tokens(identity_rows, identity_doc_freq):
+    """A row literally named "Washington" must not resolve from "Washington".
+
+    _MIN_IDENTITY_TOKENS is the floor that blocks it. This costs nothing real:
+    a single *distinctive* token is not vetoed in the first place.
+    """
+    assert lacks_distinctive_name_evidence(
+        "Washington", identity_rows["R2"], identity_doc_freq
+    )
+
+
+def test_near_identical_generic_name_is_still_vetoed(identity_rows, identity_doc_freq):
+    """SUPPLIES != SUPPLY, so this is an overlap, not an identity."""
+    assert lacks_distinctive_name_evidence(
+        "Anacostia Medical Supplies", identity_rows["R4"], identity_doc_freq
+    )
+
+
+def test_identity_escape_folds_case_and_punctuation(identity_rows, identity_doc_freq):
+    """normalize_name folds both sides, so the escape is not literal-string.
+
+    It is the same function build_name_choices applies to the registry, so the
+    escape fires on exactly the pairs rapidfuzz scored against an identical
+    string.
+    """
+    assert not lacks_distinctive_name_evidence(
+        "riggs washington, d.c.", identity_rows["R1"], identity_doc_freq
+    )
+
+
+def test_distinctive_shared_token_unaffected_by_escape(identity_rows, identity_doc_freq):
+    """A non-generic shared token passes the net with or without the escape."""
+    assert not lacks_distinctive_name_evidence(
+        "Maketto LLC", identity_rows["R5"], identity_doc_freq
+    )
+    assert not lacks_distinctive_name_evidence(
+        "Maketto Cafe", identity_rows["R5"], identity_doc_freq
+    )
+
+
+def test_is_exact_name_identity_compares_strings_not_token_sets():
+    """_significant_tokens drops sub-_MIN_TOKEN_LEN tokens, so token-set
+    equality would make "DC Group LLC" and "BC Group LLC" identical — both
+    reduce to {GROUP, LLC}. String equality is what keeps the net closed on
+    exactly the false positive it exists for."""
+    assert _significant_tokens("DC Group LLC") == _significant_tokens("BC Group LLC")
+    assert not _is_exact_name_identity("DC Group LLC", "BC Group LLC")
+    assert _is_exact_name_identity("DC Group LLC", "dc group llc")
+    assert not _is_exact_name_identity("", "")
+    assert not _is_exact_name_identity("Washington", "Washington")
