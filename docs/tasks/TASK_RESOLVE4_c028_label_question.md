@@ -1,10 +1,33 @@
 # Task RESOLVE-4 — `C028` is a label question, not a code defect
 
-**This brief proposes no code change and asks for no implementation.** It is the
+> ## Decided — 2026-08-18: Option A
+>
+> **Divya Sharma**, repo author and owner of the label set, authorised the
+> relabelling of `C028` to blank / `REVIEW`. It is applied, and recorded in
+> `EVAL.md` **scoreboard row 20** and under "Known gaps in the labels".
+>
+> The four preconditions in "What must happen before any edit" were all met:
+> the authorisation is named in the scoreboard row; the row's before and after
+> are stated exactly (`expected_entity_id` `B2d7acd52f88f` -> blank,
+> `expected_outcome` `MEDIUM` -> `REVIEW`, `test_category` unchanged); Tier A is
+> reported **both ways on identical code** — 250/251 against the old label,
+> 251/251 against the new; and the known-gaps note is written.
+>
+> **No code changed, and the pipeline's output did not move by a single value**
+> in any of the 251 rows. 251/251 is a corrected target, not new capability.
+> Option B — asserting `D19a8c9ddc3bd` — was *not* taken and remains open as a
+> policy question needing its own task.
+>
+> Everything below is the evidence the decision was made on, kept as written.
+
+---
+
+**The brief itself proposed no code change and asked for no implementation.** It was the
 "a task that appears to require an eval change is a task that stops and asks"
 case from `EVAL.md` Rule 2. Nothing in `data/synthetic/eval_dirty_cases_1.csv`
-may be edited on the strength of this document; it exists so the decision is
-made by the person who owns the labels, with the evidence in front of them.
+was to be edited on the strength of this document alone; it existed so the
+decision would be made by the person who owns the labels, with the evidence in
+front of them. That decision is now recorded above.
 
 ---
 
@@ -164,4 +187,5 @@ changed. An edit here changes a row's meaning, so it needs more, not less:
    second known instance (after the `registry_derived`-rows-carry-no-typos gap)
    of the label set encoding something other than ground truth.
 
-Until that happens, `C028` stays failing and the scoreboard says why.
+All four happened on 2026-08-18; see the decision block at the top of this
+brief and `EVAL.md` scoreboard row 20.
