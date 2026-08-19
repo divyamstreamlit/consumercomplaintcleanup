@@ -619,12 +619,54 @@ def test_address_consistency_never_repairs_a_street_the_registry_knows(ordinal_s
     ) == "street_name_mismatch"
 
 
-def test_address_consistency_still_rejects_a_transposed_street(ordinal_street_df):
-    # RESOLVE-3's row, pinned here so the two tasks stay separable: "Monore" is
-    # a transposition, not glyph confusion, and no substitution map reaches it.
+def test_address_consistency_repairs_a_transposed_street(ordinal_street_df):
+    # Was RESOLVE-2's pin asserting "street_name_mismatch", inverted by
+    # RESOLVE-3 — this is the behaviour change, stated in one place. "Monore"
+    # scores 83.3 under fuzz.ratio against a threshold of 85, so the fuzzy path
+    # below cannot reach it; the transposition rule can, and only because
+    # "MONORE" is a street the registry has never heard of.
     suffix_idx = build_street_suffix_index(ordinal_street_df)
     assert address_consistency_check(
         "701 Monore St NE", "701 MONROE ST NE", suffix_idx
+    ) == "ok"
+
+
+def test_address_consistency_transposition_cannot_redirect_a_match(ordinal_street_df):
+    # Guard 2, for the transposition repair as for the OCR one. "Monore"
+    # transposes to a street the registry knows, but not to this candidate's,
+    # so the candidate stays rejected.
+    suffix_idx = build_street_suffix_index(ordinal_street_df)
+    assert address_consistency_check(
+        "701 Monore St NE", "701 14TH ST NW", suffix_idx
+    ) == "street_name_mismatch"
+
+
+def test_address_consistency_never_transposes_a_street_the_registry_knows():
+    # Guard 1 for the transposition repair. No two real DC streets are one
+    # transposition apart (measured: 0 collisions over all 198,135 pairs of the
+    # 630 vocabulary entries >= 5 characters), so this case has to be built:
+    # both "MONORE" and "MONROE" are put on file. The entered street being a
+    # real street is what stops the repair, exactly as "BOOTH" stops the other.
+    df = pd.DataFrame([
+        {"entity_id": "B1", "business_name": "A", "address_line1": "701 MONROE ST NE",
+         "city": "WASHINGTON", "state": "DC", "zip": "20017"},
+        {"entity_id": "B2", "business_name": "B", "address_line1": "701 MONORE ST NE",
+         "city": "WASHINGTON", "state": "DC", "zip": "20017"},
+    ])
+    suffix_idx = build_street_suffix_index(df)
+    assert "MONORE" in suffix_idx and "MONROE" in suffix_idx
+    assert address_consistency_check(
+        "701 Monore St NE", "701 MONROE ST NE", suffix_idx
+    ) == "street_name_mismatch"
+
+
+def test_address_consistency_still_rejects_a_short_street_transposition(ordinal_street_df):
+    # The length floor, enforced through the pipeline rather than only in the
+    # predicate: a four-character street is inside DC's dense short vocabulary
+    # and is not repaired even though the swap is a genuine transposition.
+    suffix_idx = build_street_suffix_index(ordinal_street_df)
+    assert address_consistency_check(
+        "900 Tfat St NW", "900 TAFT ST NW", suffix_idx
     ) == "street_name_mismatch"
 
 

@@ -2,6 +2,7 @@ from src.clean_addresses import (
     is_intersection_address,
     names_no_street,
     normalize_whitespace_punctuation,
+    is_single_transposition,
     ocr_repair_ordinal_street,
     parse_address,
     standardize_address,
@@ -379,3 +380,52 @@ def test_ocr_repair_ordinal_street_still_fires_on_booth():
     # rule with no principle behind it; see
     # test_address_consistency_never_repairs_a_street_the_registry_knows.
     assert ocr_repair_ordinal_street("BOOTH") == "800TH"
+
+
+# --- Single adjacent transposition in a street name ---
+
+
+def test_is_single_transposition_accepts_a_keyboard_swap():
+    # The row this rule exists for: fuzz.ratio scores this pair 83.3 against a
+    # threshold of 85, because an LCS alignment charges a swap two edits.
+    assert is_single_transposition("MONORE", "MONROE")
+    assert is_single_transposition("monore", "monroe")
+
+
+def test_is_single_transposition_rejects_an_insertion():
+    # THE test the two-distance design exists for. "WATER" -> "WALTER" is an
+    # insertion: distance 1 under OSA *and* under Levenshtein, so the pair
+    # (1, 2) excludes it while a `distance <= 1` rule would admit it. Both are
+    # real DC streets. If this test fails, the predicate has been "simplified"
+    # into the rejected one-distance rule — do not delete it, revert that.
+    assert not is_single_transposition("WATER", "WALTER")
+    assert not is_single_transposition("WALTER", "WATER")
+
+
+def test_is_single_transposition_rejects_a_substitution():
+    # A substitution is distance 1 under both metrics, so it fails the == 2 leg.
+    assert not is_single_transposition("MONROE", "MONRUE")
+    assert not is_single_transposition("MASSACHUSETTS", "MASSACHUSETTZ")
+
+
+def test_is_single_transposition_rejects_identical_strings():
+    # Distance 0 under both: no edit happened, so no transposition happened.
+    assert not is_single_transposition("MONROE", "MONROE")
+    assert not is_single_transposition("CONNECTICUT", "connecticut")
+
+
+def test_is_single_transposition_respects_the_length_floor():
+    # "TAFT"/"TAFT" swapped is a genuine transposition by distance, but four
+    # characters is inside DC's dense short-street vocabulary, where the rule
+    # declines to guess. The floor is a domain restriction, not a distance test.
+    assert not is_single_transposition("TFAT", "TAFT")
+    assert not is_single_transposition("OHIO", "OIHO")
+    # One side short is enough to decline.
+    assert not is_single_transposition("MONORE", "MONR")
+
+
+def test_is_single_transposition_is_symmetric():
+    # Both distances are symmetric, so the predicate is; asserted because the
+    # caller applies it in one direction only and the guarantee is easy to lose.
+    for a, b in [("MONORE", "MONROE"), ("WATER", "WALTER"), ("ADAMS", "ADAMS")]:
+        assert is_single_transposition(a, b) == is_single_transposition(b, a)

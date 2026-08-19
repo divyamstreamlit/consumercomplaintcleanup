@@ -18,6 +18,7 @@ from src.clean_addresses import (
     abbreviate_directional,
     abbreviate_street_type,
     canonicalize_street_name,
+    is_single_transposition,
     ocr_repair_ordinal_street,
     parse_address,
     standardize_address,
@@ -614,8 +615,8 @@ def address_consistency_check(
     # OCR glyph damage in a numbered street ("2lst" for "21st", "Sth" for "5th")
     # lands 8-18 points under _STREET_NAME_MATCH_THRESHOLD, so the fuzzy path
     # below cannot reach it and the row is pushed to REVIEW with the right
-    # entity already sitting in suggested_entity_id. Two guards keep the repair
-    # from inventing anything:
+    # entity already sitting in suggested_entity_id. Two guards keep the
+    # repairs below from inventing anything:
     #
     #   1. entered_street not in suffix_index — suffix_index's keys are the
     #      street names the registry actually uses, so a street the registry
@@ -626,15 +627,24 @@ def address_consistency_check(
     #      confirm the candidate the name path already chose — never redirect a
     #      match onto a business the entered address did not name.
     #
+    # A single adjacent transposition ("MONORE" for "MONROE") is the second
+    # corruption the ratio cutoff cannot reach, and for a different reason than
+    # the OCR case: fuzz.ratio charges a swap two edits, so a six-character
+    # street scores 83.3 and misses 85 by a corruption worth one edit. Both
+    # repairs sit behind the same two guards, so there is one repair site here
+    # rather than two.
+    #
     # Deliberately not applied in disambiguate_by_address: that path searches
     # for candidates, where a bad repair would pull a whole different street's
     # businesses into contention. Here the candidate is already fixed.
-    if (
-        entered_street != ref_street
-        and entered_street not in suffix_index
-        and ocr_repair_ordinal_street(entered_street) == ref_street
-    ):
-        entered_street = ref_street
+    if entered_street != ref_street and entered_street not in suffix_index:
+        if ocr_repair_ordinal_street(entered_street) == ref_street:
+            entered_street = ref_street
+        elif is_single_transposition(entered_street, ref_street):
+            # Guard 1 is what makes this safe in the direction that matters:
+            # WATER and WALTER are both real DC streets, so even a rule that
+            # admitted insertions could not relate them here.
+            entered_street = ref_street
 
     if entered_street != ref_street:
         ratio = fuzz.ratio(entered_street, ref_street)

@@ -10,6 +10,7 @@ crashing or silently guessing.
 import re
 
 import usaddress
+from rapidfuzz.distance import Levenshtein, OSA
 
 from src.config import DEFAULT_CITY, DEFAULT_STATE
 
@@ -322,6 +323,37 @@ def ocr_repair_ordinal_street(token: str) -> str | None:
     if number == 0 or _ordinal_suffix(number) != suffix:
         return None
     return f"{number}{suffix}"
+
+
+# fuzz.ratio is built on a longest-common-subsequence alignment, in which an
+# adjacent transposition costs two edits rather than one. A six-character street
+# has no room for a double charge under an 85-point cutoff: "MONORE"/"MONROE"
+# scores 83.3 and is rejected — not because the evidence is weak, but because the
+# scorer overprices the single corruption a keyboard produces most often.
+_MIN_TRANSPOSITION_LEN = 5
+
+
+def is_single_transposition(a: str, b: str) -> bool:
+    """True if `a` and `b` differ by exactly one adjacent transposition.
+
+    The two distances are not redundant and must not be collapsed into
+    `distance <= 1`. OSA charges an adjacent swap 1 and plain Levenshtein
+    charges it 2, so the pair (OSA == 1, Levenshtein == 2) characterizes a
+    transposition and *only* a transposition: a substitution, insertion or
+    deletion scores 1 under both metrics and is excluded. "WATER"/"WALTER" is
+    the case that proves it — an insertion, and both of them real DC streets,
+    which a looser one-distance rule would have wrongly related.
+
+    The length floor keeps the rule away from DC's short streets, where the
+    vocabulary is dense and a 4-character name offers only three pairs to swap.
+
+    Like ocr_repair_ordinal_street, this decides similarity only; whether the
+    result is a street the registry knows is the caller's job.
+    """
+    a, b = a.upper(), b.upper()
+    if len(a) < _MIN_TRANSPOSITION_LEN or len(b) < _MIN_TRANSPOSITION_LEN:
+        return False
+    return OSA.distance(a, b) == 1 and Levenshtein.distance(a, b) == 2
 
 
 # usaddress reads a lone compass letter as a directional rather than a street
