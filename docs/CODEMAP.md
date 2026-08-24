@@ -35,6 +35,7 @@ Contains repository configuration, dependency definitions, the Streamlit reviewe
 | `AUTOPSY_2026-07-26.md` | Diagnoses why the project circled and inventories existing codebase components without providing a backlog, priorities, or next steps. | Contains no backlog, priorities, or next steps; deferred to the roadmap. |
 | `AGENTS.md` | Defines the binding working agreement, scope discipline, environment conventions, and five evaluation rules for AI coding agents. | Prohibits calling `.venv/bin/<console-script>` directly and forbids editing protected eval files without explicit authorization. |
 | `.githooks/pre-commit` | Enforces Rule 2 by blocking git commits that stage changes to protected label sets, scorers, or `EVAL.md`. | Bypass requires setting `OAG_EVAL_EDIT_AUTHORISED=1` and recording written authorization in the scoreboard row. |
+| `.github/workflows/eval.yml` | Defines the GitHub Actions CI workflow executing unit test suites and all five Tier A evaluation benchmarks on push and pull request. | Runs Tier A only; does not run the 1,605-row Tier B suite or write back to evaluation files. |
 | `requirements.txt` | Lists required third-party Python dependencies for fuzzy matching, address parsing, testing, reviewer UI, and local semantic embeddings. | — |
 | `.gitignore` | Prevents local virtual environments, test/build caches, raw inputs, and stray root-level pipeline outputs from entering version control. | — |
 

@@ -1,0 +1,90 @@
+name: Tier A Evaluation Gate
+
+'on':
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    name: Run Unit Tests & Tier A Benchmarks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run unit test suite
+        run: |
+          python -m pytest -q
+
+      - name: Run Tier A evaluation benchmarks
+        env:
+          PYTHONPATH: .
+        run: |
+          python - << 'SCRIPT'
+          import sys
+          import subprocess
+          import re
+
+          suites = [
+              ("data/synthetic/eval_dirty_cases_1.csv", 45),
+              ("data/synthetic/eval_dirty_cases_2.csv", 45),
+              ("data/synthetic/eval_dirty_cases_3.csv", 21),
+              ("data/synthetic/adversarial_cases_codex_3_address_alternates.csv", 90),
+              ("data/synthetic/adversarial_cases_codex_4_address_alternates_50.csv", 50),
+          ]
+
+          total_passed = 0
+          total_expected = 0
+          has_failure = False
+
+          for label_path, expected in suites:
+              print(f"=== Evaluating {label_path} (expected: {expected}/{expected}) ===")
+              proc = subprocess.run(
+                  [sys.executable, "scripts/eval_against_labels.py", "--labels", label_path],
+                  capture_output=True,
+                  text=True,
+              )
+              print(proc.stdout)
+              if proc.stderr:
+                  print(proc.stderr, file=sys.stderr)
+
+              m = re.search(r"Overall:\s+(\d+)/(\d+)\s+passed", proc.stdout)
+              if not m:
+                  print(f"ERROR: Could not parse pass count from output for {label_path}")
+                  has_failure = True
+                  continue
+
+              passed = int(m.group(1))
+              total = int(m.group(2))
+              total_passed += passed
+              total_expected += total
+
+              if passed != expected or total != expected or "Failures (" in proc.stdout:
+                  print(f"FAILED: Regression in {label_path} (got {passed}/{total}, expected {expected}/{expected})")
+                  has_failure = True
+              else:
+                  print(f"PASSED: {label_path} ({passed}/{total})")
+              print()
+
+          print(f"=== Tier A Total: {total_passed}/{total_expected} passed ===")
+          if has_failure or total_passed != 251 or total_expected != 251:
+              print("Evaluation gate failed: one or more suites failed or regressed.")
+              sys.exit(1)
+          print("Evaluation gate passed: all 251 Tier A cases resolved correctly.")
+          SCRIPT

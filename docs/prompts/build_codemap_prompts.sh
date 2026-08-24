@@ -172,10 +172,10 @@ those relationships in their own opening lines. Capture WHICH QUESTION each one
 answers and which file overrides it — an agent that reads the wrong one of these
 four gets a confidently wrong answer. Do not describe all four as documentation.
 "
-  for f in app.py README.md ROADMAP.md EVAL.md AUTOPSY_2026-07-26.md AGENTS.md .githooks/pre-commit requirements.txt .gitignore; do
+  for f in app.py README.md ROADMAP.md EVAL.md AUTOPSY_2026-07-26.md AGENTS.md .githooks/pre-commit .github/workflows/eval.yml requirements.txt .gitignore; do
     emit "$f"
     case "$f" in
-      requirements.txt|.gitignore|.githooks/pre-commit) cat "$f" ;;
+      requirements.txt|.gitignore|.githooks/pre-commit|.github/workflows/eval.yml) cat "$f" ;;
       *) head -60 "$f" ;;
     esac
     echo

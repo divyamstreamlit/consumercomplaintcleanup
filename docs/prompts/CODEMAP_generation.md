@@ -189,7 +189,7 @@ done
 
 | Folder | Notes to include in the prompt |
 |--------|--------------------------------|
-| repo root | `app.py`, `README.md`, `ROADMAP.md`, `EVAL.md`, `AUTOPSY_2026-07-26.md`, `AGENTS.md`, `.githooks/pre-commit`, `requirements.txt`, `.gitignore` |
+| repo root | `app.py`, `README.md`, `ROADMAP.md`, `EVAL.md`, `AUTOPSY_2026-07-26.md`, `AGENTS.md`, `.githooks/pre-commit`, `.github/workflows/eval.yml`, `requirements.txt`, `.gitignore` |
 | `src/` | the pipeline itself; send whole files if budget allows |
 | `scripts/` | one-off and repeatable build/eval/diagnostic entry points |
 | `tests/` | for these, Purpose = what behavior is protected, not "tests X" |
