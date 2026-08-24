@@ -68,12 +68,23 @@ of:
 Plus `is_intersection_address` (`HIGH` → `MEDIUM`) and `names_no_street`
 (→ `REVIEW`).
 
-### Stage 5 — the two floor adjustments (`src/pipeline.py:344-386`)
+### Stage 5 — the floor adjustments (`src/pipeline.py:344-386`)
 
+- An **out-of-district** address (`is_out_of_district` — another state's city,
+  no DC quadrant) drops an unresolved row to `NO_MATCH`, clears any vetoed
+  `suggested_entity_id`, and **skips the reverse-address fallback entirely**.
 - A `NO_MATCH` with a real business registered at the entered address is
   **promoted to `REVIEW`** — "there's now something concrete for a human to weigh".
 - A `REVIEW` with no street, no co-located lead and no known brand token drops to
   `NO_MATCH`.
+
+**Superseded 2026-08-24 by docket item 4a (scoreboard row 25).** The
+out-of-district net did not exist when this file was written — hence "the two
+floor adjustments" — and its ordering matters: it sits *above* the promotion
+line, and suppresses it, because two jurisdictions number their streets
+independently, so a DC business at the same house number is a coincidence
+rather than a lead. It fires on 8 rows (S139–S146) and on nothing else in any
+measured corpus.
 
 ### What this means in one sentence
 

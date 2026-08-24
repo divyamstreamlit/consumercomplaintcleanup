@@ -3,6 +3,7 @@ import warnings
 import pandas as pd
 import pytest
 
+from src.disambiguate import build_address_index, find_colocated_businesses
 from src.entity_group_mapping import ApprovedMappingLoadWarning
 from src.pipeline import (
     _resolution_cols,
@@ -1664,3 +1665,71 @@ def test_entered_suite_against_silent_registry_stays_high():
     result = process_complaints(complaints, ref).iloc[0]
     assert result["entity_id"] == "B1"
     assert result["confidence"] == "HIGH"
+
+
+
+def test_out_of_district_address_lands_no_match(reference_df):
+    # A Virginia address cannot be any row in a DC registry, so the outcome is
+    # NO_MATCH rather than REVIEW: REVIEW means a reviewer has something
+    # concrete to weigh, and here the registry has nothing to offer.
+    complaints = pd.DataFrame(
+        [
+            {
+                "entered_business_name": "Fairfax Towing & Recovery Inc",
+                "entered_address": "8400 Lee Hwy, Fairfax VA",
+            }
+        ]
+    )
+    result = process_complaints(complaints, reference_df).iloc[0]
+
+    assert result["confidence"] == "NO_MATCH"
+    assert result["resolution_notes"] == "out_of_district"
+    # Both entity fields empty: a NO_MATCH row reaches no reviewer, so carrying
+    # a vetoed DC candidate on it would assert the one thing this net denies.
+    assert not result["entity_id"]
+    assert not result["suggested_entity_id"]
+    # The user-visible output of this net. It must echo the complaint's own
+    # address with its real jurisdiction intact -- standardize_address fills a
+    # missing city/state from DEFAULT_CITY/DEFAULT_STATE, and stamping
+    # "WASHINGTON, DC" onto a Fairfax address would assert in the export the
+    # exact registration these eight rows exist to deny.
+    assert result["suggested_address"] == "8400 LEE HWY, FAIRFAX, VA"
+
+
+def test_out_of_district_no_match_is_not_promoted_by_a_colocated_lead():
+    # The hazard the out-of-district net creates for itself. The reverse-address
+    # fallback promotes a NO_MATCH back to REVIEW whenever some registry row
+    # shares the entered street address -- and two jurisdictions number their
+    # streets independently, so a DC business really can sit at "8400 Lee Hwy".
+    # That co-location is a coincidence, not a lead, so the fallback is skipped
+    # entirely for these rows: no promotion, and no misleading lead either.
+    reference_df = pd.DataFrame(
+        [
+            {
+                "entity_id": "E200",
+                "registered_name": "Potomac Print Shop",
+                "address_line1": "8400 Lee Hwy",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20009,
+            }
+        ]
+    )
+    # Asserted, not assumed: without this the test would pass vacuously if the
+    # reverse lookup simply failed to match the address for some other reason.
+    assert find_colocated_businesses(
+        "8400 Lee Hwy, Fairfax VA", build_address_index(reference_df)
+    )
+
+    complaints = pd.DataFrame(
+        [
+            {
+                "entered_business_name": "Fairfax Towing & Recovery Inc",
+                "entered_address": "8400 Lee Hwy, Fairfax VA",
+            }
+        ]
+    )
+    result = process_complaints(complaints, reference_df).iloc[0]
+
+    assert result["confidence"] == "NO_MATCH"
+    assert not result["address_registered_businesses"]

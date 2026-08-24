@@ -31,6 +31,7 @@ from src.aliases import expand_business_alias
 from src.clustering import cluster_records
 from src.clean_addresses import (
     is_intersection_address,
+    is_out_of_district,
     names_no_street,
     parse_address,
     standardize_address,
@@ -347,6 +348,29 @@ def process_complaints(
                 suggested_address = standardize_address(parse_address(row.entered_address))
                 confidence = "REVIEW"
 
+        # Safety net: the entered address is in another jurisdiction
+        # ("8400 Lee Hwy, Fairfax VA"), so no DC registry row can be the
+        # business this complaint means. That is a NO_MATCH, not a REVIEW:
+        # REVIEW means a human has something concrete to weigh, and here the
+        # registry has nothing to offer at all. Scoped to rows that resolved
+        # to nothing -- an out-of-district address that still resolved by name
+        # does not occur in any measured corpus (the predicate fires zero
+        # times across all four Tier A suites), so demoting a resolved row
+        # would be untested speculation rather than a fix.
+        out_of_district = is_out_of_district(row.entered_address)
+        if out_of_district and entity_id is None and confidence in ("REVIEW", "NO_MATCH"):
+            # A vetoed candidate is cleared rather than carried: suggested_entity_id
+            # exists to give a reviewer a named business to accept or reject, and a
+            # NO_MATCH row reaches no reviewer. Leaving a DC candidate attached to an
+            # address in Virginia would also assert the one thing this net denies.
+            suggested_entity_id = None
+            resolution_note = "out_of_district"
+            suggested_name = normalize_name(row.entered_business_name)
+            # Same reasoning as the address_names_no_street net above: print the
+            # complaint's own address, never a registry one.
+            suggested_address = standardize_address(parse_address(row.entered_address))
+            confidence = "NO_MATCH"
+
         # Reverse-address fallback (sub-tenant gap): if nothing resolved by
         # name, the entered address can still point at whoever is registered
         # at that street number — often the parent establishment a shop is
@@ -355,7 +379,12 @@ def process_complaints(
         # lead for the reviewer; it never sets entity_id, because a shared
         # address doesn't prove the entered business *is* that registration.
         address_lead = ""
-        if entity_id is None and confidence in ("REVIEW", "NO_MATCH"):
+        # Skipped for an out-of-district address, which needs both halves of this
+        # block suppressed, not just the promotion: a DC business sharing that
+        # street number is a coincidence of two jurisdictions numbering streets
+        # independently, so it is a misleading lead as well as grounds for a
+        # promotion straight back out of the NO_MATCH just set above.
+        if entity_id is None and confidence in ("REVIEW", "NO_MATCH") and not out_of_district:
             colocated = find_colocated_businesses(row.entered_address, address_index)
             if colocated:
                 names = [f"{r.registered_name} [{r.entity_id}]" for r in colocated]

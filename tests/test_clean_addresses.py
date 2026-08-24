@@ -1,5 +1,6 @@
 from src.clean_addresses import (
     is_intersection_address,
+    is_out_of_district,
     names_no_street,
     normalize_whitespace_punctuation,
     is_single_transposition,
@@ -429,3 +430,58 @@ def test_is_single_transposition_is_symmetric():
     # caller applies it in one direction only and the guarantee is easy to lose.
     for a, b in [("MONORE", "MONROE"), ("WATER", "WALTER"), ("ADAMS", "ADAMS")]:
         assert is_single_transposition(a, b) == is_single_transposition(b, a)
+
+
+
+def test_is_out_of_district_flags_virginia_and_maryland_addresses():
+    # The eight stress-set rows this predicate exists for. Every one is
+    # "<number> <street>, <City> <ST>" with no quadrant, which is what a
+    # genuine suburban address looks like once usaddress has tagged it.
+    for address in [
+        "8400 Lee Hwy, Fairfax VA",
+        "2111 Wilson Blvd, Arlington VA",
+        "100 King St, Alexandria VA",
+        "1400 Old Chain Bridge Rd, McLean VA",
+        "8120 Georgia Ave, Silver Spring MD",
+        "4819 Bethesda Ave, Bethesda MD",
+        "5400 Wisconsin Ave, Chevy Chase MD",
+        "3500 East West Hwy, Hyattsville MD",
+    ]:
+        assert is_out_of_district(address), address
+
+
+def test_out_of_district_refuses_a_dc_address_with_a_quadrant():
+    # The one guard measured to be uniquely load-bearing. This is a real
+    # registry address; usaddress tags "Fl" (floor) as StateName=Florida and
+    # "Fourth" as the city, so without the quadrant test the predicate would
+    # declare a business on G St NW to be out of the District.
+    assert not is_out_of_district("900 G ST NW Fourth Fl")
+
+
+def test_out_of_district_refuses_cross_street_phrasing():
+    # C630/C723 tag StateName='NW'; C040 tags the word "or" as Oregon. Each is
+    # caught twice over -- by the parse-error guard and by the state-membership
+    # guard -- which is why neither is load-bearing on its own.
+    assert not is_out_of_district("Wisconsin between P and Q NW")
+    assert not is_out_of_district("Wisconsin or 14th NW")
+
+
+def test_out_of_district_refuses_a_state_with_no_city():
+    # The conservative gate. This parses cleanly with StateName='VA' and no
+    # PlaceName, so it is the shape the guard exists to decline: a bare state
+    # token with no city behind it is as easily a parse artifact as a real
+    # jurisdiction, and declining costs only a REVIEW instead of discarding a
+    # match. Nothing in any measured corpus reaches this branch -- it is kept
+    # by choice, and this test is what keeps the choice honest.
+    assert not is_out_of_district("1 Main St Apt 2 VA 20001")
+
+
+def test_out_of_district_refuses_ordinary_dc_addresses():
+    # The predicate must be silent on the overwhelming majority of inputs.
+    for address in [
+        "1801 Connecticut Ave NW",
+        "1440 P St NW",
+        "504 10th St NW",
+        "",
+    ]:
+        assert not is_out_of_district(address), address

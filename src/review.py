@@ -149,6 +149,12 @@ NOTE_EXPLANATIONS = {
         "Right street, different building number. Usually a typo or an "
         "approximate address, occasionally a different branch."
     ),
+    "out_of_district": (
+        "The address is in another jurisdiction — a Virginia or Maryland "
+        "city, not DC. The DC registry only records businesses registered "
+        "here, so there is no record to match this against, whatever the "
+        "name resembles."
+    ),
     "suite_conflict": (
         "Right building, different unit. The complaint and the registry both "
         "name a suite and they disagree, which in a shared building can mean "

@@ -253,6 +253,62 @@ def names_no_street(raw: str) -> bool:
     return not any(_BARE_NUMBER_RE.match(t) for t in tokens)
 
 
+_QUADRANT_TOKENS = frozenset({"NW", "NE", "SE", "SW"})
+
+# Both spellings of the 50 states, for recognising a usaddress StateName tag.
+# DC is deliberately absent from _STATE_ABBREV (that table exists to canonicalize
+# DC's state-named avenues, and DC is not one of them), so membership here
+# already implies "not the home jurisdiction". is_out_of_district tests
+# DEFAULT_STATE explicitly anyway: it costs nothing and keeps the intent legible.
+_STATE_TOKENS = frozenset(_STATE_ABBREV) | STATE_NAMES
+
+
+def is_out_of_district(raw: str) -> bool:
+    """True if `raw` names an address outside DC ("8400 Lee Hwy, Fairfax VA").
+
+    No DC registry row can be the business such a complaint means, so this is
+    grounds for NO_MATCH rather than REVIEW: there is no DC record for a human
+    to weigh, which is the difference between the two outcomes. The bar is
+    therefore deliberately high -- a false positive throws a real match away
+    silently -- and each guard below refuses rather than guesses.
+
+    Four guards, with what each was measured to be worth across the four Tier A
+    suites, the 150-row stress set, and all 18,048 registry rows:
+
+    * usaddress reported a parse error -> refuse. A tagging it wasn't confident
+      of is not evidence about a jurisdiction.
+    * the StateName tag isn't a real state -> refuse. Without this, "Wisconsin
+      between P and Q NW" (C630, C723) tags StateName='NW'.
+    * the address carries a DC quadrant -> refuse. This is the only guard that
+      is *uniquely* load-bearing: drop it alone and the predicate fires on the
+      registry itself, on "900 G ST NW Fourth Fl", where 'Fl' tags as Florida.
+      The error and state-membership guards are jointly load-bearing -- C630,
+      C723 and C040 ("Wisconsin or 14th NW") are each caught by both, so
+      dropping either one alone changes nothing.
+    * no PlaceName -> refuse. Measured, this guard catches nothing the others
+      miss on any corpus above; it is kept as a deliberate conservative gate,
+      not a demonstrated necessity. A state with no city ("1 Main St Apt 2 VA
+      20001") is as easily a parse artifact as a jurisdiction, and refusing
+      there costs only a REVIEW.
+
+    With all four in place the predicate fires exactly 8 times across every
+    corpus listed, on exactly the 8 out-of-district rows it is meant for.
+    """
+    cleaned = normalize_whitespace_punctuation(raw)
+    if not cleaned:
+        return False
+    parsed = parse_address(cleaned)
+    if parsed.get("error"):
+        return False
+    state = (parsed.get("StateName") or "").strip().upper().rstrip(".")
+    if state not in _STATE_TOKENS or state == DEFAULT_STATE:
+        return False
+    quadrant = (parsed.get("StreetNamePostDirectional") or "").strip().upper()
+    if quadrant in _QUADRANT_TOKENS:
+        return False
+    return bool((parsed.get("PlaceName") or "").strip())
+
+
 # OCR commonly confuses these letters for digits in scanned house numbers
 # ("135I" for "1351", "9OO" for "900"). Checked the real registry: zero of
 # 18,048 AddressNumber fields mix a digit with O/I/l, so this substitution
