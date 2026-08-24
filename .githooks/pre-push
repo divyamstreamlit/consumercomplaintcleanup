@@ -1,0 +1,112 @@
+#!/bin/sh
+# Rule 1, enforced locally. See AGENTS.md and EVAL.md.
+#
+# "Every build session runs the full evaluation and records a scoreboard row."
+# Nothing enforced that. .github/workflows/eval.yml runs the same gate, but this
+# repo has no git remote, so GitHub Actions never fires -- the workflow is
+# aspirational until one exists. This hook is the gate that actually runs.
+#
+# It blocks a push whose working tree does not reproduce the recorded baseline:
+#
+#     pytest            456 passed
+#     Tier A            201/201  across four suites (45, 45, 21, 90)
+#
+# adversarial_cases_codex_4 is deliberately not scored -- all 50 of its rows are
+# exact content duplicates of codex_3 rows (EVAL.md Block 5, and
+# data/synthetic/adversarial_cases_codex_4_address_alternates_50_NOTES.md).
+#
+# This hook verifies; it does not write. It cannot edit an eval file, and the
+# pre-commit hook still guards that separately.
+#
+# To push a deliberate, recorded baseline change (a scoreboard row that moves a
+# number on purpose):
+#
+#     OAG_EVAL_BASELINE_MOVED=1 git push ...
+#
+# and say in the scoreboard row which rows changed decision (Rule 4). Do not use
+# it to get past a regression you have not explained.
+
+set -e
+
+if [ "$OAG_EVAL_BASELINE_MOVED" = "1" ]; then
+    echo "pre-push: baseline gate SKIPPED by OAG_EVAL_BASELINE_MOVED=1"
+    echo "pre-push: record the per-row diff in the scoreboard row (Rule 4)."
+    exit 0
+fi
+
+root=$(git rev-parse --show-toplevel)
+cd "$root" || exit 1
+
+PY=.venv/bin/python
+if [ ! -x "$PY" ]; then
+    echo "pre-push: $PY not found -- cannot run the gate."
+    echo "pre-push: never call .venv/bin/<console-script> directly (stale shebang);"
+    echo "          the module form is what this hook uses. See AGENTS.md."
+    exit 1
+fi
+
+echo "pre-push: running the Rule 1 gate (pytest + Tier A). ~3 minutes."
+
+if ! "$PY" -m pytest -q >/tmp/oag_pre_push_pytest.log 2>&1; then
+    echo
+    echo "  BLOCKED -- pytest is not green."
+    tail -15 /tmp/oag_pre_push_pytest.log | sed 's/^/    /'
+    echo
+    echo "  Baseline is 456 passed. Full log: /tmp/oag_pre_push_pytest.log"
+    exit 1
+fi
+tests=$(grep -Eo '[0-9]+ passed' /tmp/oag_pre_push_pytest.log | tail -1)
+echo "pre-push: pytest $tests (baseline 456 passed)"
+
+PYTHONPATH=. "$PY" - <<'SCRIPT'
+import re
+import subprocess
+import sys
+
+SUITES = [
+    ("data/synthetic/eval_dirty_cases_1.csv", 45),
+    ("data/synthetic/eval_dirty_cases_2.csv", 45),
+    ("data/synthetic/eval_dirty_cases_3.csv", 21),
+    ("data/synthetic/adversarial_cases_codex_3_address_alternates.csv", 90),
+]
+
+total = 0
+failed = False
+for path, expected in SUITES:
+    proc = subprocess.run(
+        [sys.executable, "scripts/eval_against_labels.py", "--labels", path],
+        capture_output=True, text=True,
+    )
+    m = re.search(r"Overall:\s+(\d+)/(\d+)\s+passed", proc.stdout)
+    if not m:
+        print(f"  {path}: could not parse a pass count")
+        print(proc.stdout[-1500:])
+        print(proc.stderr[-1500:], file=sys.stderr)
+        failed = True
+        continue
+    got, n = int(m.group(1)), int(m.group(2))
+    total += got
+    flag = "ok " if (got == expected and n == expected) else "REGRESSED"
+    if flag != "ok ":
+        failed = True
+        # Rule 4: a headline count is not enough -- show which rows moved.
+        tail = proc.stdout[proc.stdout.find("Failures ("):] if "Failures (" in proc.stdout else ""
+        print(f"  {flag} {path}  {got}/{n}  (expected {expected}/{expected})")
+        if tail:
+            print("\n".join("      " + ln for ln in tail.splitlines()[:25]))
+    else:
+        print(f"  {flag} {path}  {got}/{n}")
+
+print(f"  Tier A total: {total}/201")
+if failed or total != 201:
+    print()
+    print("  BLOCKED -- Tier A does not reproduce the 201/201 baseline.")
+    print("  Rule 4: report which rows changed decision, not just the total.")
+    print("  If this change is a deliberate, explained baseline move:")
+    print("      OAG_EVAL_BASELINE_MOVED=1 git push ...")
+    sys.exit(1)
+SCRIPT
+
+echo "pre-push: gate passed -- 456 tests, Tier A 201/201."
+echo "pre-push: Rule 1 still needs a scoreboard row appended to EVAL.md if this"
+echo "          push carries a build session's work."

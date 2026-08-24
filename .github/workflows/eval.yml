@@ -32,7 +32,7 @@ jobs:
         run: |
           python -m pytest -q
 
-      - name: Run Tier A evaluation benchmarks
+      - name: Run Tier A evaluation benchmarks (201 rows, 4 suites)
         env:
           PYTHONPATH: .
         run: |
@@ -46,7 +46,9 @@ jobs:
               ("data/synthetic/eval_dirty_cases_2.csv", 45),
               ("data/synthetic/eval_dirty_cases_3.csv", 21),
               ("data/synthetic/adversarial_cases_codex_3_address_alternates.csv", 90),
-              ("data/synthetic/adversarial_cases_codex_4_address_alternates_50.csv", 50),
+              # adversarial_cases_codex_4 is deliberately absent: all 50 of its rows
+              # are exact content duplicates of codex_3 rows. See EVAL.md Block 5 and
+              # data/synthetic/adversarial_cases_codex_4_address_alternates_50_NOTES.md.
           ]
 
           total_passed = 0
@@ -83,8 +85,8 @@ jobs:
               print()
 
           print(f"=== Tier A Total: {total_passed}/{total_expected} passed ===")
-          if has_failure or total_passed != 251 or total_expected != 251:
+          if has_failure or total_passed != 201 or total_expected != 201:
               print("Evaluation gate failed: one or more suites failed or regressed.")
               sys.exit(1)
-          print("Evaluation gate passed: all 251 Tier A cases resolved correctly.")
+          print("Evaluation gate passed: all 201 Tier A cases resolved correctly.")
           SCRIPT

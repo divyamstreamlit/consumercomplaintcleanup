@@ -63,11 +63,22 @@ A change is not finished until all of these pass and are reported:
 PYTHONPATH=. .venv/bin/python scripts/eval_against_labels.py --labels data/synthetic/eval_dirty_cases_1.csv
 ```
 
-Run that for all five Tier A sets — `eval_dirty_cases_1`, `eval_dirty_cases_2`,
-`eval_dirty_cases_3`, `adversarial_cases_codex_3_address_alternates`,
-`adversarial_cases_codex_4_address_alternates_50`. The current baseline is
-**251/251** (45, 45, 21, 90, 50). Anything below that is a regression and needs
-a per-row diff (Rule 4), not a headline number.
+Run that for all four Tier A sets — `eval_dirty_cases_1`, `eval_dirty_cases_2`,
+`eval_dirty_cases_3`, `adversarial_cases_codex_3_address_alternates`. The
+current baseline is **201/201** (45, 45, 21, 90). Anything below that is a
+regression and needs a per-row diff (Rule 4), not a headline number.
+
+**`adversarial_cases_codex_4_address_alternates_50` is no longer counted** and
+is not a fifth set. All 50 of its rows are exact content duplicates of codex_3
+rows, so counting it double-weighted 50 scenarios. It stays on disk — several
+scripts read it and every scoreboard row up to 21 quotes five numbers. See
+`EVAL.md` Block 5 and
+`data/synthetic/adversarial_cases_codex_4_address_alternates_50_NOTES.md`.
+**Scoreboard rows 0–21 quote five numbers; rows 22+ quote four.** They are not
+comparable on the total, only per-row.
+
+A `pre-push` hook runs this gate plus `pytest` and blocks a push that does not
+reproduce it. It verifies only — it cannot edit an eval file.
 
 ```bash
 .venv/bin/python -m pytest -q
