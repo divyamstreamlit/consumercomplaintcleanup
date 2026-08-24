@@ -136,3 +136,115 @@ scoreboard row must say so rather than claim it as a safety signal.
 `probe_quadflip.py` (the 300-row rate), `probe_housenum.py` (Tier B sweep),
 `probe_tierA_housenum.py` (the 34-row Tier A cost). All read-only; none touch an
 eval CSV, a scorer, or a metric definition. Re-derivable from this brief.
+
+---
+
+## Attempt 1 — 2026-08-24. **Stopped at a Rule 2 boundary. Not shipped.**
+
+Implemented, measured, and **held back**. The code is preserved on branch
+`resolve-5-colocation` (nothing merged, `src/` on the working branch is
+untouched). The probe was rebuilt and **is** committed:
+`scripts/diagnose_quadrant_flip.py`.
+
+### The briefed discriminator is wrong. It was measured on the wrong population.
+
+This brief claimed name `WRatio ≥ 85` separates 16/16 Tier A patterns from 0/8
+wrong assertions. That measurement only ever covered the `address_alternates`
+sets. Run against all five Tier A sets, the guard cost **3 rows** —
+`C010`, `C122`, `C138`, all expected MEDIUM, all pushed to REVIEW:
+
+| row | entered | resolved to | WRatio |
+|---|---|---|---:|
+| C010 | `Whole Foods on I street` @ `2200 I St NW` | `WHOLE FOODS MARKET` @ `2201 I ST NW` | 73 |
+| C122 | `Trader Joe's 25th NE` @ `1101 25th St NE` | `EAJ 1309 5TH STREET LLC.` @ `1309 5TH ST NE` | **44** |
+| C138 | `ร้านกาแฟ Starbucks` @ `1801 Connecticut Ave NW` | `STARBUCKS COFFEE COMPANY` @ `1501 CONNECTICUT AVE NW` | 66 |
+
+**C122 at 44 sits below six of the eight known wrong assertions.** No threshold
+orders the two populations. `token_set_ratio` and `partial_ratio` were measured
+too and fail the same way. So does numeric distance: `2200`/`2201` (1 apart)
+must stay, `609`/`604` (5 apart) and `738`/`732` (6 apart) must move.
+`resolution_notes` is `''` on every row in both populations, so there is no path
+marker to gate on either. **Four signals refuted.**
+
+### The discriminator that does work — co-location, no threshold
+
+Replace "is the name similar enough" with **"is a better-named business
+registered at the number that was actually entered?"** — looking up the entered
+house number and street while **ignoring the quadrant**, which is the whole
+point, since a wrong quadrant is the commonest way for the row to disagree with
+the registry in the first place. It is comparative, not absolute: either someone
+at the entered number matches the entered name more closely than the candidate
+does, or nobody does. Nothing to tune, nothing to interleave.
+
+`build_address_index` already provides the lookup and is already in scope in
+`src/pipeline.py`.
+
+Result: **Tier A 250/251** (45, 44, 21, 90, 50) — C010 and C138 both recovered.
+
+### Why it still did not ship: C122 is pinned twice
+
+C122 is the single remaining failure, and it is frozen in **two** places:
+
+1. `data/synthetic/eval_dirty_cases_2.csv`, category `quadrant_swap_ambiguous`,
+   expected MEDIUM.
+2. `tests/test_pipeline.py::test_legitimate_fuzzy_matches_unaffected_by_unaccounted_token_guard`
+   — a purpose-built regression test from an earlier fix. **1 failed, 455
+   passed.**
+
+What the row actually does:
+
+```
+entered   Trader Joe's 25th NE   @ 1101 25th St NE
+resolved  EAJ 1309 5TH STREET LLC. @ 1309 5TH ST NE   MEDIUM
+```
+
+`1101 25TH ST` and `1309 5TH ST` are different streets. They pass
+`address_consistency_check` as the same street because `fuzz.ratio("25TH","5TH")`
+is **85.7**, just over `_STREET_NAME_MATCH_THRESHOLD = 85`. And the registry
+holds `B304c8dad0426 TRADER JOE'S EAST INC. @ 1101 25TH ST NW` — the exact
+number and street entered, differing only in quadrant, matching the entered name
+at 78 against the labelled answer's 44.
+
+So the co-location guard sends C122 to REVIEW *for the right reason*: the row is
+genuinely ambiguous, which is what its own category name says. But the frozen
+label says MEDIUM, and **Rule 2 forbids a build session from touching that.**
+
+### The decision required
+
+1. **Revert and close as a negative result.** Zero risk. The measured defect
+   rate on the rebuilt probe is low (below), so the cost of not fixing is small.
+2. **Authorise a review of C122** — the same path scoreboard row 20 used for
+   C028. If C122's MEDIUM survives review, option 1 stands. If it does not, the
+   co-location guard lands at 251/251 and closes the defect.
+
+**Not an option: shipping 250/251.** The regression guard exists so that this
+does not happen quietly, days before a demo.
+
+### What the rebuilt probe measures
+
+`scripts/diagnose_quadrant_flip.py`, 300 rows, seed 20260823. The original
+probe's flip rule was not recorded in this brief; the rebuild uses N↔S, so the
+population differs (14,039 quadrant-carrying rows found, against the 13,977
+originally reported) and the rate is **not** comparable to the 2.0% above.
+
+| | baseline | with the co-location guard |
+|---|---:|---:|
+| held at REVIEW (correct) | 295 | 296 |
+| asserted a **different** entity | 5 | 4 |
+
+Of the 5 baseline assertions, **3 are registry duplicates**, not resolver errors
+— `WALGREENS #15953`, `Eddings Consulting Firm LLC` and `Farmworker Justice`
+each have a second, quadrant-less registry row, which is the
+`build_reference_from_bbl.py` incremental-merge defect ROADMAP item 3 records,
+not this one. A 4th, `BENNING ROAD SHELL @ 3355` → `SHELL BENNING ROAD @ 5010`,
+is the same brand at a different location.
+
+**Only one row in 300 is the defect this brief describes**, and the guard caught
+it: `MAYA ANGELOU PUBLIC CHARTER SCHOOL @ 5600 EAST CAPITOL ST` →
+`Angela Beckham @ 713 EAST CAPITOL ST`, MEDIUM.
+
+That materially changes the cost/benefit. **On the rebuilt population this fix
+buys one row in 300 and costs one frozen Tier A row plus one frozen test.**
+Recommendation: option 1 unless C122's label is independently in doubt for
+reasons of its own — and `fuzz.ratio("25TH","5TH") = 85.7` is a reason of its
+own, so it is worth asking, but as its own question, not as a lever for this fix.
