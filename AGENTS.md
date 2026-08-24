@@ -1,0 +1,113 @@
+# Working agreement for coding agents
+
+Read this before you change anything. It is short on purpose.
+
+This repo is the **OAG Consumer Complaint Entity Cleaner** — a batch
+entity-resolution pipeline that maps free-text business names and addresses
+typed by consumers onto a 18,048-row DC business registry. It is a demo for a
+real office. Read `README.md` for what it does and `ROADMAP.md` for scope.
+
+**`EVAL.md` is the single source of truth for project status.** Task briefs in
+`docs/tasks/` describe work; they never say whether it is done.
+
+---
+
+## The five rules
+
+These are reproduced verbatim from `EVAL.md`. They are not style preferences.
+Every one of them exists because this project already lost work the way the
+rule prevents.
+
+1. **Every build session runs the full evaluation and records a scoreboard row.**
+   Not a later eval pass — regressions found far from their cause are how this
+   project circled before.
+2. **Build sessions may run evaluations. They may not edit them.** Not the label
+   CSVs, not the scorer, not the metric definitions, not past scoreboard rows.
+   A task that appears to require an eval change is a task that stops and asks.
+   The failure this prevents: relabeling a row so the current task passes.
+3. **Never report a single blended score.** The two error directions cost
+   different things and are always reported apart.
+4. **Per-row diff, not headline counts.** A scoreboard row records which rows
+   changed decision, not just the totals. Totals have hidden a regression here
+   before.
+5. **Labels are frozen once reviewed.** Regenerating a label set invalidates
+   every scoreboard row above it. If it must happen, the scoreboard starts a new
+   block with the reason.
+
+## Protected paths — do not edit
+
+Rule 2, made concrete. A `pre-commit` hook blocks commits touching these.
+
+```
+data/eval/**                      label sets (Tier B)
+data/synthetic/*.csv              label sets (Tier A) + fixtures
+scripts/eval_against_labels.py    the Tier A scorer
+scripts/score_clusters.py         the Tier B scorer
+scripts/eval_path_agreement.py    the path-agreement scorer
+EVAL.md                           metric definitions + the scoreboard
+```
+
+`EVAL.md` has one legitimate write: **appending** a new scoreboard row at the
+end of a build session. Never edit a row above it.
+
+If your task looks like it needs one of these files changed, **stop and ask the
+project owner.** There is a precedent for an authorised label edit (scoreboard
+row 20, the C028 relabel) and it went through a written decision first. That is
+the only path.
+
+## What "done" means for a change under `src/`
+
+A change is not finished until all of these pass and are reported:
+
+```bash
+PYTHONPATH=. .venv/bin/python scripts/eval_against_labels.py --labels data/synthetic/eval_dirty_cases_1.csv
+```
+
+Run that for all five Tier A sets — `eval_dirty_cases_1`, `eval_dirty_cases_2`,
+`eval_dirty_cases_3`, `adversarial_cases_codex_3_address_alternates`,
+`adversarial_cases_codex_4_address_alternates_50`. The current baseline is
+**251/251** (45, 45, 21, 90, 50). Anything below that is a regression and needs
+a per-row diff (Rule 4), not a headline number.
+
+```bash
+.venv/bin/python -m pytest -q
+```
+
+Baseline **456 passed**. One pre-existing `ApprovedMappingLoadWarning` is
+expected and is not your fault.
+
+Then append a scoreboard row to `EVAL.md` (Rule 1) recording which rows changed
+decision and in which direction.
+
+## Environment traps
+
+- **Never call `.venv/bin/<console-script>` directly.** The venv carries a stale
+  shebang from a directory move (`bad interpreter:
+  /Users/divyams/Documents/OAG-EntryCleanUp-Project/.venv/bin/python3.12`). Use
+  the module form every time: `.venv/bin/python -m pytest`,
+  `.venv/bin/python -m streamlit run app.py`.
+- Anything importing `pandas` or `src/` needs `.venv/bin/python` **and**
+  `PYTHONPATH=.`.
+- The full Tier B run over 1,605 rows takes ~128s. Tier A is fast.
+
+## Reference schema
+
+`data/reference/dc_businesses.csv` columns are:
+
+```
+entity_id, registered_name, address_line1, city, state, zip, business_type
+```
+
+Not `business_name`, not `address`, not `zip_code`. Two agents have guessed
+these wrong.
+
+## Scope discipline
+
+- Do the task in the brief. If you find a second defect, write it down; do not
+  fix it in the same change.
+- Do not delete or rewrite a test to make a change pass. If a test genuinely
+  encodes a decision that is being reversed, **invert the assertion and say so
+  in the test's docstring** — several tests are the only surviving record of a
+  design document that no longer exists.
+- Do not reformat, reorganise, or "clean up" files you were not asked to touch.
+- Comments in this codebase carry measurements. Do not strip them.

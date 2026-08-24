@@ -1,8 +1,9 @@
 # TASK EVAL-1 — should `api_test_cases.csv` be adopted, and at what cost?
 
-**Status:** briefed 2026-08-23. **Blocked on the project owner** — every option
-here is a Rule 2 change and none may be taken by a build session.
-**Nothing in this brief has been acted on. No eval file has been edited.**
+**Status:** briefed 2026-08-23, **resolved 2026-08-24 — see the Resolution
+section at the end.** Outcome: the file stays **unadopted** (option 1), and the
+confidence-tier question inside it is closed, not deferred.
+**No eval file has been edited. Nothing here was acted on as a Rule 2 change.**
 
 ---
 
@@ -111,3 +112,53 @@ confidence-model change.
 **Recommended if the demo is near:** option 1 now, then option 3. Option 2's
 cost is a worse headline days before a demo, for a stale file that contradicts
 the reviewed sets.
+
+---
+
+## Resolution — 2026-08-24
+
+**The 18-row block was never a pipeline label set. It is a retrieval benchmark
+for the embedding layer, and its uniform `MEDIUM` is that layer's ceiling.**
+
+Provenance, recovered from the deleted Net 2 results doc
+(`git show 3c9dbb3^:docs/NET2_TASKA_RESULTS_2026-07-25.md`, line 124):
+
+> Bucket A = C801–C818, terse aliases with a known expected entity.
+
+That is exactly the block. It is the population behind the recall numbers still
+quoted in `src/embedding_resolve.py:75` (`8/18 @ K=1, 15/18 @ K=5, 18/18 @ K=20`)
+and `:349` (`recall@5 5/18 raw → 15/18 alias-expanded`), and behind
+`scripts/probe_oracle_resolution_ceiling.py:5`.
+
+And every embedding resolution is **hard-capped at MEDIUM** —
+`src/embedding_resolve.py:420`, documented at `:326`, pinned by
+`tests/test_embedding_resolve.py:102` ("an embedding match is never HIGH,
+however similar the vectors"). All 18 rows carry the identical label because
+`MEDIUM` is the **ceiling of the layer under test**, not 18 separate judgements
+that the answer should be uncertain.
+
+So the "0/18" is not a failure. Those rows say *"the embedding fallback should
+be what catches this"*, and the deterministic path now reaches **15 of the 18
+outright at HIGH**. That is the fallback being **obsoleted by the main path** —
+the best possible outcome for that block, recorded as a failure only because the
+label encodes a routing expectation rather than a correctness expectation.
+
+This removes the block's claim on Tier A entirely. There is no confidence-model
+question left in it.
+
+**Decisions taken:**
+
+- **The tier question is closed.** The owner agreed 2026-08-24 that the caution
+  belongs in the **reason line**, not the confidence tier. No threshold change,
+  no Tier A exposure. Tracked separately as a UI change.
+- **Option 1 stands: the file is not adopted**, and this brief is the record of
+  why. Re-open only for option 3 (the coherent 27-row guardrail block
+  C819–C845), and only with explicit authorisation.
+- **C828 remains an incoherent label** and is inert while the file is unadopted.
+  Fix it only if option 3 is ever taken.
+- `C841`/`C842` is unaffected — it is a real code defect and is fixed on its own
+  merits under `TASK_RESOLVE5_wrong_quadrant_house_number.md`.
+
+**Still true and still not fixed:** `P and P Books`, `P&P Wharf`, `ABaked Joint`
+are genuine capability gaps. They are unrelated to the tier question and are not
+covered by any adopted set.

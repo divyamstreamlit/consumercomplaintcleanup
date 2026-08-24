@@ -1,0 +1,44 @@
+#!/bin/sh
+# Rule 2, enforced. See AGENTS.md and EVAL.md.
+#
+# Blocks any commit that stages a change to a label set, a scorer, or EVAL.md.
+# The failure this prevents: an agent relabels a row so its current task passes,
+# and the scoreboard above that row silently becomes a lie.
+#
+# EVAL.md is included because a scoreboard row must be *appended*; this hook
+# cannot tell an append from a rewrite, so it asks a human either way.
+#
+# Authorised edits do exist (scoreboard row 20, the C028 relabel). They go
+# through a written decision first. To commit one:
+#
+#     OAG_EVAL_EDIT_AUTHORISED=1 git commit ...
+#
+# and record the authorisation in the scoreboard row, not just in the shell.
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+
+protected=$(printf '%s\n' "$staged" | grep -E \
+  '^(data/eval/|data/synthetic/.*\.csv$|scripts/eval_against_labels\.py$|scripts/score_clusters\.py$|scripts/eval_path_agreement\.py$|EVAL\.md$)')
+
+[ -z "$protected" ] && exit 0
+
+if [ "$OAG_EVAL_EDIT_AUTHORISED" = "1" ]; then
+    echo "pre-commit: eval surface edit ALLOWED by OAG_EVAL_EDIT_AUTHORISED=1"
+    printf '%s\n' "$protected" | sed 's/^/  /'
+    echo "pre-commit: record the authorisation in the scoreboard row (Rule 5)."
+    exit 0
+fi
+
+echo
+echo "  BLOCKED — this commit edits the evaluation surface (EVAL.md Rule 2)."
+echo
+printf '%s\n' "$protected" | sed 's/^/    /'
+echo
+echo "  Build sessions may run evaluations. They may not edit them."
+echo "  A task that appears to require an eval change is a task that stops"
+echo "  and asks. See AGENTS.md."
+echo
+echo "  If this edit was authorised by the project owner, re-run with:"
+echo "      OAG_EVAL_EDIT_AUTHORISED=1 git commit ..."
+echo
+exit 1
