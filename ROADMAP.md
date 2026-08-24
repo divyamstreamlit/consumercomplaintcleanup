@@ -332,6 +332,32 @@ baselines in `scripts/baseline_clusters.py`, which say what a trivial rule
 already achieves so a score can mean something. Still open for
 *complaint-shaped* data — that is the `hand_labeled` set, owner: you.
 
+**Is `_STREET_NAME_MATCH_THRESHOLD = 85` safe where it sits?** *Raised
+2026-08-24 by RESOLVE-6, unresolved.* It sits one point below a **56-pair
+ordinal collision cliff** spanning **3,692 registry rows**, and all 56 pairs
+score the identical 85.7 — so a one-point move in either direction flips the
+whole class at once, not a row at a time. Neither tier would report it: Tier A
+holds one such row, Tier B fires none. RESOLVE-6 measured the *current* value
+as harmless (0 wrong assertions in 300 trials) and deliberately left the
+constant alone. What is unknown is the behaviour of any neighbouring value,
+and nothing in the repo would warn you. Treat 85 as load-bearing and
+un-instrumented — not as tuned.
+
+**Should `C122`'s label stand?** *Raised 2026-08-24, owner: you.*
+`data/synthetic/eval_dirty_cases_2.csv` expects `Trader Joe's 25th NE` @
+`1101 25th St NE` to resolve to `B251170df4f17` (`EAJ 1309 5TH STREET LLC.` @
+`1309 5TH ST NE`) at `MEDIUM` — a different street **and** a different house
+number. The code produces exactly that today, so the row passes. Flipping it
+to blank/`REVIEW` is defensible on the face of the address pair alone, but it
+is the **mirror image of the `C028` relabel** (scoreboard row 20): that one
+made a *failing* row pass, this one would make a *passing* row fail — and both
+fixes that would have made the code emit `REVIEW` here (RESOLVE-5, RESOLVE-6)
+were measured and rejected as net-harmful. So the flip buys honesty at the
+price of a standing Tier A failure with no remedy in hand, and 251/251 would
+become 250/251 indefinitely. Not urgent, and **not to be reached for as a
+lever by any future fix.** Rule 2 puts the decision with the label owner; row
+20 is the procedure, including reporting the number against both labels.
+
 *(The `entity_id` re-key was raised here and done the same day — see Closed.)*
 
 ---
@@ -505,9 +531,55 @@ whose own notes carry the correction).*
   Full measurement, both refuted discriminators and the C122 analysis are in
   `docs/tasks/TASK_RESOLVE5_wrong_quadrant_house_number.md`.
 
-  **One thing found on the way out, worth its own question:** `C122` resolves
+  **One thing found on the way out became its own task:** `C122` resolves
   across two different streets — `1101 25TH ST` and `1309 5TH ST` — because
   `fuzz.ratio("25TH", "5TH")` is **85.7**, just over
   `_STREET_NAME_MATCH_THRESHOLD = 85`. That is a short-ordinal-street collision
-  in the street matcher, unrelated to quadrants, and it is not tracked
-  anywhere else.
+  in the street matcher, unrelated to quadrants. It was investigated the same
+  day as **RESOLVE-6** and closed — see the next entry.
+
+- **RESOLVE-6, the ordinal-street collision in the street matcher — closed
+  2026-08-24, negative result, no `src/` change.** `address_consistency_check`
+  compares street names with `fuzz.ratio` against
+  `_STREET_NAME_MATCH_THRESHOLD = 85` (`src/disambiguate.py:579`). Every short
+  ordinal collides with its teen counterpart and with every longer ordinal
+  ending in the same digit at exactly **85.7** — one point over. Across the
+  registry's 62 distinct ordinal street names that is **56 colliding pairs**,
+  which is why `1101 25TH ST NE` and `1309 5TH ST NE` read as the same street.
+
+  A fix was scoped and reviewed: when both streets are well-formed ordinals,
+  require exact equality instead of consulting the ratio. It is correctly
+  placed and **provably disjoint from RESOLVE-2's OCR-ordinal repair** — that
+  repair fires only when the entered street is *absent* from `suffix_index`,
+  and a well-formed ordinal is always present — so `2lst` and `Sth` stay
+  untouched. The reasoning was sound; the population was never checked.
+
+  **The measurement inverted it.** `scripts/diagnose_ordinal_collision.py`
+  (new, read-only) swapped the ordinal on 300 rows drawn from the **3,692
+  registry rows sitting on a colliding ordinal street**, feeding the exact
+  registered name back:
+
+  | outcome | rows | |
+  |---|---:|---|
+  | returned the **same, correct** entity anyway | **295** | 98.3% |
+  | held at `REVIEW` | 5 | 1.7% |
+  | asserted a **different** entity | **0** | **0.0%** |
+
+  **Zero wrong-entity assertions in 300 trials.** The collision is absorbing
+  street typos, not causing misresolutions, and `street_name_mismatch` nulls
+  the `entity_id` — so the fix would have converted 295 correct resolutions
+  into `REVIEW` to repair none. The probe feeds the exact registered name, so
+  295/300 is an upper bound on the helpful behaviour: the direction is not in
+  doubt, the magnitude is.
+
+  **Neither tier could have caught this, which is the transferable part.**
+  Tier A holds exactly one row on a real ordinal collision — `C122`, already
+  frozen twice — and Tier B is 93% `registry_derived`, so no collision fires
+  there at all: **zero occurrences, not zero exposure.** A return to 251/251
+  after this change would have read as a safety signal and meant nothing. The
+  same blindness stopped RESOLVE-5 one task earlier, so the rule it argues for
+  is now explicit: *a fix must be measured on a population that can actually
+  exercise it, and a flat eval is not evidence until the eval is shown to
+  contain the phenomenon.* Brief and independent measurement:
+  `docs/tasks/TASK_RESOLVE6_ordinal_street_collision.md` and
+  `docs/tasks/TASK_RESOLVE6_ordinal_collision_MEASUREMENT.md`.
