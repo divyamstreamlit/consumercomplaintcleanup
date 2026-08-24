@@ -464,3 +464,50 @@ whose own notes carry the correction).*
   all remain in place, off by default, and working. This is a documented
   negative result the project chose to keep visible, not an abandoned module —
   it carries into the writeup at item 7.
+
+- **RESOLVE-5, the wrong-quadrant house-number defect — closed 2026-08-24,
+  negative result. Reverted, not shipped.** The defect is real: an entered
+  address with a wrong quadrant can resolve to a *different* business on the
+  right-quadrant street, because the house number is discarded and only street
+  agreement is used, and MEDIUM still writes an `entity_id`. It was implemented
+  twice and reverted both times.
+
+  1. **The briefed discriminator was measured on the wrong population.** The
+     brief claimed name `WRatio ≥ 85` separates Tier A 16/16 from the wrong
+     assertions 0/8; that measurement covered only the `address_alternates`
+     sets. Against all five Tier A sets it cost three rows — `C010`, `C122`,
+     `C138`. `C122` (`Trader Joe's 25th NE`) scores **44**, below six of the
+     eight known wrong assertions, so no threshold orders the two populations.
+     `token_set_ratio`, `partial_ratio`, numeric distance (`2200`/`2201` must
+     stay, `609`/`604` must move) and `resolution_notes` were each measured and
+     each fail the same way. Four signals refuted.
+  2. **A threshold-free co-location test reached 250/251** — "is a better-named
+     business registered at the number actually entered, ignoring the
+     quadrant?" — recovering `C010` and `C138`. It stopped on `C122`, which is
+     frozen **twice**: the `eval_dirty_cases_2` label and
+     `test_legitimate_fuzzy_matches_unaffected_by_unaccounted_token_guard`.
+     Rule 2 puts that decision with the project owner, and the owner declined
+     it on 2026-08-24.
+
+  **What settled it was the cost/benefit, not the blocker.** The original
+  probe had been lost; rebuilding it as `scripts/diagnose_quadrant_flip.py`
+  (300 rows, seed 20260823, N↔S flip) showed **only 1 row in 300 is this
+  defect**. Three of the five baseline wrong assertions are *registry
+  duplicates* — `WALGREENS #15953`, `Eddings Consulting Firm LLC` and
+  `Farmworker Justice` each carry a second, quadrant-less registry row — which
+  is **item 3's `build_reference_from_bbl.py` incremental-merge defect, not
+  this one.** A fourth is the same brand at a different location. Fixing this
+  would have bought one row in three hundred at the cost of one frozen Tier A
+  row and one frozen regression test.
+
+  The code is preserved unmerged on branch `resolve-5-colocation`. `src/` was
+  never modified on the working branch and Tier A is verified at **251/251**.
+  Full measurement, both refuted discriminators and the C122 analysis are in
+  `docs/tasks/TASK_RESOLVE5_wrong_quadrant_house_number.md`.
+
+  **One thing found on the way out, worth its own question:** `C122` resolves
+  across two different streets — `1101 25TH ST` and `1309 5TH ST` — because
+  `fuzz.ratio("25TH", "5TH")` is **85.7**, just over
+  `_STREET_NAME_MATCH_THRESHOLD = 85`. That is a short-ordinal-street collision
+  in the street matcher, unrelated to quadrants, and it is not tracked
+  anywhere else.

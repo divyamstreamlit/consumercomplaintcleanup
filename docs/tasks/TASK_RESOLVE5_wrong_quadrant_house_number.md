@@ -1,8 +1,16 @@
 # TASK RESOLVE-5 — a wrong quadrant lets a *different* business win
 
-**Status:** briefed 2026-08-23, not started. Measurement complete; no code changed.
-**Owner:** open.
-**Cost of not doing it:** ~2% of wrong-quadrant entries assert a wrong `entity_id`.
+**Status: CLOSED 2026-08-24 — negative result. Reverted, not shipped.**
+Implemented twice, measured, and reverted both times; the owner declined the
+Rule 2 decision the second attempt required. `src/` was never modified on the
+working branch; the code is preserved unmerged on branch
+`resolve-5-colocation`. Tier A verified at **251/251**. See "Attempt 1" at the
+end of this file, and the ROADMAP `Closed` entry.
+
+**The headline rate below is superseded.** The original probe was lost; the
+rebuild (`scripts/diagnose_quadrant_flip.py`) measures **1 row in 300**, and
+three of the five baseline wrong assertions belong to ROADMAP item 3's registry
+duplicate defect rather than to this one.
 
 ---
 
