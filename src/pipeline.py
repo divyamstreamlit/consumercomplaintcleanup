@@ -33,6 +33,7 @@ from src.clean_addresses import (
     is_intersection_address,
     is_out_of_district,
     names_no_street,
+    names_street_without_number,
     parse_address,
     standardize_address,
 )
@@ -45,6 +46,7 @@ from src.clean_names import (
     token_name_index,
 )
 from src.disambiguate import (
+    _is_exact_name_identity,
     address_consistency_check,
     build_address_index,
     build_overlap_index,
@@ -398,19 +400,39 @@ def process_complaints(
                 if confidence == "NO_MATCH":
                     confidence = "REVIEW"
 
-        # Address-less garbage → NO_MATCH. A REVIEW that survived every
-        # resolution path can still be a coincidental tie on generic
-        # vocabulary ("🍕 the best 🍕" grazing unrelated "...BEST..." names)
-        # rather than real ambiguity. When there's no usable street to
-        # disambiguate on, no co-located lead, and the name shares no
-        # distinctive brand evidence with any candidate, there is nothing for
-        # a human to review — it's a NO_MATCH. Gated on an address-less input
-        # so a partial-but-real address ("13th St NW") still routes to REVIEW.
+        # Junk → NO_MATCH. A REVIEW that survived every resolution path can
+        # still be a coincidental tie on generic vocabulary ("🍕 the best 🍕"
+        # grazing unrelated "...BEST..." names) rather than real ambiguity.
+        # When the address yielded nothing, there is no co-located lead, and
+        # the name shares no distinctive brand evidence with any candidate,
+        # there is nothing for a human to review.
+        #
+        # "The address yielded nothing" is the *exhausted* address, which is
+        # two cases, not one: no address at all, or a complete address the
+        # reverse lookup found no registry row at (that lookup is the
+        # `not address_lead` conjunct above). The case that must still route to
+        # REVIEW is the one in between — a partial address ("13th St NW"),
+        # which was never checkable, so its silence is not evidence. This gate
+        # read "StreetName not in parsed" until scoreboard row 26; that was
+        # wider than the rationale the comment already gave for it, blocking on
+        # *any* street rather than on a partial one.
+        #
+        # The identity guard is what keeps the widened gate off C668/C670
+        # ("Riggs Washington DC" vs registry "RIGGS WASHINGTON DC", demoted to
+        # REVIEW by an address veto, not by weak name evidence). A registry row
+        # whose whole name IS the entered name is the strongest name evidence
+        # there is; a floor premised on "no real name evidence" must never
+        # contradict it. Same reasoning, and the same helper, as
+        # lacks_distinctive_name_evidence's own escape — identity is not overlap.
         if (
             entity_id is None
             and confidence == "REVIEW"
             and not address_lead
-            and "StreetName" not in parse_address(row.entered_address)
+            and not names_street_without_number(row.entered_address)
+            and not any(
+                _is_exact_name_identity(row.entered_business_name, c.registered_name)
+                for c in candidates
+            )
             and not references_known_brand(
                 row.entered_business_name,
                 doc_freq,
@@ -418,6 +440,25 @@ def process_complaints(
                 candidate_names=[c.registered_name for c in candidates],
             )
         ):
+            # Clear the vetoed candidate along with the confidence, for the same
+            # reason the out-of-district net does: suggested_entity_id exists to
+            # hand a reviewer one named business to accept or reject, and this
+            # floor has just decided there is nothing to review. Left attached,
+            # review.classify_row sends the row to the *confirm* bucket -- the
+            # cheapest, most actionable queue there is -- on the strength of a
+            # match this very branch called junk (measured on S135: confirm with
+            # it, discard without).
+            #
+            # The note goes with it. review.explain_row renders "quadrant_conflict"
+            # as "The name matches a registered business, but the quadrant
+            # doesn't", which is precisely the claim being withdrawn, and with the
+            # entity cleared it names no business at all. Dropping both yields
+            # "Neither the name nor the address gave the tool anything to work
+            # with" -- what the floor actually concluded. Nothing is lost from the
+            # audit trail: the alt_* columns still carry the candidates, and the
+            # stress-set report recomputes the veto independently in pre_net_veto.
+            suggested_entity_id = None
+            resolution_note = ""
             confidence = "NO_MATCH"
 
         entity_ids.append(entity_id)

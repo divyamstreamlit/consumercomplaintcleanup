@@ -8,7 +8,7 @@
 #
 # It blocks a push whose working tree does not reproduce the recorded baseline:
 #
-#     pytest            472 passed
+#     pytest            479 passed
 #     Tier A            201/201  across four suites (45, 45, 21, 90)
 #
 # adversarial_cases_codex_4 is deliberately not scored -- all 50 of its rows are
@@ -52,11 +52,11 @@ if ! "$PY" -m pytest -q >/tmp/oag_pre_push_pytest.log 2>&1; then
     echo "  BLOCKED -- pytest is not green."
     tail -15 /tmp/oag_pre_push_pytest.log | sed 's/^/    /'
     echo
-    echo "  Baseline is 472 passed. Full log: /tmp/oag_pre_push_pytest.log"
+    echo "  Baseline is 479 passed. Full log: /tmp/oag_pre_push_pytest.log"
     exit 1
 fi
 tests=$(grep -Eo '[0-9]+ passed' /tmp/oag_pre_push_pytest.log | tail -1)
-echo "pre-push: pytest $tests (baseline 472 passed)"
+echo "pre-push: pytest $tests (baseline 479 passed)"
 
 PYTHONPATH=. "$PY" - <<'SCRIPT'
 import re

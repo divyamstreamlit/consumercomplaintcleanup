@@ -68,15 +68,16 @@ of:
 Plus `is_intersection_address` (`HIGH` → `MEDIUM`) and `names_no_street`
 (→ `REVIEW`).
 
-### Stage 5 — the floor adjustments (`src/pipeline.py:344-386`)
+### Stage 5 — the floor adjustments (`src/pipeline.py:340-462`)
 
 - An **out-of-district** address (`is_out_of_district` — another state's city,
   no DC quadrant) drops an unresolved row to `NO_MATCH`, clears any vetoed
   `suggested_entity_id`, and **skips the reverse-address fallback entirely**.
 - A `NO_MATCH` with a real business registered at the entered address is
   **promoted to `REVIEW`** — "there's now something concrete for a human to weigh".
-- A `REVIEW` with no street, no co-located lead and no known brand token drops to
-  `NO_MATCH`.
+- A `REVIEW` whose address yielded nothing, with no co-located lead, no exact
+  registry name identity and no known brand token, drops to `NO_MATCH` and has
+  its vetoed `suggested_entity_id` and note cleared with it.
 
 **Superseded 2026-08-24 by docket item 4a (scoreboard row 25).** The
 out-of-district net did not exist when this file was written — hence "the two
@@ -85,6 +86,57 @@ line, and suppresses it, because two jurisdictions number their streets
 independently, so a DC business at the same house number is a coincidence
 rather than a lead. It fires on 8 rows (S139–S146) and on nothing else in any
 measured corpus.
+
+**Amended 2026-08-24 by docket item 4b (scoreboard row 26).** The junk floor's
+address gate read "no street at all" until row 26, which was wider than the
+rationale its own comment gave: it named the partial address ("13th St NW") as
+the case to protect, but blocked on *any* street. It now blocks only on a
+partial address — a street with no house number, which
+`find_colocated_businesses` refuses by design, so its silence is not evidence.
+The two guards that make the widening safe are each *uniquely* load-bearing,
+measured by ablating one at a time: dropping the partial-address guard costs
+C143 and C313 (Tier A 201 → 199); dropping the exact-name-identity guard costs
+C668 and C670 (201 → 199); dropping both costs all four (201 → 197). Net effect
+across all 486 rows of all eight corpora: **3 rows**, all REVIEW → NO_MATCH —
+S135, S147, and `sample_complaints` #39 ("XYZ Consulting Nonexistent",
+"123 Fake St NW"). Tier A unchanged at 201/201.
+
+**The floor also now clears the candidate it vetoes.** Left attached,
+`review.classify_row` reads the named entity and files the row under *confirm*
+— the cheapest, most actionable reviewer bucket — on the strength of a match
+this branch just called junk, and `review.explain_row` renders the note as "The
+name matches a registered business", the exact claim being withdrawn. Measured
+on S135: `confirm` with them, `discard` without.
+
+### Why items 4b/4c stop here — S131, S133, S137, S149
+
+Four of the six rows the docket grouped under 4b/4c are **not reachable by any
+discriminator the pipeline has**, and this is recorded so the next session does
+not re-derive it. All four are held at `REVIEW` by `references_known_brand`,
+and every way of relaxing it was measured and refused:
+
+| approach | why it fails |
+|---|---|
+| Lower the brand gate's distinctiveness bar | Document frequency ranks the category words **above** the brands the gate protects: APARTMENTS 8 · RENTALS 6 · LEASING 5 vs STARBUCKS 5 · CVS 4 · SAFEWAY 3 · WOODNER 2. No threshold separates them. |
+| Require the brand token to appear in a surfaced candidate | S133's LEASING is in "T-MOBILE LEASING", S137's RENTALS is in "Hegens Rentals" — it reaches neither, and it destroys signal 1's stated purpose (the CVS case exists precisely because the real rows are buried below the cutoff). |
+| Key on the candidate-tie shape (top 85.5, gap 0.0) | C143 and C313 have the identical signature and are labelled REVIEW. Not a discriminator. |
+| Treat a residential unit designator as out-of-scope | Clean in the labelled corpus (APT: 3/3 NO_MATCH; UNIT rejected because S1078 is a labelled HIGH) but **refuted by the registry**: 758 of 18,048 rows (4.2%) are businesses registered at an APT address — "NBA Office Products, 2121 1ST STREET SW, Apt. 340". Home-based business is a large legitimate category. |
+| Treat rental vocabulary as a NO_MATCH signal | S132 "Woodner Apartments Tenant Mgmt" is labelled **MEDIUM** and resolves correctly. The vocabulary is not the signal. |
+
+The underlying reason: these rows are labelled `NO_MATCH` because residential
+rental housing is excluded from the registry by a documented scope decision
+(`src/config.py` — ROADMAP item 3, "rebuild the registry with rental housing",
+dropped 2026-08-15). **The pipeline holds no representation of that scope.**
+From inside it, "absent because the registry excludes the category" and "absent
+because the fuzzy scorer buried the real row" present identical evidence — and
+C143/C313 are the second case, scored REVIEW on purpose. Closing these four
+requires giving the pipeline the registry's scope, not tuning a score.
+
+Recorded in passing, not fixed: `references_known_brand` also returns True for
+S148 "Invalid Nonexistent Biz 123" and S150 "Fake Web Merchant Anonymous" —
+signal 1 fires on doc_freq-1 tokens (BIZ 1, INVALID 1, MERCHANT 1, WEB 2). Both
+rows are correct today because the name band (72.0 < 80) catches them before
+the floor. Latent, harmless.
 
 ### What this means in one sentence
 
@@ -97,6 +149,28 @@ measured corpus.
 
 ## 2. The headline: `MEDIUM` is nearly unreachable
 
+> ⚠️ **This table and the claim under it are stale — noticed 2026-08-24 while
+> measuring docket item 4b (scoreboard row 26), NOT fixed here.** The label
+> totals below (49 HIGH / 42 MEDIUM / 20 NO_MATCH / 39 REVIEW) belong to a
+> label set that no longer exists. `data/synthetic/eval_stress_cases_v1_150.csv`,
+> which landed later at commit `4683138`, holds **88 HIGH / 2 MEDIUM /
+> 21 NO_MATCH / 39 REVIEW**. So "the labels expect 42 `MEDIUM`s" is false of
+> the current labels — they expect two, and the pipeline now emits exactly
+> those two. The measured matrix as of row 26 is:
+>
+> | label ↓ / pipeline → | HIGH | MEDIUM | NO_MATCH | REVIEW | **All** |
+> |---|---|---|---|---|---|
+> | **HIGH** | 88 | 0 | 0 | 0 | 88 |
+> | **MEDIUM** | 0 | 2 | 0 | 0 | 2 |
+> | **NO_MATCH** | 0 | 0 | 14 | 7 | 21 |
+> | **REVIEW** | 6 | 0 | 0 | 33 | 39 |
+> | **All** | 94 | 2 | 14 | 40 | 150 |
+>
+> Everything in this section below the old table reasons *from* the old table.
+> Re-deriving that argument against the current labels is its own task and was
+> deliberately not attempted inside a resolution item — the section is left
+> intact rather than half-rewritten. **Do not quote the old numbers.**
+
 | label ↓ / pipeline → | HIGH | MEDIUM | NO_MATCH | REVIEW | **All** |
 |---|---|---|---|---|---|
 | **HIGH** | 47 | 0 | 0 | 2 | 49 |
@@ -105,7 +179,8 @@ measured corpus.
 | **REVIEW** | 6 | 0 | 2 | 31 | 39 |
 | **All** | 91 | **1** | 4 | 54 | 150 |
 
-**The labels expect 42 `MEDIUM`s. The pipeline emits one.**
+**The labels expect 42 `MEDIUM`s. The pipeline emits one.** *(stale — see the
+warning above)*
 
 There are now **four** routes into `MEDIUM`, and this dataset exercises two of
 them once each:

@@ -253,6 +253,25 @@ def names_no_street(raw: str) -> bool:
     return not any(_BARE_NUMBER_RE.match(t) for t in tokens)
 
 
+def names_street_without_number(raw: str) -> bool:
+    """True if `raw` names a street but no house number ("13th St NW", "F St NW").
+
+    A corridor, not a premises. The distinction matters wherever code has to
+    decide whether an entered address was *checked and found wanting* or was
+    never checkable in the first place. find_colocated_businesses already draws
+    the same line from the other side -- it "deliberately requires an entered
+    house number and street name", because a bare street spans dozens of
+    unrelated businesses -- so a reverse-address lookup returning nothing for
+    "F St NW" is silence, not absence.
+
+    Deliberately False for an address naming no street at all. That case is
+    already handled wherever this is used, and folding "no address" together
+    with "half an address" would erase exactly the distinction the predicate
+    exists to draw.
+    """
+    parsed = parse_address(normalize_whitespace_punctuation(raw))
+    return "StreetName" in parsed and "AddressNumber" not in parsed
+
 _QUADRANT_TOKENS = frozenset({"NW", "NE", "SE", "SW"})
 
 # Both spellings of the 50 states, for recognising a usaddress StateName tag.

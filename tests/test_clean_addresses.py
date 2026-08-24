@@ -2,6 +2,7 @@ from src.clean_addresses import (
     is_intersection_address,
     is_out_of_district,
     names_no_street,
+    names_street_without_number,
     normalize_whitespace_punctuation,
     is_single_transposition,
     ocr_repair_ordinal_street,
@@ -485,3 +486,31 @@ def test_out_of_district_refuses_ordinary_dc_addresses():
         "",
     ]:
         assert not is_out_of_district(address), address
+
+
+def test_names_street_without_number_flags_a_corridor():
+    # A street with no house number points at a corridor, not a premises. These
+    # are the real complaint addresses the junk floor must keep at REVIEW: the
+    # reverse-address lookup cannot even be attempted on them, so its silence
+    # is not evidence of absence (C143 "Naylor Ct NW", C313 "F St NW", and the
+    # "13th St NW" example the floor's own comment has always cited).
+    for address in ["13th St NW", "F St NW", "Naylor Ct NW", "Wisconsin Ave NW"]:
+        assert names_street_without_number(address), address
+
+
+def test_names_street_without_number_refuses_a_complete_address():
+    for address in [
+        "300 Constitution Ave NE",
+        "9999 Unknown Blvd NW",
+        "2075 Park Rd NW Apt 402",
+        "1440 P St NW",
+    ]:
+        assert not names_street_without_number(address), address
+
+
+def test_names_street_without_number_refuses_an_address_naming_no_street():
+    # Deliberately False rather than True for input with no street at all.
+    # Callers already handle that case; folding "no address" together with
+    # "half an address" would erase the distinction the predicate exists for.
+    for address in ["", "Washington DC", "Southwest DC", "Online Purchase / No Physical Premise"]:
+        assert not names_street_without_number(address), address

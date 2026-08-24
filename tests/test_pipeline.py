@@ -3,7 +3,14 @@ import warnings
 import pandas as pd
 import pytest
 
-from src.disambiguate import build_address_index, find_colocated_businesses
+from src.clean_names import token_document_frequency, token_name_index
+from src.disambiguate import (
+    _is_exact_name_identity,
+    build_address_index,
+    find_colocated_businesses,
+    references_known_brand,
+)
+from src.review import BUCKET_DISCARD, ReviewContext, classify_row
 from src.entity_group_mapping import ApprovedMappingLoadWarning
 from src.pipeline import (
     _resolution_cols,
@@ -1733,3 +1740,107 @@ def test_out_of_district_no_match_is_not_promoted_by_a_colocated_lead():
 
     assert result["confidence"] == "NO_MATCH"
     assert not result["address_registered_businesses"]
+
+
+def test_junk_floor_fires_on_a_complete_address_the_registry_has_nothing_at():
+    # The floor's gate used to be "no street at all", which let through every
+    # row carrying a full address the registry simply has no row at. Those are
+    # not ambiguous: the reverse-address lookup ran, found nothing, and the name
+    # matched only on generic vocabulary. S135 and S147 of the stress set.
+    reference_df = pd.read_csv("data/reference/dc_businesses.csv")
+    complaints = pd.DataFrame(
+        [
+            {
+                "entered_business_name": "Capitol Hill Residential Flat 301",
+                "entered_address": "300 Constitution Ave NE",
+            },
+            {
+                "entered_business_name": "asdfkjh qwerty enterprise",
+                "entered_address": "9999 Unknown Blvd NW",
+            },
+        ]
+    )
+    result = process_complaints(complaints, reference_df)
+
+    assert list(result["confidence"]) == ["NO_MATCH", "NO_MATCH"]
+    # Both entity fields empty on both rows, and no lead: the floor's whole
+    # claim is that there is nothing here for a human, so it must not leave a
+    # named business behind for one to act on.
+    assert not result["entity_id"].any()
+    assert not result["suggested_entity_id"].any()
+    assert not result["address_registered_businesses"].any()
+
+
+def test_junk_floor_clears_the_vetoed_candidate_and_its_note():
+    # S135 arrives at the floor already carrying a quadrant_conflict veto and
+    # the entity it vetoed. Left attached, review.classify_row reads the named
+    # entity and files the row under "confirm" -- the cheapest, most actionable
+    # reviewer bucket -- on the strength of a match the floor just called junk,
+    # and explain_row renders the note as "The name matches a registered
+    # business", the exact claim being withdrawn. Both are dropped so the row
+    # reads as what it is.
+    reference_df = pd.read_csv("data/reference/dc_businesses.csv")
+    complaints = pd.DataFrame(
+        [
+            {
+                "entered_business_name": "Capitol Hill Residential Flat 301",
+                "entered_address": "300 Constitution Ave NE",
+            }
+        ]
+    )
+    result = process_complaints(complaints, reference_df).iloc[0]
+
+    assert result["confidence"] == "NO_MATCH"
+    assert not result["suggested_entity_id"]
+    assert not result["resolution_notes"]
+    assert classify_row(result, ReviewContext.build(reference_df)) == BUCKET_DISCARD
+
+
+def test_junk_floor_leaves_a_partial_address_at_review():
+    # The regression the widened gate would otherwise cause, and the reason the
+    # gate is "partial address" rather than "any address". A street with no
+    # house number was never checkable -- find_colocated_businesses refuses it
+    # by design -- so its silence proves nothing and the row stays REVIEW.
+    # C143 (dirty2) and C313 (dirty3), both labelled REVIEW in Tier A.
+    reference_df = pd.read_csv("data/reference/dc_businesses.csv")
+    complaints = pd.DataFrame(
+        [
+            {"entered_business_name": "EL Studio yelp fave", "entered_address": "Naylor Ct NW"},
+            {"entered_business_name": "Cafe Riggs", "entered_address": "F St NW"},
+        ]
+    )
+    result = process_complaints(complaints, reference_df)
+
+    assert list(result["confidence"]) == ["REVIEW", "REVIEW"]
+
+
+def test_junk_floor_never_contradicts_an_exact_registry_name_identity():
+    # The other half of the regression guard. These two carry complete
+    # addresses, so the widened gate admits them, and RIGGS/WASHINGTON/DC are
+    # all generic tokens, so the brand gate does not save them either. What
+    # keeps them at REVIEW is that the registry holds a row whose whole name IS
+    # the entered name -- the strongest name evidence there is. They are at
+    # REVIEW because an address veto put them there, not because the name was
+    # weak. C668 and C670 (codex3), both labelled REVIEW in Tier A.
+    reference_df = pd.read_csv("data/reference/dc_businesses.csv")
+    complaints = pd.DataFrame(
+        [
+            {"entered_business_name": "Riggs Washington DC", "entered_address": "900 E St NW"},
+            {
+                "entered_business_name": "Riggs Washington DC",
+                "entered_address": "900 F Street Northeast",
+            },
+        ]
+    )
+    result = process_complaints(complaints, reference_df)
+
+    assert list(result["confidence"]) == ["REVIEW", "REVIEW"]
+    # Not a vacuous pass: the guard only means anything if the brand gate is
+    # genuinely not the thing holding these rows, and if an identity really is
+    # present among the candidates.
+    assert not references_known_brand(
+        "Riggs Washington DC",
+        token_document_frequency(reference_df),
+        token_name_index(reference_df),
+    )
+    assert _is_exact_name_identity("Riggs Washington DC", "RIGGS WASHINGTON DC")
