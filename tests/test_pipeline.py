@@ -1622,3 +1622,45 @@ def test_process_complaints_clustered_builds_each_index_exactly_once(reference_d
 
     for fname, n in counts.items():
         assert n == 1, f"{fname} was called {n} times, expected exactly 1"
+
+
+def test_suite_conflict_demotes_high_to_medium():
+    """Stress set S1009. The row earns HIGH from the name band at top_score
+    100.0; the entered Suite 400 contradicts the registry's STE 300 in the same
+    tower. The building still corroborates the name, so the row stays resolved
+    at MEDIUM rather than being discarded to REVIEW."""
+    ref = pd.DataFrame(
+        [
+            {"entity_id": "B1", "registered_name": "Velora Consulting Group",
+             "address_line1": "1629 K ST NW STE 300",
+             "city": "Washington", "state": "DC", "zip": 20006},
+        ]
+    )
+    complaints = pd.DataFrame(
+        [{"entered_business_name": "Velora Consulting Group",
+          "entered_address": "1629 K Street Northwest Suite 400"}]
+    )
+    result = process_complaints(complaints, ref).iloc[0]
+    assert result["entity_id"] == "B1"
+    assert result["confidence"] == "MEDIUM"
+
+
+def test_entered_suite_against_silent_registry_stays_high():
+    """The sibling rows S1007/S1008/S1010/S1011/S1012 enter a suite against
+    registry rows recording none. An absent registry suite is neutral, not a
+    conflict — 15,000+ of the 18,048 registry rows carry no identifier at all,
+    so the opposite reading would demote most of the corpus."""
+    ref = pd.DataFrame(
+        [
+            {"entity_id": "B1", "registered_name": "Velora Consulting Group",
+             "address_line1": "1629 K ST NW",
+             "city": "Washington", "state": "DC", "zip": 20006},
+        ]
+    )
+    complaints = pd.DataFrame(
+        [{"entered_business_name": "Velora Consulting Group",
+          "entered_address": "1629 K Street Northwest Suite 400"}]
+    )
+    result = process_complaints(complaints, ref).iloc[0]
+    assert result["entity_id"] == "B1"
+    assert result["confidence"] == "HIGH"

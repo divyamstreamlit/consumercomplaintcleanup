@@ -149,6 +149,11 @@ NOTE_EXPLANATIONS = {
         "Right street, different building number. Usually a typo or an "
         "approximate address, occasionally a different branch."
     ),
+    "suite_conflict": (
+        "Right building, different unit. The complaint and the registry both "
+        "name a suite and they disagree, which in a shared building can mean "
+        "a neighbouring tenant rather than the business named here."
+    ),
     "foursquare": (
         "Identified with help from an outside business directory "
         "(Foursquare), then confirmed against the registry address."

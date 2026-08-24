@@ -490,7 +490,8 @@ def test_progress_counts_only_queued_rows(tmp_path):
 
 @pytest.mark.parametrize(
     "note",
-    ["street_name_mismatch", "suffix_conflict", "registry_address_unverifiable", "house_number_mismatch"],
+    ["street_name_mismatch", "suffix_conflict", "registry_address_unverifiable", "house_number_mismatch",
+     "suite_conflict"],
 )
 def test_machine_verdicts_are_explained_without_jargon(note):
     """A reviewer who can't tell why a row was held back can only

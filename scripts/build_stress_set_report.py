@@ -225,7 +225,15 @@ def main():
         elif _s(res.resolution_notes):
             route = f"safety_net_veto: {_s(res.resolution_notes)}"
         elif name_band == "HIGH" and res.confidence == "MEDIUM":
-            route = "name_HIGH demoted by house_number_mismatch"
+            # Derived from the verdict rather than named: two verdicts now
+            # demote HIGH -> MEDIUM (house_number_mismatch and suite_conflict),
+            # and the stage-5 intersection cap reaches this branch with an "ok"
+            # verdict. Hardcoding one of them mislabels the other two.
+            if verdict in ("house_number_mismatch", "suite_conflict"):
+                route = f"name_HIGH demoted by {verdict}"
+            else:
+                route = "name_HIGH demoted after address check returned "
+                route += verdict or "no verdict"
         elif res.confidence == "REVIEW" and not final_id and working_band in ("REVIEW", "NO_MATCH"):
             route = "unresolved (co-located lead)" if _s(res.address_registered_businesses) else "unresolved"
         else:

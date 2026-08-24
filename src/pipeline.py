@@ -284,6 +284,12 @@ def process_complaints(
         #    address is junk/unparseable, so nothing corroborates the name
         #    match → REVIEW (never resolve on name alone)
         #  - house_number_mismatch: same street, wrong number → HIGH → MEDIUM
+        #  - suite_conflict: right building, both sides name a unit and the
+        #    units differ → HIGH → MEDIUM. Same treatment as a wrong house
+        #    number and for the same reason: the building still corroborates
+        #    the name match, so the row stays resolved and a human is asked to
+        #    confirm the door. Not → REVIEW, which would discard a match the
+        #    address still largely supports.
         # When the address is consistent, use the registry's canonical address
         # (auto-corrects street-name/house-number typos).
         if entity_id is not None:
@@ -298,7 +304,7 @@ def process_complaints(
                 entity_id = None
                 suggested_name = normalize_name(row.entered_business_name)
                 confidence = "REVIEW"
-            elif verdict == "house_number_mismatch":
+            elif verdict in ("house_number_mismatch", "suite_conflict"):
                 full_ref_addr = f"{ref_row.address_line1}, {ref_row.city}, {ref_row.state} {ref_row.zip}"
                 suggested_address = standardize_address(parse_address(full_ref_addr))
                 if confidence == "HIGH":

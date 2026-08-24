@@ -579,11 +579,53 @@ def suffix_conflict_shared_basename(
 _STREET_NAME_MATCH_THRESHOLD = 85
 
 
+# Occupancy identifiers are written every way a human can write them. The
+# registry alone holds "# 650", "208A", "2-B", "D & E", "LL1" and "350S" across
+# 3,330 of its 18,048 rows (measured 2026-08-24 via parse_address). Comparing
+# the raw strings would call "# 208A" and "208A" a conflict -- which is exactly
+# what Tier A's C015 is (entered "1818 New York Ave NE #208A" against registry
+# "1818 NEW YORK AVENUE NE, Suite 208A"), a row labelled HIGH. Stripping to
+# alphanumerics can only merge two identifiers, never split them, so it can
+# only make suite_conflict fire *less* -- the safe direction for a net whose
+# false positive is demoting a correct HIGH.
+_OCCUPANCY_STRIP_RE = re.compile(r"[^A-Z0-9]")
+
+# A floor is not a suite. usaddress tags 83 registry rows FLOOR/FL/FLR, and 85
+# more carry a floor-shaped identifier ("3rd", "10th", "LL1") under some other
+# type. "Suite 400" against a registry that recorded "4th" is one location
+# described two ways, not a contradiction, so a floor on either side takes the
+# comparison off the table rather than resolving it wrongly.
+_FLOOR_TYPE_RE = re.compile(r"^(FL|FLR|FLOOR|LOWER LEVEL|LL)$")
+_FLOOR_ID_RE = re.compile(r"^(\d+(ST|ND|RD|TH)|LL\d*|B\d*|PH\d*)$")
+
+
+def _occupancy_identity(parsed: dict) -> Optional[str]:
+    """Normalized occupancy identifier for conflict comparison, or None.
+
+    None means "do not compare" and is returned for an absent identifier and
+    for anything floor-shaped. It is deliberately distinct from a value: an
+    absent registry suite is *neutral*, not a conflict. Directory coverage is
+    irregular -- only 3,330 of 18,048 registry rows carry an identifier at all,
+    and just 37 of the 245 registrations at 1629 K ST NW -- so a rule that
+    fired on "entered suite, registry silent" would demote five correct HIGH
+    rows at that one address alone (stress set S1007, S1008, S1010, S1011,
+    S1012).
+    """
+    occ_type = (parsed.get("OccupancyType") or "").strip().upper().rstrip(".")
+    raw = (parsed.get("OccupancyIdentifier") or "").strip().upper()
+    if _FLOOR_TYPE_RE.match(occ_type):
+        return None
+    normalized = _OCCUPANCY_STRIP_RE.sub("", raw)
+    if not normalized or _FLOOR_ID_RE.match(normalized):
+        return None
+    return normalized
+
+
 def address_consistency_check(
     entered_address: str, registry_address: str, suffix_index: dict
 ) -> str:
     """Compare an entered address against a registry address and return a
-    consistency verdict: one of "ok", "house_number_mismatch",
+    consistency verdict: one of "ok", "house_number_mismatch", "suite_conflict",
     "suffix_conflict", "street_name_mismatch", or "registry_address_unverifiable".
 
     Checks run in order of severity (most severe first), so callers get the
@@ -694,6 +736,25 @@ def address_consistency_check(
     if entered_numbers and ref_numbers:
         if not any(min(ref_numbers) <= n <= max(ref_numbers) for n in entered_numbers):
             return "house_number_mismatch"
+
+    # Suite conflict: right building, contradicted unit. The occupancy
+    # identifier is parsed on both sides already (parse_address captures it and
+    # standardize_address prints it) and was simply never consulted here, so a
+    # complaint naming "Suite 400" kept the HIGH it earned on name alone
+    # against a registry "STE 300" (stress set S1009).
+    #
+    # Ranked below house_number_mismatch deliberately: the wrong building is a
+    # bigger error than the wrong door within the right one, and the docstring's
+    # most-severe-first contract means the caller sees the building problem when
+    # both are true.
+    #
+    # Both sides must name a unit. _occupancy_identity returns None for an
+    # absent or floor-shaped identifier, which is what keeps this off the five
+    # sibling rows that enter a suite against a registry row recording none.
+    entered_occupancy = _occupancy_identity(entered_parsed)
+    ref_occupancy = _occupancy_identity(ref_parsed)
+    if entered_occupancy and ref_occupancy and entered_occupancy != ref_occupancy:
+        return "suite_conflict"
 
     return "ok"
 

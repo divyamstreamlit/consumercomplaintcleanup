@@ -1614,3 +1614,67 @@ def test_is_exact_name_identity_compares_strings_not_token_sets():
     assert _is_exact_name_identity("DC Group LLC", "dc group llc")
     assert not _is_exact_name_identity("", "")
     assert not _is_exact_name_identity("Washington", "Washington")
+
+
+# --------------------------------------------------------------------------
+# suite_conflict (docket item 1 — stress set S1009)
+# --------------------------------------------------------------------------
+
+
+def test_address_consistency_catches_suite_conflict(suffix_variant_df):
+    """The occupancy identifier was parsed on both sides and then discarded, so
+    an entered Suite 400 kept the HIGH it earned on name alone against a
+    registry STE 300 at the same K Street tower (stress set S1009)."""
+    suffix_idx = build_street_suffix_index(suffix_variant_df)
+    assert address_consistency_check(
+        "1629 K Street Northwest Suite 400", "1629 K ST NW STE 300", suffix_idx
+    ) == "suite_conflict"
+
+
+def test_absent_registry_suite_is_neutral_not_a_conflict(suffix_variant_df):
+    """Directory suite coverage is irregular — only 3,330 of 18,048 registry
+    rows carry an identifier at all, and 37 of the 245 registrations at 1629 K
+    ST NW. A rule firing on "entered suite, registry silent" would demote five
+    correct HIGH rows at that one address (S1007, S1008, S1010, S1011, S1012)."""
+    suffix_idx = build_street_suffix_index(suffix_variant_df)
+    assert address_consistency_check(
+        "1629 K Street Northwest Suite 400", "1629 K ST NW", suffix_idx
+    ) == "ok"
+
+
+def test_absent_entered_suite_is_neutral_not_a_conflict(suffix_variant_df):
+    """The mirror case: a complainant who omits the suite has not contradicted
+    the registry's."""
+    suffix_idx = build_street_suffix_index(suffix_variant_df)
+    assert address_consistency_check(
+        "1629 K Street Northwest", "1629 K ST NW STE 300", suffix_idx
+    ) == "ok"
+
+
+def test_suite_conflict_ignores_identifier_formatting(suffix_variant_df):
+    """Tier A's C015 enters "#208A" against a registry "Suite 208A": the same
+    unit written two ways. Comparing raw strings would call that a conflict and
+    demote a labelled HIGH, so the comparison strips to alphanumerics."""
+    suffix_idx = build_street_suffix_index(suffix_variant_df)
+    assert address_consistency_check(
+        "1818 New York Ave NE #208A", "1818 NEW YORK AVENUE NE, Suite 208A", suffix_idx
+    ) == "ok"
+
+
+def test_suite_conflict_does_not_compare_a_floor_to_a_suite(suffix_variant_df):
+    """usaddress tags 83 registry rows FLOOR/FL/FLR and 85 more carry a
+    floor-shaped identifier. "Suite 400" against a recorded "4th" is one
+    location described two ways, not a contradiction."""
+    suffix_idx = build_street_suffix_index(suffix_variant_df)
+    assert address_consistency_check(
+        "1629 K Street Northwest Suite 400", "1629 K ST NW FL 4", suffix_idx
+    ) == "ok"
+
+
+def test_house_number_outranks_suite_conflict(suffix_variant_df):
+    """Most-severe-first: the wrong building is a bigger error than the wrong
+    door within the right one, so the caller sees the building problem."""
+    suffix_idx = build_street_suffix_index(suffix_variant_df)
+    assert address_consistency_check(
+        "1600 K Street Northwest Suite 400", "1629 K ST NW STE 300", suffix_idx
+    ) == "house_number_mismatch"

@@ -62,6 +62,7 @@ of:
 |---|---|
 | `street_name_mismatch` / `suffix_conflict` / `registry_address_unverifiable` | entity dropped → `REVIEW` |
 | `house_number_mismatch` (same street, wrong number) | `HIGH` → `MEDIUM` |
+| `suite_conflict` (right building, both sides name a unit, units differ) | `HIGH` → `MEDIUM` |
 | `ok` | keep, and rewrite the address to the registry's canonical form |
 
 Plus `is_intersection_address` (`HIGH` → `MEDIUM`) and `names_no_street`
@@ -95,12 +96,19 @@ Plus `is_intersection_address` (`HIGH` → `MEDIUM`) and `names_no_street`
 
 **The labels expect 42 `MEDIUM`s. The pipeline emits one.**
 
-There are exactly three routes into `MEDIUM`, and this dataset exercises one of
-them once:
+There are now **four** routes into `MEDIUM`, and this dataset exercises two of
+them once each:
 
 1. name score in `[80, 92)` with a gap ≥ 3 — **fires once**, on S132
 2. `house_number_mismatch` demotion from `HIGH` — **never fires**
 3. intersection-address cap — **never fires**
+4. `suite_conflict` demotion from `HIGH` — **fires once**, on S1009
+
+**Superseded 2026-08-24 by docket item 1 (scoreboard row 24).** Route 4 did not
+exist when this file was written: the occupancy identifier was parsed on both
+sides and never consulted, so S1009 held the `HIGH` its name band gave it and
+the count above read "three routes, one exercised". Routes 2 and 3 are still
+unexercised by this set.
 
 **Settled since:** S132 is now labelled `MEDIUM` against
 `Bef91ed1ab626` — same name, same street, conflicting house number — and the set
