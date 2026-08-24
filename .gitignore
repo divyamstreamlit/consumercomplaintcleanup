@@ -17,3 +17,6 @@ scripts/.disambig_calls.json
 
 # Per-working-copy runtime state written by the agent harness.
 .claude/scheduled_tasks.lock
+
+# agent worktrees (transient)
+.claude/worktrees/
