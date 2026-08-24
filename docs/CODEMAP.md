@@ -7,7 +7,7 @@ results live in `ROADMAP.md` and `EVAL.md`. If this file and one of those
 disagree about whether something is done, this file is wrong by construction —
 it does not track that.
 
-**Verified against commit:** 6fc25a3
+**Verified against commit:** 81a7374
 
 ## Orientation
 
@@ -33,6 +33,8 @@ Contains repository configuration, dependency definitions, the Streamlit reviewe
 | `ROADMAP.md` | Defines active project scope, superseding scope assumptions in `AUTOPSY_2026-07-26.md` and prior handoffs. | Do not revive §1.2 or §5.2 from the deleted file — the decision against them is newer than it is. |
 | `EVAL.md` | Serves as the single source of truth for project status, defining measurement rules, tiers, and the historical scoreboard. | Build sessions may run evaluations but must not edit labels, scorers, metric definitions, or past scoreboard rows. |
 | `AUTOPSY_2026-07-26.md` | Diagnoses why the project circled and inventories existing codebase components without providing a backlog, priorities, or next steps. | Contains no backlog, priorities, or next steps; deferred to the roadmap. |
+| `AGENTS.md` | Defines the binding working agreement, scope discipline, environment conventions, and five evaluation rules for AI coding agents. | Prohibits calling `.venv/bin/<console-script>` directly and forbids editing protected eval files without explicit authorization. |
+| `.githooks/pre-commit` | Enforces Rule 2 by blocking git commits that stage changes to protected label sets, scorers, or `EVAL.md`. | Bypass requires setting `OAG_EVAL_EDIT_AUTHORISED=1` and recording written authorization in the scoreboard row. |
 | `requirements.txt` | Lists required third-party Python dependencies for fuzzy matching, address parsing, testing, reviewer UI, and local semantic embeddings. | — |
 | `.gitignore` | Prevents local virtual environments, test/build caches, raw inputs, and stray root-level pipeline outputs from entering version control. | — |
 
@@ -45,6 +47,7 @@ Holds the core entity resolution pipeline, normalization rules, clustering logic
 | `__init__.py` | UNCLEAR — no docstring; defines no top-level names. | — |
 | `aliases.py` | Expands known DC business abbreviations and colloquial shorthand into canonical names before fuzzy and API matching. | Only add unmistakable DC institutions with aliases specific enough to avoid matching unrelated names. |
 | `api_resolve.py` | Queries the Foursquare Places API as an opt-in fallback to propose candidates for unresolved complaints. | Confidence is always capped at MEDIUM and hit entities must independently re-match a registry row. |
+| `brand_merge_decisions.py` | Loads reviewer decisions on narrow-margin brand merges from CSV to apply or permanently block proposed merges in Stage 0a. | Fails closed to an empty lookup on any schema, format, or duplicate conflict error. |
 | `clean_addresses.py` | Normalizes, parses, and standardizes raw complaint address strings into canonical formats using usaddress with regex fallbacks. | — |
 | `clean_names.py` | Normalizes business names, classifies candidate matches, and performs fuzzy matching against the registry index. | Supplied name_choices must be built from the same reference_df without reordering, as insertion order breaks ties. |
 | `clustering.py` | Groups raw complaint records into brand clusters and location sub-clusters prior to entity resolution. | — |
@@ -65,13 +68,19 @@ Contains standalone CLI scripts for benchmark evaluation, registry ingestion, pe
 |------|---------|--------|
 | `baseline_clusters.py` | Generates reference baseline clusterings to provide comparative benchmarks for Tier B clustering evaluation. | `PYTHONPATH=. .venv/bin/python scripts/baseline_clusters.py --which stem --out <path>` |
 | `bench_pipeline.py` | Measures wall-clock execution time and invocation counts across hot pipeline functions without profiler overhead. | `.venv/bin/python -u scripts/bench_pipeline.py` |
+| `build_approved_brand_merges.py` | Compiles a brand-merge decisions CSV from a reviewed queue, carrying only explicit APPROVED or REJECTED decisions. | `PYTHONPATH=. .venv/bin/python scripts/build_approved_brand_merges.py --queue <path>` |
 | `build_approved_entity_group_mapping.py` | Compiles an approved source-to-canonical entity mapping CSV from human-reviewed queue rows and registry data. | `PYTHONPATH=. .venv/bin/python scripts/build_approved_entity_group_mapping.py` |
+| `build_brand_merge_review_queue.py` | Generates a human-review queue CSV of narrow-margin brand merges declined by Stage 0a clustering. | `PYTHONPATH=. .venv/bin/python scripts/build_brand_merge_review_queue.py --input <path>` |
 | `build_cluster_labels.py` | Derives candidate brand roots from registry name prefixes for human adjudication and freezes reviewed cluster labels. | `PYTHONPATH=. .venv/bin/python scripts/build_cluster_labels.py --stage candidates` |
 | `build_entity_group_review_queue.py` | Generates a human-review queue CSV proposing same-premise duplicate entity groups from the business registry. | `PYTHONPATH=. .venv/bin/python scripts/build_entity_group_review_queue.py` |
 | `build_reference_from_bbl.py` | Filters raw BBL active storefront records and standardizes addresses to build or update reference registry rows. | `.venv/bin/python scripts/build_reference_from_bbl.py --input <path> --write` |
 | `build_reference_from_dslbd.py` | Parses certified business enterprise exports to build and update reference registry rows with content-derived IDs. | `.venv/bin/python scripts/build_reference_from_dslbd.py --input <path> --write` |
 | `diagnose_cvs_regression.py` | Traces pipeline scoring, candidate ranking, and guardrail decisions to diagnose specific regression test cases. | `.venv/bin/python scripts/diagnose_cvs_regression.py` |
 | `diagnose_generic_phrases.py` | Audits registry business names where the phrase rescue treats individually generic words as distinctive brand combinations. | `PYTHONPATH=. .venv/bin/python scripts/diagnose_generic_phrases.py` |
+| `diagnose_merge_evidence.py` | Analyzes and reports the distribution of classifier evidence behind Stage 0a brand merges over a labeled corpus. | `PYTHONPATH=. .venv/bin/python scripts/diagnose_merge_evidence.py --input <path>` |
+| `diagnose_ordinal_collision.py` | Measures whether ordinal street name collisions in the registry cause incorrect entity resolutions or absorb typos. | `PYTHONPATH=. .venv/bin/python -u scripts/diagnose_ordinal_collision.py [N] [SEED]` |
+| `diagnose_quadrant_flip.py` | Measures the frequency with which flipping address quadrants causes the pipeline to assert an incorrect entity. | `PYTHONPATH=. .venv/bin/python -u scripts/diagnose_quadrant_flip.py [N] [SEED]` |
+| `diagnose_suggestion_sources.py` | Compares the accuracy and coverage of name-fuzzy alternates against address-aware branch suggestions on held-back complaints. | `PYTHONPATH=. .venv/bin/python -u scripts/diagnose_suggestion_sources.py` |
 | `embedding_smoke.py` | Smoke-tests nearest-neighbor retrieval from the cached registry embedding index against representative test queries. | `PYTHONPATH=. .venv/bin/python scripts/embedding_smoke.py` |
 | `eval_against_labels.py` | Evaluates pipeline resolution accuracy against labeled test sets, reporting per-row passes and outcome matches. | `.venv/bin/python scripts/eval_against_labels.py --labels <path>` |
 | `eval_path_agreement.py` | Compares resolution outputs between the row-by-row and clustered pipeline paths across Tier A evaluation sets. | `.venv/bin/python -u scripts/eval_path_agreement.py` |
@@ -98,6 +107,8 @@ Contains automated pytest unit and regression test suites protecting the entity 
 | `test_embedding_resolve.py` | Protects semantic embedding candidate selection, single-survivor resolution, tie-window enforcement, and address guardrails using mock vectors. | — |
 | `test_entity_group_mapping.py` | Protects approved entity-group mapping validation, ensuring failed loads disable gracefully with warnings rather than partial mappings. | — |
 | `test_entity_ids.py` | Protects entity identifier stability against row additions, reordering, deletions, case drift, and normalization collisions. | — |
+| `test_merge_evidence.py` | Protects classifier predicates and structured log generation for Stage 0a merge evidence without altering cluster assignments. | — |
+| `test_merge_veto.py` | Protects Stage 0a narrow-margin merge veto behavior, approved decision overrides, and fail-closed decision loader handling. | — |
 | `test_pipeline.py` | Protects end-to-end pipeline execution, clustered member resolution, alternate column generation, and display-only suggestion isolation. | — |
 | `test_review.py` | Protects review queue bucketing, decision persistence, export generation, candidate ordering, and jargon-free explanations. | — |
 | `test_suggestions.py` | Protects display-only brand branch suggestion ranking, direction conflict formatting, evidence serialization, and registry shuffle invariance. | — |
@@ -111,8 +122,18 @@ Holds individual task implementation briefs specifying feature architectures, bu
 | `TASK_A_cluster_eval_harness.md` | Specifies building a frozen evaluation label set and scoring harness to measure per-entity complaint counting accuracy. | Carries no status authority; done-ness lives in the evaluation scoreboard. |
 | `TASK_B_clustering_pass.md` | Specifies implementing a two-tier complaint clustering pass with brand-level counting clusters and location-level resolution sub-clusters. | Resolutions must run strictly at location sub-clusters, never at brand clusters. |
 | `TASK_CLUSTER1_blank_address_subcluster.md` | Specifies preventing unparseable and blank address rows from being admitted into located sub-clusters during clustering. | Scope is limited to `src/clustering.py`; do not modify pipeline spot-check logic or disagreement guards. |
+| `TASK_DELEGATED_codemap_and_ci.md` | Specifies refreshing the repository codemap and establishing a Tier A evaluation and unit testing CI gate. | Must be executed in a dedicated worktree with zero modifications to protected evaluation files. |
+| `TASK_EVAL1_api_test_cases_adoption.md` | Evaluates whether to adopt legacy API test cases into Tier A and analyzes confidence model divergence. | Adopting test cases changes metric definitions and requires explicit repository owner authorization. |
+| `TASK_INSTR1_merge_evidence.md` | Specifies recording classifier evidence behind Stage 0a brand merges to evaluate the impact of demoting ambiguous merges. | Must change zero cluster assignments; diffs altering brand or sub-cluster values are invalid. |
 | `TASK_PERF1_hoist_name_index.md` | Specifies hoisting precomputed registry name choices out of repeated fuzzy matching calls without changing resolution outputs. | Changes must produce byte-identical matching output without altering score rankings or tie-break order. |
 | `TASK_PERF5_disambiguate_step1_scan.md` | Specifies precomputing token overlap indexes and optimizing candidate scans during address disambiguation without changing outputs. | Do not edit `src/suggestions.py`; changes must preserve exact byte-identical outputs across all evaluation sets. |
+| `TASK_RESOLVE1_exact_name_identity_escape.md` | Specifies allowing exact character-for-character registered name matches to bypass the generic-token veto. | Changes only the identity escape predicate; word lists and scoring thresholds must not be edited. |
+| `TASK_RESOLVE2_ocr_ordinal_street_repair.md` | Specifies extending glyph-substitution OCR repair from house numbers to numbered ordinal street names under vocabulary checks. | Does not change `_STREET_NAME_MATCH_THRESHOLD`; depends on RESOLVE-1 landing first. |
+| `TASK_RESOLVE3_street_transposition_repair.md` | Specifies admitting single adjacent transpositions for unrecognized street names matching registry streets. | Reuses vocabulary guard from RESOLVE-2; does not lower `_STREET_NAME_MATCH_THRESHOLD`. |
+| `TASK_RESOLVE4_c028_label_question.md` | Documents evidence and owner authorization for correcting the benchmark label on test row C028. | Label changes require written owner decision and recording in EVAL.md under Rule 5. |
+| `TASK_RESOLVE5_wrong_quadrant_house_number.md` | Analyzes whether wrong address quadrants permit unintended cross-quadrant business matches. | Closed with negative result; code preserved unmerged on branch `resolve-5-colocation`. |
+| `TASK_RESOLVE6_ordinal_collision_MEASUREMENT.md` | Measures blast radius and error exposure of proposed ordinal-street collision fixes across the registry. | Independent measurement note providing evidence that supersedes the original task proposal. |
+| `TASK_RESOLVE6_ordinal_street_collision.md` | Investigates ordinal street fuzzy matching collisions at the 85-point threshold and evaluates potential fixes. | Closed with negative result; probe showed fix causes false review demotions. |
 
 ### `data/reference/`
 
@@ -121,8 +142,9 @@ Contains reference business registries, approved entity-group mappings, and data
 | File | Purpose | Gotcha |
 |------|---------|--------|
 | `approved_entity_group_mapping.csv` | Maps reviewed source entity identifiers to canonical entity identifiers for approved same-premise business groups. | — |
-| `entity_group_review_queue_20260728.csv` | Holds candidate same-premise duplicate license groups with a human reviewer's APPROVED/REJECTED decision and written reasoning in each row. | Carries hand-entered review decisions that exist nowhere else; regenerating it would discard them, so the builder refuses to overwrite it. |
+| `brand_merge_review_queue_20260816.csv` | Holds narrow-margin brand merge proposals declined by Stage 0a clustering for human review and adjudication. | Builder refuses to overwrite existing file to protect hand-entered review decisions. |
 | `dc_businesses.csv` | Serves as the primary reference registry of active District of Columbia storefronts and certified business enterprises. | Excludes residential rental housing licenses; residential rental complaints will not resolve against this registry. |
+| `entity_group_review_queue_20260728.csv` | Holds candidate same-premise duplicate license groups with a human reviewer's APPROVED/REJECTED decision and written reasoning in each row. | Carries hand-entered review decisions that exist nowhere else; regenerating it would discard them, so the builder refuses to overwrite it. |
 | `SOURCE.md` | Documents reference data provenance, license filtering rules, known multi-tenant limitations, and refresh procedures for the business registry. | — |
 
 ### `data/synthetic/`
