@@ -132,9 +132,20 @@ def test_verify_bucket_row_has_no_suggestion_section(batch_app):
 
 
 def test_single_lookup_shows_legacy_alternates_and_suggestions_in_order():
-    """Test 18: single_lookup must keep showing legacy alt_* alternates
-    ("Other possible matches") unchanged, with suggestions appended after —
-    the reading-order rationale in the reviewer-suggestions-ui task's design.
+    """Test 18: single_lookup must show BOTH lists, address-aware first.
+
+    **This assertion was inverted on 2026-08-23; it previously required
+    `alt_index < sugg_index`.** The original order came from the
+    reviewer-suggestions-ui task's design doc, which is not in the repo — this
+    test was its only surviving record, so the reversal is recorded here rather
+    than deleted. What reversed it: on the 78 held-back Tier B rows carrying a
+    truth id (scripts/diagnose_suggestion_sources.py), the address-aware source
+    is right top-1 on 22 against name-fuzzy's 7, and on the 29 rows where both
+    fire it is right 22 times to name-fuzzy's 0. The pin stays a pin — the
+    ordering is still asserted, now in the direction the measurement supports.
+
+    Both lists must still render. This is a layout change only: suggestions are
+    still never wired into the candidate radio (see Test 15, unchanged).
     """
     if AppTest is None:
         pytest.skip("streamlit.testing.v1.AppTest is not available")
@@ -154,5 +165,10 @@ def test_single_lookup_shows_legacy_alternates_and_suggestions_in_order():
     texts = [m.value for m in at.markdown]
     alt_index = next(i for i, t in enumerate(texts) if "Other possible matches" in t)
     sugg_index = next(i for i, t in enumerate(texts) if "Address-aware reviewer suggestions" in t)
-    assert alt_index < sugg_index, "alt_* block must still precede the suggestions block"
+    assert sugg_index < alt_index, (
+        "the address-aware suggestions block must precede the alt_* block"
+    )
     assert any('class="sugg-row"' in t for t in texts)
+    assert any('class="alt-row"' in t for t in texts), (
+        "the alt_* block must still render, only lower"
+    )

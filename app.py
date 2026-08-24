@@ -114,16 +114,22 @@ html, body, [class*="css"] {
     margin-bottom: 0.9rem;
 }
 
+/* .alt-row and .sugg-row were identical (0.9rem / 0.8), so the two lists read
+   as equal weight. They are not: see the note in single_lookup. Weight is
+   carried by size and opacity only, plus a neutral rule -- no fixed colours, so
+   both Streamlit themes are unaffected. */
 .alt-row {
-    font-size: 0.9rem;
-    opacity: 0.8;
+    font-size: 0.85rem;
+    opacity: 0.6;
     margin-bottom: 0.2rem;
 }
 
 .sugg-row {
-    font-size: 0.9rem;
-    opacity: 0.8;
+    font-size: 0.95rem;
+    opacity: 1;
     margin-bottom: 0.5rem;
+    border-left: 2px solid rgba(128, 128, 128, 0.35);
+    padding-left: 0.6rem;
 }
 
 .entered-card {
@@ -316,7 +322,10 @@ def decision_controls(row, reference_df, store, reviewer):
         st.caption(lead)
 
     if branch_suggestions(row):
-        with st.expander("Address-aware reviewer suggestions", expanded=False):
+        # Open by default: this is the queue's strongest signal (see the note in
+        # single_lookup), and one collapsed expander per queued row is a click
+        # the reviewer pays on every row to reach the answer most often correct.
+        with st.expander("Address-aware reviewer suggestions", expanded=True):
             render_suggestions(row, show_heading=False)
 
     NONE_LABEL = "None of these — let me search"
@@ -711,9 +720,15 @@ def single_lookup(reference_df):
     if note and pd.notna(note) and note:
         st.info(explain_row(latest))
 
-    render_alternates(latest)
-    render_address_leads(latest)
+    # Address-derived evidence first, name-similarity runner-ups last. Measured
+    # on the 78 held-back Tier B rows that carry a truth id
+    # (scripts/diagnose_suggestion_sources.py): the address-aware source picks
+    # the right branch top-1 on 22 of them against name-fuzzy's 7, and on the 29
+    # rows where both fire it is right 22 times to name-fuzzy's 0. Reading order
+    # is a claim about which source to trust; it now matches the measurement.
     render_suggestions(latest)
+    render_address_leads(latest)
+    render_alternates(latest)
 
     if latest["entity_id"]:
         matched_row = reference_df[reference_df["entity_id"] == latest["entity_id"]]
