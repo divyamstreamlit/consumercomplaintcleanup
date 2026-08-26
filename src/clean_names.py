@@ -383,7 +383,16 @@ def names_residential_rental(name: str) -> bool:
     claims; whether the registry's silence about that name should be read as
     "excluded by scope" depends on the row having exhausted every resolution
     path, which is the caller's business. src/pipeline.py consumes it only at
-    the stage-5 junk floor, where the row is already unresolved, already
-    without a co-located lead, and already not an exact registry identity.
+    the stage-5 junk floor, where the row is already unresolved and already
+    not an exact registry identity.
+
+    Amended at scoreboard row 28: this paragraph used to say the caller had
+    also established the row was "without a co-located lead". That is no
+    longer true, and the change is the whole point of row 28 -- under
+    principle (b) a co-located lead is *not* a reason to hold the floor off
+    when this predicate fires, because a registry-excluded subject has no
+    correct registry answer, so the neighbour is guaranteed wrong rather than
+    merely unproven. The floor now reads `not address_lead OR
+    names_residential_rental(...)`. Nothing about this predicate changed.
     """
     return bool(RESIDENTIAL_RENTAL_WORDS & set(normalize_name(name).split()))
