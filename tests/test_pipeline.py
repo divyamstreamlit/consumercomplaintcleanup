@@ -1844,3 +1844,142 @@ def test_junk_floor_never_contradicts_an_exact_registry_name_identity():
         token_name_index(reference_df),
     )
     assert _is_exact_name_identity("Riggs Washington DC", "RIGGS WASHINGTON DC")
+
+
+def test_junk_floor_fires_on_a_residential_rental_complaint():
+    # Scoreboard row 27. These three carry a complete DC address the registry
+    # has no row at, and reach the floor holding only "brand" evidence that is
+    # category vocabulary -- APARTMENTS (8 registry names), LEASING (5),
+    # RENTALS (6). Those words are rare in this registry because the registry
+    # dropped the 36,999 Housing: Residential/Transient licences that use them,
+    # so their rarity is the scope filter's shadow, not a brand.
+    # S131, S133 and S137 of the stress set.
+    reference_df = pd.read_csv("data/reference/dc_businesses.csv")
+    complaints = pd.DataFrame(
+        [
+            {
+                "entered_business_name": "Park Crest Apartments LLC",
+                "entered_address": "2075 Park Rd NW Apt 402",
+            },
+            {
+                "entered_business_name": "Colchester Residential Leasing",
+                "entered_address": "1435 N St NW Unit 12",
+            },
+            {
+                "entered_business_name": "Dupont Circle Apartment Rentals",
+                "entered_address": "1500 20th St NW Unit 4B",
+            },
+        ]
+    )
+    result = process_complaints(complaints, reference_df)
+
+    assert list(result["confidence"]) == ["NO_MATCH", "NO_MATCH", "NO_MATCH"]
+    assert not result["entity_id"].any()
+    assert not result["suggested_entity_id"].any()
+
+
+def test_residential_rental_scope_does_not_reach_a_row_that_resolved():
+    # The guard that makes the vocabulary usable as a signal at all, and the
+    # row that refuted it as route (e) in scoreboard row 26. "Woodner
+    # Apartments Tenant Mgmt" carries two of the trigger words and is labelled
+    # MEDIUM: it resolves to the real WOODNER APARTMENTS, so it never reaches
+    # the floor. The scope exception lives inside a branch already conditioned
+    # on entity_id being None; it can only ever speak about a row nothing
+    # matched. S132 of the stress set.
+    reference_df = pd.read_csv("data/reference/dc_businesses.csv")
+    complaints = pd.DataFrame(
+        [
+            {
+                "entered_business_name": "Woodner Apartments Tenant Mgmt",
+                "entered_address": "4801 16th St NW",
+            }
+        ]
+    )
+    result = process_complaints(complaints, reference_df).iloc[0]
+
+    assert result["confidence"] == "MEDIUM"
+    assert result["entity_id"] == "Bef91ed1ab626"
+
+
+def test_residential_rental_scope_does_not_override_an_exact_registry_identity():
+    # A registered business whose own name contains the vocabulary is still a
+    # registered business. GWC DISTRICT RESIDENTIAL LLC is a real registry row
+    # whose recorded address is the unusable string "0 NW", so it lands at
+    # REVIEW with registry_address_unverifiable rather than resolving -- the
+    # one shape in the whole registry that reaches this floor at all. Entered
+    # verbatim, the identity guard above the scope exception holds it.
+    #
+    # Entered degraded, it is not held, and the second row below pins that as
+    # the accepted cost rather than leaving it to be rediscovered: it is the
+    # single false negative the 160-row degraded-name probe found, and the
+    # registry cannot corroborate an address it records as "0 NW" for any
+    # entered name at all. Nothing is lost that a reviewer could have used.
+    reference_df = pd.read_csv("data/reference/dc_businesses.csv")
+    complaints = pd.DataFrame(
+        [
+            {
+                "entered_business_name": "GWC DISTRICT RESIDENTIAL LLC",
+                "entered_address": "0 NW",
+            },
+            {
+                "entered_business_name": "gwc district residential",
+                "entered_address": "0 NW",
+            },
+        ]
+    )
+    results = process_complaints(complaints, reference_df)
+
+    verbatim = results.iloc[0]
+    assert verbatim["confidence"] == "REVIEW"
+    assert verbatim["resolution_notes"] == "registry_address_unverifiable"
+    assert verbatim["suggested_entity_id"] == "B561f8b471bad"
+
+    degraded = results.iloc[1]
+    assert degraded["confidence"] == "NO_MATCH"
+    assert pd.isna(degraded["suggested_entity_id"])
+
+
+def test_residential_rental_scope_does_not_reach_a_row_with_a_colocated_lead():
+    # The floor's `not address_lead` conjunct, which is what keeps this item
+    # clear of docket item 3/Q3. S134 and S138 are residential rental
+    # complaints too, and they carry the scope vocabulary, but they sit at
+    # REVIEW because the reverse-address fallback found an unrelated business
+    # registered at the entered address. A lead is something concrete for a
+    # human to weigh; withholding it is item 3's decision to make, not this
+    # one's.
+    reference_df = pd.read_csv("data/reference/dc_businesses.csv")
+    complaints = pd.DataFrame(
+        [
+            {
+                "entered_business_name": "Unlicensed Private Landlord Rental",
+                "entered_address": "1200 Florida Ave NE Apt 3",
+            },
+            {
+                "entered_business_name": "Anacostia Residential Housing LLC",
+                "entered_address": "2100 Martin Luther King Jr Ave SE",
+            },
+        ]
+    )
+    result = process_complaints(complaints, reference_df)
+
+    assert list(result["confidence"]) == ["REVIEW", "REVIEW"]
+    assert result["address_registered_businesses"].all()
+
+
+def test_a_real_registered_apartment_building_still_resolves():
+    # The false-negative direction, pinned. The registry holds 80 rows carrying
+    # this vocabulary; a complaint naming one of them must resolve rather than
+    # be floored by the category it belongs to. Run verbatim and with the last
+    # token dropped -- the degraded arm this repo has been bitten by before.
+    reference_df = pd.read_csv("data/reference/dc_businesses.csv")
+    complaints = pd.DataFrame(
+        [
+            {"entered_business_name": "LYRIC APARTMENTS", "entered_address": "440 K ST NW"},
+            {"entered_business_name": "park naylor", "entered_address": "2562 NAYLOR RD SE"},
+            {"entered_business_name": "Casa Iris Apartments", "entered_address": "2201 12TH ST NW"},
+        ]
+    )
+    result = process_complaints(complaints, reference_df)
+
+    assert not (result["confidence"] == "NO_MATCH").any()
+    assert result["entity_id"].all()

@@ -114,3 +114,49 @@ DC_NEIGHBORHOOD_WORDS = {
 COMMON_NONBRAND_WORDS = {
     "STREET", "AVENUE", "PLACE", "WORK", "WORKS", "HOME", "HOUSE",
 }
+
+# Residential-rental-premises vocabulary: the pipeline's side of the registry's
+# scope boundary.
+#
+# `scripts/build_reference_from_bbl.py` drops every BBL row whose
+# LICENSESUBTYPE is `Housing: Residential` or `Housing: Transient` — 36,999 of
+# them — because DC requires a Business License to rent out residential units
+# and those are not consumer storefronts. ROADMAP item 3 tried reinstating them
+# and was reverted the same day, then dropped outright 2026-08-15, so this is a
+# settled scope decision (see data/reference/SOURCE.md).
+#
+# The consequence, which the pipeline held no representation of until scoreboard
+# row 27: a residential rental complaint is absent from the registry *because
+# the registry excludes the category*, and from inside the matcher that is
+# indistinguishable from a real storefront the fuzzy scorer merely buried. This
+# set is the missing representation — the pipeline-side mirror of that build-side
+# EXCLUDED_SUBTYPES filter, and the same kind of object: a declared category
+# boundary, not a tuned threshold.
+#
+# DECLARED, NOT DERIVED — and the attempt to derive it is recorded so it is not
+# retried. Document frequency over the 36,999 excluded rows (same distinct,
+# numeric-stripped basis as token_document_frequency) ranks the category words
+# far *below* landlord personal names, because the excluded population is
+# overwhelmingly individuals and revocable trusts:
+#   MICHAEL 267 · CHRISTOPHER 150 · JAMES 153 · TRUST 515 · REVOCABLE 178
+#   APARTMENTS 148 · RENTAL 116 · RENTALS 83 · HOUSING 62 · RESIDENTIAL 34
+# Any excluded-vs-included frequency ratio that reaches APARTMENTS also admits
+# ~1,000 first-name tokens, so a NO_MATCH net keyed on it would fire on any
+# complaint naming a person. This is the same shape of failure that refused
+# route (a) in scoreboard row 26, in a different population.
+#
+# Two deliberate omissions, each measured:
+# - RENTAL/RENTALS/LEASING are NOT triggers. They are ambiguous about what is
+#   being rented — the registry holds `Rita's Car Rentals`, `Reys Party
+#   Rentals`, `876 Events and Rentals LLC`, `Ticket City Car Rentals`,
+#   `T-MOBILE LEASING` (7 rows). Every target row carries a residential-premises
+#   word independently, so nothing is lost by leaving these out.
+# - HOUSING is NOT a trigger. It names an *industry*, and the registry holds 17+
+#   real registered housing organisations under it (`JUBILEE HOUSING`,
+#   `TRANSITIONAL HOUSING CORPORATION`, `NATIONAL FAIR HOUSING ALLIANCE INC.`,
+#   `HOUSING COUNSELING SERVICES INC`).
+RESIDENTIAL_RENTAL_WORDS = {
+    "APARTMENT", "APARTMENTS", "RESIDENTIAL",
+    "TENANT", "TENANTS", "LANDLORD",
+    "SUBLET", "SUBLEASE",
+}

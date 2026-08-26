@@ -41,6 +41,7 @@ from src.clean_names import (
     build_name_choices,
     classify_match,
     fuzzy_match,
+    names_residential_rental,
     normalize_name,
     token_document_frequency,
     token_name_index,
@@ -424,6 +425,58 @@ def process_complaints(
         # there is; a floor premised on "no real name evidence" must never
         # contradict it. Same reasoning, and the same helper, as
         # lacks_distinctive_name_evidence's own escape — identity is not overlap.
+        #
+        # The brand conjunct carries a scope exception, added in scoreboard row
+        # 27. references_known_brand asks whether the *registry* uses a
+        # distinctive word from the entered name — and for a residential rental
+        # complaint the answer is yes for the wrong reason. "Park Crest
+        # Apartments LLC" holds on APARTMENTS (8 registry names) and CREST (2);
+        # "Colchester Residential Leasing" on LEASING (5). Those words are rare
+        # inside this registry *because the registry excluded the category that
+        # uses them* — 36,999 Housing: Residential/Transient licences, dropped
+        # by scripts/build_reference_from_bbl.py — so their rarity is an
+        # artifact of the scope filter, not evidence of a brand. A name that
+        # says what it is (an apartment, a tenancy, a landlord) is absent by
+        # construction, and the registry's silence about it is not the same
+        # silence as a buried storefront's.
+        #
+        # Scoped to rows that resolved to nothing, which is what makes the
+        # vocabulary usable as a signal at all: scoreboard row 26 refused it as
+        # route (e) on the strength of S132 "Woodner Apartments Tenant Mgmt",
+        # which is labelled MEDIUM and resolves correctly. It resolves — so it
+        # never reaches this floor, and neither does any of the 80 registry rows
+        # carrying this vocabulary (LYRIC APARTMENTS, PARK NAYLOR APARTMENTS,
+        # CASA IRIS APARTMENTS, ...): run back through process_complaints as
+        # complaints, verbatim and with the last token dropped, 158 of those 160
+        # rows are untouched.
+        #
+        # The other two are one registry row, GWC DISTRICT RESIDENTIAL LLC,
+        # whose recorded address is the unusable string "0 NW" — the D2 shape.
+        # Entered verbatim it is held at REVIEW by the identity guard above.
+        # Entered degraded ("gwc district residential") it is not, and it moves
+        # to NO_MATCH. That is the one measured false negative this exception
+        # creates, it is pinned by a test rather than left to be rediscovered,
+        # and it is accepted: the registry cannot corroborate an address it
+        # records as "0 NW" for any entered name at all.
+        #
+        # Short-circuited on the cheap conjuncts deliberately.
+        # references_known_brand builds a possessive-canonical index over
+        # `name_index`, so it must keep running only for the handful of rows
+        # that reach the floor, not for every complaint (see the PERF track in
+        # EVAL.md). The ordering is the same one the `if` below used when this
+        # call sat inside it, so the behaviour is unchanged.
+        has_brand_evidence = (
+            entity_id is None
+            and confidence == "REVIEW"
+            and not address_lead
+            and references_known_brand(
+                row.entered_business_name,
+                doc_freq,
+                name_index,
+                candidate_names=[c.registered_name for c in candidates],
+            )
+            and not names_residential_rental(row.entered_business_name)
+        )
         if (
             entity_id is None
             and confidence == "REVIEW"
@@ -433,12 +486,7 @@ def process_complaints(
                 _is_exact_name_identity(row.entered_business_name, c.registered_name)
                 for c in candidates
             )
-            and not references_known_brand(
-                row.entered_business_name,
-                doc_freq,
-                name_index,
-                candidate_names=[c.registered_name for c in candidates],
-            )
+            and not has_brand_evidence
         ):
             # Clear the vetoed candidate along with the confidence, for the same
             # reason the out-of-district net does: suggested_entity_id exists to

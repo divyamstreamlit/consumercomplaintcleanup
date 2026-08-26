@@ -68,7 +68,7 @@ of:
 Plus `is_intersection_address` (`HIGH` → `MEDIUM`) and `names_no_street`
 (→ `REVIEW`).
 
-### Stage 5 — the floor adjustments (`src/pipeline.py:340-462`)
+### Stage 5 — the floor adjustments (`src/pipeline.py:340-510`)
 
 - An **out-of-district** address (`is_out_of_district` — another state's city,
   no DC quadrant) drops an unresolved row to `NO_MATCH`, clears any vetoed
@@ -108,7 +108,67 @@ this branch just called junk, and `review.explain_row` renders the note as "The
 name matches a registered business", the exact claim being withdrawn. Measured
 on S135: `confirm` with them, `discard` without.
 
+**Amended 2026-08-26 by the item 4b remainder (scoreboard row 27).** The floor's
+"no known brand token" conjunct now carries a scope exception: vocabulary that
+names the *excluded* category is not brand evidence.
+`references_known_brand` asks whether the registry uses a distinctive word from
+the entered name, and for a residential rental complaint it answers yes for the
+wrong reason — APARTMENTS appears in 8 registry names, LEASING in 5, RENTALS in
+6, and they are that rare only because the registry dropped the 36,999
+`Housing: Residential`/`Housing: Transient` licences that use them. Rarity
+produced by the scope filter is not distinctiveness.
+`src/clean_names.names_residential_rental` is the pipeline-side statement of
+that boundary. Net effect across all 486 rows of all eight corpora: **3 rows**,
+all REVIEW → NO_MATCH — S131, S133, S137. Tier A unchanged at 201/201; the
+clustered path (`process_complaints_clustered`) moves the same three and no
+members. Three guards keep it narrow and each was ablated one at a time,
+failing exactly its own test and no other: `not address_lead` (which is what
+keeps this clear of item 3/Q3 — S134/S136/S138 carry the same vocabulary and
+keep their leads), the exact-name-identity guard, and the enclosing
+`entity_id is None`.
+
 ### Why items 4b/4c stop here — S131, S133, S137, S149
+
+> ⚠️ **Superseded for S131, S133 and S137 by scoreboard row 27 (2026-08-26).**
+> The diagnosis below is correct and its five refusals still stand — every one
+> of them was an attempt to *tune a score*, and the closing sentence names the
+> way out: give the pipeline the registry's scope. Row 27 did exactly that.
+> `src/config.py` `RESIDENTIAL_RENTAL_WORDS` and `src/clean_names.py`
+> `names_residential_rental` state the excluded category on the pipeline side,
+> mirroring the `EXCLUDED_SUBTYPES` filter in
+> `scripts/build_reference_from_bbl.py`; the stage-5 junk floor stops counting
+> that vocabulary as brand evidence. Route (e) below — "the vocabulary is not
+> the signal, because S132 is MEDIUM" — is the one that needed correcting, and
+> the correction is narrow: **S132 resolves**, so it never reaches the floor.
+> The vocabulary is unusable as a signal on a row that matched something and
+> usable on a row that matched nothing, and the floor only ever speaks about
+> the second kind.
+>
+> One further attempt was measured and refused, and is recorded here so it is
+> not retried: **deriving the vocabulary from the excluded population's own
+> document frequency**. The 36,999 excluded rows are overwhelmingly individual
+> landlords and revocable trusts, so their token frequencies rank first names
+> far above the category words — MICHAEL 267 · TRUST 515 · CHRISTOPHER 150 vs
+> APARTMENTS 148 · RENTAL 116 · RESIDENTIAL 34. Any excluded-vs-included ratio
+> that reaches APARTMENTS also admits ~1,000 first-name tokens. That is route
+> (a)'s failure reappearing in a different population, and it is why
+> `RESIDENTIAL_RENTAL_WORDS` is a declared set rather than a derived one.
+>
+> **What the exception costs, measured.** Across all eight corpora (486 rows)
+> exactly three rows move — S131, S133, S137, all REVIEW → NO_MATCH — and the
+> clustered path moves the same three and propagates nothing onto members. The
+> false-negative side was probed separately: all 80 registry rows carrying this
+> vocabulary, replayed as complaints verbatim *and* with the last token dropped,
+> 160 rows. 158 are untouched. The other two are one registry row, GWC DISTRICT
+> RESIDENTIAL LLC, whose recorded address is the unusable string `0 NW` — the D2
+> shape. Verbatim, the exact-identity guard holds it at REVIEW; degraded, it is
+> not held and moves to NO_MATCH. That is the single false negative the exception
+> creates. It is accepted and pinned by a test, on the ground that the registry
+> cannot corroborate an address it records as `0 NW` for any entered name.
+>
+> **S149 is not superseded.** It is item 4c and a different cause: its brand
+> gate holds on INTERNET/ONLINE/SELLER/RANDOM, which are genuinely rare rather
+> than rare-by-exclusion. Everything below still applies to it.
 
 Four of the six rows the docket grouped under 4b/4c are **not reachable by any
 discriminator the pipeline has**, and this is recorded so the next session does

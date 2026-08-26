@@ -12,6 +12,7 @@ from src.config import (
     COMMON_NONBRAND_WORDS,
     DC_NEIGHBORHOOD_WORDS,
     GENERIC_TOKEN_MIN_ROWS,
+    RESIDENTIAL_RENTAL_WORDS,
     HIGH_SCORE_THRESHOLD,
     MEDIUM_SCORE_THRESHOLD,
     TIE_SCORE_GAP,
@@ -360,3 +361,29 @@ def classify_match(candidates: list[MatchCandidate], name: str):
         return top.entity_id, top.registered_name, "MEDIUM"
 
     return None, normalize_name(name), "NO_MATCH"
+
+
+def names_residential_rental(name: str) -> bool:
+    """True if `name` names a residential rental premises — the category the registry excludes.
+
+    The registry is built by dropping every `Housing: Residential` /
+    `Housing: Transient` licence (see `RESIDENTIAL_RENTAL_WORDS` in
+    src/config.py and `data/reference/SOURCE.md`), so a complaint about an
+    apartment, a tenancy or a landlord has no registry row *by construction*.
+    That is a different fact from "the fuzzy scorer found nothing", and this
+    predicate is the only thing that tells the two apart.
+
+    A predicate on the entered name alone. It deliberately does **not** consult
+    the address: `APT`/`UNIT` designators are refuted as a scope signal —
+    758 of the 18,048 registry rows (4.2%) are businesses registered at an
+    `APT` address, home-based business being a large legitimate category
+    (measured for scoreboard row 26, route (d)).
+
+    Says nothing on its own about the outcome. It reports what the *name*
+    claims; whether the registry's silence about that name should be read as
+    "excluded by scope" depends on the row having exhausted every resolution
+    path, which is the caller's business. src/pipeline.py consumes it only at
+    the stage-5 junk floor, where the row is already unresolved, already
+    without a co-located lead, and already not an exact registry identity.
+    """
+    return bool(RESIDENTIAL_RENTAL_WORDS & set(normalize_name(name).split()))

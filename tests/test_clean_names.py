@@ -8,6 +8,7 @@ from src.clean_names import (
     is_distinctive_phrase,
     is_sole_brand_phrase,
     is_generic_token,
+    names_residential_rental,
     normalize_name,
     token_document_frequency,
     token_name_index,
@@ -379,3 +380,44 @@ def test_build_name_choices_on_empty_registry():
     nc = build_name_choices(empty)
     assert nc.choices == {}
     assert fuzzy_match("CVS", empty, name_choices=nc) == []
+
+
+def test_names_residential_rental_reports_the_excluded_category():
+    # The pipeline's side of the registry's scope boundary: every
+    # Housing: Residential / Housing: Transient licence is dropped at build
+    # time, so a complaint that says it is about an apartment, a tenancy or a
+    # landlord is absent by construction rather than merely unmatched.
+    assert names_residential_rental("Park Crest Apartments LLC")
+    assert names_residential_rental("Colchester Residential Leasing")
+    assert names_residential_rental("Dupont Circle Apartment Rentals")
+    assert names_residential_rental("Unlicensed Private Landlord Rental")
+    # Every member of RESIDENTIAL_RENTAL_WORDS is pinned here, including the
+    # four that no corpus row reaches, so none ships as an unexercised branch
+    # (the precedent scoreboard row 25 set for the PlaceName guard).
+    assert names_residential_rental("Shaw Tenant Services")
+    assert names_residential_rental("Columbia Heights Tenants Association")
+    assert names_residential_rental("Sublet DC")
+    assert names_residential_rental("Capitol Hill Sublease Group")
+
+
+def test_names_residential_rental_declines_ambiguous_rental_vocabulary():
+    # RENTAL/RENTALS/LEASING are deliberately not triggers: they are ambiguous
+    # about what is being rented, and the registry holds seven such rows.
+    assert not names_residential_rental("Rita's Car Rentals")
+    assert not names_residential_rental("Reys Party Rentals")
+    assert not names_residential_rental("876 Events and Rentals LLC")
+    assert not names_residential_rental("T-MOBILE LEASING")
+
+
+def test_names_residential_rental_declines_the_housing_industry():
+    # HOUSING names an industry, not a premises, and the registry holds 17+
+    # real registered housing organisations under it.
+    assert not names_residential_rental("JUBILEE HOUSING")
+    assert not names_residential_rental("TRANSITIONAL HOUSING CORPORATION")
+    assert not names_residential_rental("NATIONAL FAIR HOUSING ALLIANCE INC.")
+
+
+def test_names_residential_rental_declines_an_ordinary_business():
+    assert not names_residential_rental("CVS 1333")
+    assert not names_residential_rental("asdfkjh qwerty enterprise")
+    assert not names_residential_rental("")
