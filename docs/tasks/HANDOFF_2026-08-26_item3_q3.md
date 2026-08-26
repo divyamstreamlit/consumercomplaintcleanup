@@ -41,11 +41,12 @@ sets `address_lead`; that conjunct then blocks the floor from demoting them.
 
 ---
 
-## 2. The adjudication this task cannot skip
+## 2. The adjudication — RESOLVED 2026-08-26 by the owner
 
 The sequencing doc ranked item 3 first partly because it is "settled by an owner ruling,
-needs only measurement." **That is no longer accurate**, and the next session should not
-open `EVAL.md` believing it.
+needs only measurement." **That was not accurate as written** — the ruling on file did not
+reach the case. It has since been resolved directly by the owner; see "The ruling" below.
+The reasoning is recorded here because row 28 must reproduce it, not just the outcome.
 
 The ruling is: *"A different business at the entered address is not evidence that it is the
 intended subject."* That governs **any** unrelated co-located business. The honest test of
@@ -62,9 +63,42 @@ registry's scope shadow), but adopting it means answering first:
 > registry-excluded categories, in which case item 3 is a row-27 follow-on rather than an
 > independent docket item?
 
-Answer that explicitly in row 28. Do **not** cite the owner's ruling as authorising the §3
-candidate; the ruling is broader than what the candidate does, and the part of it Tier A
-rejects is the part that distinguishes item 3 from item 4b.
+### The ruling
+
+Put to the owner (Divyam Sharma, repo author and owner of the label set) in session on
+2026-08-26, with the 13 Tier A rows above as evidence. **The owner chose (b):**
+
+> **(a)** A co-located business is weak evidence generally — narrow it.
+>   *Rejected: the label set refuses this at 13 rows.*
+>
+> **(b)** **A co-located business is a legitimate lead, except when the complaint's subject
+> belongs to a category the registry deliberately excludes, where it cannot possibly be the
+> subject.** ← **adopted**
+
+**Row 28 must state (b) as the governing principle, and must not cite the 2026-08-24 ruling
+as authorising the change** — that ruling is broader than (b), and the part of it Tier A
+rejects is the part that would otherwise collapse item 3 into item 4b.
+
+### What (b) changes about the justification
+
+(b) is a *different and stronger* reason than the one row 27 shipped, and row 28 should say
+so plainly rather than inheriting row 27's wording.
+
+- **Row 27's reason was vocabulary:** LANDLORD / TENANT / RESIDENTIAL are rare *inside this
+  registry*, so they read as distinctive when they are not.
+- **(b)'s reason is eligibility:** `scripts/build_reference_from_bbl.py` deliberately drops
+  every `Housing: Residential` and `Housing: Transient` row. A complaint whose subject is a
+  residential landlord therefore has **no** correct registry answer, so any co-located hit is
+  guaranteed wrong — not merely unproven, but impossible.
+
+The same three rows move under either reason. (b) is the true one and generalizes to any
+future registry-scope exclusion, so prefer it in comments and in the row.
+
+**Implementation note.** `names_residential_rental` remains the correct *implementation* of
+(b) today, because residential housing is currently the only deliberate scope exclusion. If a
+second exclusion is ever added to the BBL builder, (b) obliges a matching predicate — that
+coupling is worth a comment at the call site so the next scope change doesn't silently
+diverge from the ruling.
 
 ---
 
@@ -157,7 +191,8 @@ through a scratchpad driver, not through a checked-in producer.
 2. Tier A 201/201 across all four suites.
 3. No other row of the 486 moves.
 4. The §4(a) bucket question answered and, if it is a defect, fixed.
-5. The §2 adjudication stated in row 28 in its own words.
+5. Row 28 states principle (b) from §2 as the governing rationale, in the eligibility
+   framing rather than row 27's vocabulary framing.
 
 Commands:
 
@@ -186,9 +221,19 @@ The pytest baseline string is `488 passed`, in `.githooks/pre-push`, `AGENTS.md`
 
 ## 8. Repo state at handoff
 
-Branch `resolve-1-exact-name-identity` at `dbcf6c3`. **Nothing is committed.** The working
-tree carries 11 modified tracked files (the row-27 change plus `EVAL.md`) and untracked docs
-including `docs/tasks/SEQUENCING_2026-08-26_after_4b.md` and this file.
+Branch `resolve-1-exact-name-identity`. **Item 4b is committed as `83aa0dd`** (13 files,
++846/-15), which carries the row-27 change, `EVAL.md` row 27, the `488 passed` baseline
+update, `docs/tasks/SEQUENCING_2026-08-26_after_4b.md`, and this file. Tracked tree is clean;
+`pytest` is green at 488.
+
+**There is no git remote and nothing has been pushed** — this is a local-only repository by
+choice. Do not add a remote.
+
+Still untracked, and deliberately so: a set of Gemini-authored research documents
+(`docs/tasks/RESEARCH_*.md`, `docs/ENGINEERING_RESEARCH_AND_FUTURE_ROADMAP.md`,
+`docs/UI_SPECIFICATION_AND_MIGRATION_GUIDE.md`, `scripts/diagnose_*.py`, and others). They
+predate this work, they cite `src/` line numbers that are stale by several commits, and they
+are unverified. Treat them as leads to re-measure, not findings to build on.
 
 `SEQUENCING_2026-08-26_after_4b.md` §2's item-3 paragraph has been corrected to match §1
 above; its original claim that the three rows "stay at REVIEW **only** because this

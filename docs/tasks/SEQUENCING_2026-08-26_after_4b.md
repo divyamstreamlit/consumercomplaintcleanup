@@ -53,7 +53,9 @@ line inside the reverse-address fallback.~~ **That line fires on 0 of 486 rows.*
 The real lever is the junk floor's `not address_lead` conjunct, which is what
 blocks the demotion once the fallback has set a lead.
 
-~~It needs no adjudication, only measurement.~~ **It needs adjudication.** The
+~~It needs no adjudication, only measurement.~~ **It needed adjudication, and the
+owner gave it on 2026-08-26 — principle (b), the registry-eligibility reading;
+see the handoff §2.** The
 owner's ruling — "A different business at the entered address is not evidence
 that it is the intended subject" — governs *any* co-located business, and taken
 at that scope Tier A refuses it: dropping `not address_lead` outright moves 30
