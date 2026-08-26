@@ -250,6 +250,72 @@ def test_colocated_business_becomes_a_lead():
     assert classify_row(row) == BUCKET_LEAD
 
 
+def test_a_floored_row_does_not_chase_its_own_colocated_lead():
+    """Scoreboard row 28. A NO_MATCH row carrying an address lead is one the
+    stage-5 junk floor already ruled on -- it saw the lead and fired anyway --
+    so `lead` would send a reviewer against the floor's own finding.
+
+    This shape did not exist before row 28: the reverse-address fallback
+    promotes NO_MATCH to REVIEW whenever it sets a lead, and the floor was the
+    only later demotion and refused to fire on a lead-carrying row. Measured
+    over all 486 corpus rows beforehand, 34 rows carried an address lead and
+    all 34 sat at REVIEW. Row 28's residential-rental scope exception creates
+    it, on S136 and S138.
+    """
+    row = make_row(
+        confidence="NO_MATCH",
+        entered_business_name="Anacostia Residential Housing LLC",
+        address_registered_businesses="King's Cafe [B5831e740719d]",
+    )
+    assert classify_row(row) == BUCKET_DISCARD
+
+
+def test_an_enhancement_pass_lead_survives_a_no_match():
+    """The other half of row 28's asymmetry, and the reason the gate is on the
+    address term alone rather than on the whole arm.
+
+    enhance_with_embeddings and enhance_with_api run *after* the junk floor,
+    over exactly the REVIEW/NO_MATCH rows, and write their lead only where the
+    pass did not resolve the row -- so NO_MATCH is the expected confidence on a
+    row carrying one, not a ruling against it. Foursquare's lead is evidence
+    from outside the registry entirely; the floor never saw it.
+    """
+    embedding = make_row(confidence="NO_MATCH", embedding_lead="ACME LLC [B001] (0.81)")
+    assert classify_row(embedding) == BUCKET_LEAD
+
+    foursquare = make_row(confidence="NO_MATCH", foursquare_lead="Riggs Washington DC — 900 F St NW")
+    assert classify_row(foursquare) == BUCKET_LEAD
+
+
+def test_a_discarded_row_with_a_lead_does_not_claim_the_address_gave_nothing():
+    """Scoreboard row 28. classify_row is not the only channel that renders a
+    row, and moving the bucket without moving the prose leaves the paragraph
+    contradicting the panel printed under it.
+
+    candidates_for_row still emits the co-located registrations as
+    `same_address` and text_leads still counts the overflow -- deliberately,
+    because item 3's criterion is withhold the promotion, *keep* the lead. So
+    the plain discard sentence ("neither the name nor the address gave the
+    tool anything") is false on exactly the rows row 28 created. Same defect
+    class as row 26's resolution_note clearing: a claim withdrawn in one
+    channel and still rendered in another.
+    """
+    with_lead = make_row(
+        confidence="NO_MATCH",
+        entered_business_name="Anacostia Residential Housing LLC",
+        address_registered_businesses="King's Cafe [B5831e740719d]",
+    )
+    assert classify_row(with_lead) == BUCKET_DISCARD
+    explanation = explain_row(with_lead)
+    assert "not the subject" in explanation
+    assert "nor the address" not in explanation
+
+    # The ordinary discard is untouched -- it really does have nothing.
+    bare = make_row(confidence="NO_MATCH", entered_business_name="\U0001F355 the best \U0001F355")
+    assert classify_row(bare) == BUCKET_DISCARD
+    assert "nor the address" in explain_row(bare)
+
+
 def test_no_match_with_no_evidence_is_discardable():
     row = make_row(confidence="NO_MATCH", entered_business_name="🍕 the best 🍕")
     assert classify_row(row) == BUCKET_DISCARD

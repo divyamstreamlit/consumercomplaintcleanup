@@ -477,10 +477,51 @@ def process_complaints(
             )
             and not names_residential_rental(row.entered_business_name)
         )
+        # The `not address_lead` conjunct carries a scope exception of its own,
+        # added in scoreboard row 28 for docket item 3/Q3. The governing
+        # principle, put to the owner and adopted on 2026-08-26, is about
+        # *eligibility*, not vocabulary: a co-located business is a legitimate
+        # lead in general, **except when the complaint's subject belongs to a
+        # category the registry deliberately excludes**, where it cannot
+        # possibly be the subject. scripts/build_reference_from_bbl.py drops
+        # every `Housing: Residential` and `Housing: Transient` licence, so a
+        # complaint about a residential landlord has no correct registry answer
+        # at all -- which makes a co-located hit guaranteed wrong rather than
+        # merely unproven. The lead is withheld as *grounds for review*; the
+        # column keeps it, because what was registered at that address is still
+        # a true fact worth showing.
+        #
+        # This is a different and stronger reason than the row-27 exception
+        # below, which argued from the vocabulary's rarity inside the registry.
+        # Both reasons move the same three rows; this one is the true one and
+        # generalises to any future scope exclusion.
+        #
+        # The literal reading of the ruling -- drop `not address_lead` outright
+        # -- was measured and refused: 30 of 486 rows move and Tier A falls from
+        # 201 to ~188 (C007 C034 C110 C117 C120 C145 C306 C311 C312 C314 C675
+        # C683 C690). The label set refuses "a co-located business is weak
+        # evidence generally"; it accepts "it cannot be the subject when the
+        # registry excluded the category".
+        #
+        # `names_residential_rental` is the correct *implementation* of that
+        # principle only because residential housing is currently the registry's
+        # only deliberate scope exclusion. Add a second exclusion to the BBL
+        # builder and this predicate must grow a matching arm, or the code
+        # silently diverges from the ruling.
+        #
+        # Deliberately NOT mirrored into `has_brand_evidence`'s own
+        # `not address_lead` above. That conjunct already ends with
+        # `and not names_residential_rental(...)`, so widening it changes no
+        # outcome -- and it would push references_known_brand onto every
+        # lead-carrying row, which is the exact possessive-canonical-index
+        # regression row 27 had to walk back. The asymmetry is load-bearing.
         if (
             entity_id is None
             and confidence == "REVIEW"
-            and not address_lead
+            and (
+                not address_lead
+                or names_residential_rental(row.entered_business_name)
+            )
             and not names_street_without_number(row.entered_address)
             and not any(
                 _is_exact_name_identity(row.entered_business_name, c.registered_name)

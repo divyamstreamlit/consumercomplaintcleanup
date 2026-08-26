@@ -1939,20 +1939,35 @@ def test_residential_rental_scope_does_not_override_an_exact_registry_identity()
     assert pd.isna(degraded["suggested_entity_id"])
 
 
-def test_residential_rental_scope_does_not_reach_a_row_with_a_colocated_lead():
-    # The floor's `not address_lead` conjunct, which is what keeps this item
-    # clear of docket item 3/Q3. S134 and S138 are residential rental
-    # complaints too, and they carry the scope vocabulary, but they sit at
-    # REVIEW because the reverse-address fallback found an unrelated business
-    # registered at the entered address. A lead is something concrete for a
-    # human to weigh; withholding it is item 3's decision to make, not this
-    # one's.
+def test_residential_rental_scope_reaches_a_row_with_a_colocated_lead():
+    # ASSERTION INVERTED at scoreboard row 28, deliberately. Until row 28 this
+    # was test_residential_rental_scope_does_not_reach_a_row_with_a_colocated_lead
+    # and asserted REVIEW on these rows, with its own comment saying why:
+    # "withholding it is item 3's decision to make, not this one's." Row 27
+    # deferred that decision; docket item 3/Q3 takes it, so the test that
+    # recorded the deferral now records the ruling.
+    #
+    # The ruling, put to the owner on 2026-08-26 and adopted, is about
+    # eligibility rather than evidence strength: a co-located business is a
+    # legitimate lead in general, except where the complaint's subject belongs
+    # to a category the registry deliberately excludes -- there it cannot
+    # possibly be the subject. build_reference_from_bbl.py drops every
+    # Housing: Residential/Transient licence, so a residential-rental complaint
+    # has no correct registry answer and the co-located hit is guaranteed
+    # wrong, not merely unproven.
+    #
+    # S134, S136 and S138 are the three stress rows in that shape. The lead
+    # column survives on all three -- withhold the promotion, keep the fact.
     reference_df = pd.read_csv("data/reference/dc_businesses.csv")
     complaints = pd.DataFrame(
         [
             {
                 "entered_business_name": "Unlicensed Private Landlord Rental",
                 "entered_address": "1200 Florida Ave NE Apt 3",
+            },
+            {
+                "entered_business_name": "Columbia Heights Tenant Property",
+                "entered_address": "1400 Irving St NW Apt 501",
             },
             {
                 "entered_business_name": "Anacostia Residential Housing LLC",
@@ -1962,8 +1977,40 @@ def test_residential_rental_scope_does_not_reach_a_row_with_a_colocated_lead():
     )
     result = process_complaints(complaints, reference_df)
 
-    assert list(result["confidence"]) == ["REVIEW", "REVIEW"]
+    assert list(result["confidence"]) == ["NO_MATCH", "NO_MATCH", "NO_MATCH"]
     assert result["address_registered_businesses"].all()
+
+
+def test_a_non_residential_colocated_lead_still_holds_the_junk_floor_off():
+    # The replacement for the ablation evidence the inversion above destroys.
+    # Before row 28, the test above was row 27's third guard ablation: drop the
+    # floor's `not address_lead` conjunct and it, and only it, failed. Row 28
+    # widens that conjunct with an `or names_residential_rental(...)` arm, so
+    # the residential rows no longer prove the conjunct is load-bearing -- they
+    # now prove the *exception* is. Something still has to prove the conjunct.
+    #
+    # C311 does. Lincoln's Waffle Shop is Tier A (eval_dirty_cases_3, labelled
+    # REVIEW, category subtenant_reverse_address) and is the canonical
+    # co-located case: nothing resolves by name, and LINCOLN HOUSE RESTAURANT
+    # is registered at 504 10th St NW -- plausibly the parent establishment the
+    # shop is licensed under. Nothing residential about it, so the row-28 arm
+    # does not fire and the bare conjunct is all that holds the junk floor off.
+    # Delete the conjunct and this row goes NO_MATCH, taking ~13 Tier A rows
+    # with it; that measurement is what closed the literal reading of the
+    # ruling. See EVAL.md row 28.
+    reference_df = pd.read_csv("data/reference/dc_businesses.csv")
+    complaints = pd.DataFrame(
+        [
+            {
+                "entered_business_name": "Lincoln's Waffle Shop",
+                "entered_address": "504 10th St NW",
+            },
+        ]
+    )
+    result = process_complaints(complaints, reference_df)
+
+    assert result.iloc[0]["confidence"] == "REVIEW"
+    assert "LINCOLN HOUSE RESTAURANT" in result.iloc[0]["address_registered_businesses"]
 
 
 def test_a_real_registered_apartment_building_still_resolves():

@@ -342,8 +342,41 @@ def classify_row(row, context: "ReviewContext" = None) -> str:
         return BUCKET_CONFIRM
     if named_alternates(row, context):
         return BUCKET_CHOOSE
+    # The three lead channels are deliberately not symmetric here, and the
+    # asymmetry is the whole point (scoreboard row 28).
+    #
+    # `address_registered_businesses` is written by process_complaints itself,
+    # upstream of the stage-5 junk floor. Until row 28 a populated one implied
+    # REVIEW -- the reverse-address fallback promotes NO_MATCH to REVIEW
+    # whenever it sets a lead, and the floor, the only later demotion, used to
+    # refuse to fire on any row carrying one. Measured across all 486 corpus
+    # rows before row 28: 34 rows carry an address lead, all 34 at REVIEW, none
+    # at NO_MATCH. Row 28's residential-rental scope exception creates that
+    # shape for the first time, so a NO_MATCH row with an address lead is, by
+    # construction, one the floor has *already ruled on* -- it saw the lead and
+    # decided there is nothing here a human should chase. Sending it to `lead`
+    # ("No name match, but there is something registered at that address")
+    # would dispatch a reviewer against the floor's own finding, and under the
+    # governing principle the co-located business cannot be the subject at all,
+    # so the chase is not merely unpromising but guaranteed wrong. It goes to
+    # `discard`, which is what NO_MATCH already means.
+    #
+    # `foursquare_lead` and `embedding_lead` are the opposite case and must
+    # stay ungated. Both are written by optional enhancement passes that run
+    # *after* the floor (pipeline.enhance_with_embeddings / enhance_with_api),
+    # over exactly the REVIEW/NO_MATCH rows, and populate the lead only where
+    # the pass did *not* resolve the row -- so the confidence stays NO_MATCH by
+    # design. That lead is new evidence the floor never saw, from outside the
+    # registry entirely in Foursquare's case. NO_MATCH is not a ruling on it.
+    #
+    # This is the same instinct as row 26's clearing of `suggested_entity_id`
+    # in the floor: when the floor decides there is nothing to review, the row
+    # must not keep filing into an actionable queue. Row 26 could clear the
+    # field; here the field must survive (the lead is a true fact about the
+    # address and item 3's acceptance criterion keeps it on the row), so the
+    # bucketing carries the decision instead.
     if (
-        _text(row.get("address_registered_businesses"))
+        (_text(row.get("address_registered_businesses")) and confidence != "NO_MATCH")
         or _text(row.get("foursquare_lead"))
         or _text(row.get("embedding_lead"))
     ):
@@ -571,6 +604,26 @@ def explain_row(row, context: "ReviewContext" = None) -> str:
             "addresses host several businesses."
         )
     if bucket == BUCKET_DISCARD:
+        # Two different discards, and saying the wrong one to a reviewer is a
+        # lie the panel below immediately contradicts. The ordinary discard
+        # really has nothing: no name match, no address registrations. But
+        # scoreboard row 28 created a second shape — a floored row that *does*
+        # carry address registrations, kept deliberately (item 3's criterion
+        # is withhold the promotion, keep the lead), so candidates_for_row
+        # still lists them as `same_address` and text_leads still counts the
+        # overflow. Telling that reviewer "the address gave nothing" while six
+        # businesses are listed under it is the row-26 defect in a new
+        # channel: withdrawing a claim in one place and still rendering it in
+        # another. Measured before row 28, no row in the 486 was discard with
+        # a populated address lead (all 34 lead-carrying rows sat at REVIEW),
+        # so this branch is reachable only by rows this change created.
+        if _text(row.get("address_registered_businesses")):
+            return (
+                "No registered business matches this name. Businesses are on "
+                "record at this address, but the tool ruled they are not the "
+                "subject of this complaint rather than leaving them "
+                "unchecked. They are listed below as background only."
+            )
         return (
             "Neither the name nor the address gave the tool anything to work "
             "with."

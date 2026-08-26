@@ -127,6 +127,29 @@ keeps this clear of item 3/Q3 — S134/S136/S138 carry the same vocabulary and
 keep their leads), the exact-name-identity guard, and the enclosing
 `entity_id is None`.
 
+**Amended 2026-08-26 by docket item 3/Q3 (scoreboard row 28).** The parenthesis
+just above — that `not address_lead` "keeps this clear of item 3/Q3" because
+S134/S136/S138 "carry the same vocabulary and keep their leads" — was true when
+written and is **false as of row 28**. Item 3 took the decision row 27 deferred.
+The owner ruled that a co-located business is a legitimate lead *except* where
+the complaint's subject belongs to a category the registry deliberately
+excludes, in which case it cannot possibly be the subject: the BBL builder
+drops every `Housing: Residential`/`Housing: Transient` licence, so a
+residential-rental complaint has no correct registry answer and any co-located
+hit is guaranteed wrong rather than merely unproven. The floor's conjunct is now
+`not address_lead or names_residential_rental(row.entered_business_name)`, and
+S134/S136/S138 move REVIEW → NO_MATCH **while keeping
+`address_registered_businesses`** — the promotion is withheld, the lead
+survives. The guard itself is not weakened and is still load-bearing: the
+literal reading of the ruling, dropping `not address_lead` outright, is closed
+by Tier A — 30 of 486 rows move and Tier A falls 201 → ~188. What changed is
+which test pins it. The test named above was **assertion-inverted, deliberately**,
+and renamed `test_residential_rental_scope_reaches_a_row_with_a_colocated_lead`;
+the conjunct's ablation evidence moved to
+`test_a_non_residential_colocated_lead_still_holds_the_junk_floor_off`, which
+pins Tier A `C311` *Lincoln's Waffle Shop* @ `504 10th St NW` at REVIEW with
+*LINCOLN HOUSE RESTAURANT* in its lead column.
+
 ### Why items 4b/4c stop here — S131, S133, S137, S149
 
 > ⚠️ **Superseded for S131, S133 and S137 by scoreboard row 27 (2026-08-26).**
