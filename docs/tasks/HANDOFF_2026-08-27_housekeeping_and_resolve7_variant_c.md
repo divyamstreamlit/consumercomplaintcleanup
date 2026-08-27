@@ -283,9 +283,30 @@ build, mechanism untraced and none asserted. Own probe, own row.
 
 ### Governance
 
-`EVAL.md` was **not** written by this session. Rule 1's run is satisfied above;
+~~`EVAL.md` was **not** written by this session. Rule 1's run is satisfied above;
 the scoreboard append needs `OAG_EVAL_EDIT_AUTHORISED=1` and the owner's
 authorization recorded in the row itself, and the authorization cited by row 35
-was for that session. The baseline surfaces that are *not* protected were
+was for that session.~~
+
+> [!NOTE]
+> **Superseded the same day.** The owner granted the eval-edit authorization
+> ("yes, write row 36 with both numbers flagged"), and **scoreboard row 36 is
+> written** — commit `c766168`, a pure append of one line, `OAG_EVAL_EDIT_AUTHORISED=1`,
+> authorization recorded in the row itself per Rule 5. Rule 1 is now satisfied
+> in both halves for this build. Two things were settled while writing it that
+> are worth carrying forward:
+>
+> - **The 300/294 vs row 35's 299/296 discrepancy is fully reconciled, not just
+>   flagged.** The two probes draw near-disjoint samples from the same 3,606-row
+>   eligible pool — only **2 entity_ids in common**. Re-running both construction
+>   paths side by side reproduces 299 (47/94/158) and 300 (47/95/158) exactly.
+>   The cause is `rng.sample` vs `rng.shuffle` plus differing eligibility filters,
+>   not the seed and not the pipeline. Both land baseline typo'd at exactly 158,
+>   so they are replication, not contradiction. Row 35 was not edited.
+> - **`gain_probe.py` has a casing asymmetry** — its typo arm uppercases the whole
+>   address, its correct arm does not. Measured inert here (2 of 300 rows affected,
+>   both L=7, both correct in all four conditions; gain still exactly 141 without
+>   them), but **fix it before reusing the script**, and prefer `probe_ceiling.py`'s
+>   construction, which has no such asymmetry. The baseline surfaces that are *not* protected were
 reconciled from 497 to **510 passed**: `.githooks/pre-push`, `ROADMAP.md`,
 `AGENTS.md`, `docs/CODEMAP.md`, `AUTOPSY_2026-07-26.md`.
