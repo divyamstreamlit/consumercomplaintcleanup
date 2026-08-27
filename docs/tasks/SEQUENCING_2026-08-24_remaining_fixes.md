@@ -236,6 +236,22 @@ against is **201/201 across four suites**, not 251/251 across five. The 251/251
 above is the pre-consolidation measurement, recorded so the two can be
 reconciled.
 
+> [!IMPORTANT]
+> **Correction, 2026-08-27 — the acceptance gate above is stale on both lines.**
+> The original numbers are left in place for the record; report against these.
+>
+> | line above | as written 2026-08-24 | current, verified 2026-08-27 |
+> |---|---|---|
+> | `pytest -q` | 456 passed | **497 passed, 51 warnings** |
+> | Tier A | 251/251, five sets | **201/201, four suites** (45, 45, 21, 90) |
+>
+> The Tier A half was already flagged by the "moving target" note above; the
+> pytest half was not, and the 2026-08-27 housekeeping pass that reconciled
+> **497** into `ROADMAP.md`, `docs/CODEMAP.md`, `AUTOPSY_2026-07-26.md` and
+> `.githooks/pre-push` did not reach this section. Both numbers are now
+> enforced by the pre-push hook, so a session reporting a green against 456
+> would be blocked rather than believed — but only after the work was done.
+
 `is_single_transposition` becomes a strict subset of the new arm for L=5–7 but
 still covers L≥8 transpositions; keep it, and say so, rather than deleting it
 and discovering C686 the hard way.
