@@ -99,6 +99,37 @@ def test_alternate_columns_present_for_every_row(reference_df):
     assert pd.isna(blank_row["alt_name_3"])
 
 
+def test_dense_premise_rescue_requires_a_name_that_leads_the_tenant():
+    """A shared tower's house number identifies the building, not a tenant.
+
+    The six P1 rows used to resolve HIGH from one shared distinctive token plus
+    a house number at 1629 K St NW / 80 M St SE.  The strong-name controls pin
+    the other half of the owner's ruling: exact/leading names may still resolve
+    HIGH at those same dense premises.  S1076 also pins stopword normalization,
+    so this cannot narrow back to literal whole-string identity.
+    """
+    reference = pd.read_csv("data/reference/dc_businesses.csv")
+    stress = pd.read_csv("data/synthetic/eval_stress_cases_v1_150.csv").rename(
+        columns={
+            "case_id": "complaint_id",
+            "entered_name": "entered_business_name",
+        }
+    )
+    p1_ids = {"S1013", "S1014", "S1015", "S1017", "S1025", "S1026"}
+    high_controls = {"S1022", "S1023", "S1076"}
+    selected = stress[stress["complaint_id"].isin(p1_ids | high_controls)]
+
+    result = process_complaints(
+        selected[["complaint_id", "entered_business_name", "entered_address"]],
+        reference,
+    ).set_index("complaint_id")
+
+    assert set(result.loc[sorted(p1_ids), "confidence"]) == {"REVIEW"}
+    assert result.loc[sorted(p1_ids), "entity_id"].isna().all()
+    assert set(result.loc[sorted(high_controls), "confidence"]) == {"HIGH"}
+    assert result.loc[sorted(high_controls), "entity_id"].notna().all()
+
+
 @pytest.fixture
 def subtenant_reference_df():
     return pd.DataFrame(

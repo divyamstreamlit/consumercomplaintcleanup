@@ -53,6 +53,15 @@ _MIN_TOKEN_LEN = 3
 # "Washington" -- see _is_exact_name_identity.
 _MIN_IDENTITY_TOKENS = 2
 
+# A house number is independent evidence at an ordinary storefront, but at an
+# extreme shared premise it identifies only the building.  Measured over the
+# live 18,048-row registry (2026-08-27), exactly six range-aware premise groups
+# carry at least 50 registrations (50, 50, 60, 71, 73, 281); the next group has
+# 46.  This is deliberately a guard against applying the stricter name test
+# everywhere, not the mechanism that decides whether two names describe the
+# same tenant -- _name_leads_candidate does that below.
+_DENSE_PREMISE_MIN_BUSINESSES = 50
+
 # Per-token fuzzy-match cutoff used for brand-candidate filtering, tolerant
 # of typos in the brand word itself (e.g. "Wallgreens"/"Starbux"). Kept
 # fairly low (rather than requiring near-exact) because a false-positive
@@ -1126,6 +1135,12 @@ def disambiguate_by_address(
         overlap_index = build_overlap_index(reference_df, doc_freq, registry_tokens)
     if reference_by_id is None:
         reference_by_id = {row.entity_id: row for row in reference_df.itertuples(index=False)}
+    if address_index is None:
+        # process_complaints supplies this once-per-run index. Direct callers
+        # keep their existing drop-in behavior by building it here only when
+        # they did not supply one; the dense-premise guard below must not
+        # silently disappear merely because a caller used the simple API.
+        address_index = build_address_index(reference_df)
     input_tokens = _significant_tokens(name)
     # Precomputed once per call, not once per registry row: _distinctive_overlap
     # derives these from input_tokens alone, so rebuilding them inside the scan
@@ -1233,6 +1248,31 @@ def disambiguate_by_address(
         and bool(ref_numbers)
         and any(min(ref_numbers) <= n <= max(ref_numbers) for n in entered_numbers)
     )
+
+    # At an extreme multi-tenant premise, a matched house number identifies a
+    # building rather than a tenant.  Stage 1's permissive distinctive-token
+    # overlap is enough to nominate a candidate, but it is not enough to turn
+    # the shared address into HIGH-confidence corroboration: "MIK Consulting
+    # Group" must not resolve to "MIK Healthcare Solutions" merely because
+    # both appear at 1629 K St NW alongside 279 other registrations.
+    #
+    # Keep the rescue for a name that exactly leads the registered name after
+    # the helper's existing stopword/apostrophe normalization ("the xiphos
+    # solutions" -> "XIPHOS SOLUTIONS", "Trader Joe's" -> "Trader Joe's
+    # #819").  This is stronger than one shared distinctive token and matches
+    # the owner's rule: an exact, strong name may still resolve HIGH at a dense
+    # building.  Returning None restores the caller's original REVIEW rather
+    # than asserting MEDIUM on address evidence that cannot identify a tenant.
+    if matched_number:
+        premise_density = len(
+            find_colocated_businesses(top_row.address_line1, address_index)
+        )
+        if (
+            premise_density >= _DENSE_PREMISE_MIN_BUSINESSES
+            and not _name_leads_candidate(name, top_row.registered_name)
+        ):
+            return None
+
     # top_is_exact isn't required for every HIGH result: Step 1 already
     # requires every brand_candidate to have genuine distinctive-token
     # evidence (exact or fuzzy/typo-tolerant on a non-generic word) before
