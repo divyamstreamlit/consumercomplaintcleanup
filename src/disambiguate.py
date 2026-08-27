@@ -18,6 +18,7 @@ from src.clean_addresses import (
     abbreviate_directional,
     abbreviate_street_type,
     canonicalize_street_name,
+    is_single_edit_short_street,
     is_single_transposition,
     ocr_repair_ordinal_street,
     parse_address,
@@ -681,9 +682,19 @@ def address_consistency_check(
     # A single adjacent transposition ("MONORE" for "MONROE") is the second
     # corruption the ratio cutoff cannot reach, and for a different reason than
     # the OCR case: fuzz.ratio charges a swap two edits, so a six-character
-    # street scores 83.3 and misses 85 by a corruption worth one edit. Both
-    # repairs sit behind the same two guards, so there is one repair site here
-    # rather than two.
+    # street scores 83.3 and misses 85 by a corruption worth one edit.
+    #
+    # The third is the ordinary substitution typo in a short street ("ZONROE"
+    # for "MONROE"), which misses for the same arithmetic reason: two characters
+    # out of 2*L, which is 80.0 at L=5 and 83.3 at L=6. It is the largest of the
+    # three by population -- 141 of a 299-case registry-derived probe recovered
+    # on it, 0 wrong entities asserted -- and it is the reason the transposition
+    # rule cannot simply be widened: a transposition is identifiable (OSA 1,
+    # Levenshtein 2) where a substitution is not, so the two need different
+    # tests. See is_single_edit_short_street for why its band stops at 7.
+    #
+    # All three repairs sit behind the same two guards, so there is one repair
+    # site here rather than three.
     #
     # Deliberately not applied in disambiguate_by_address: that path searches
     # for candidates, where a bad repair would pull a whole different street's
@@ -691,10 +702,29 @@ def address_consistency_check(
     if entered_street != ref_street and entered_street not in suffix_index:
         if ocr_repair_ordinal_street(entered_street) == ref_street:
             entered_street = ref_street
-        elif is_single_transposition(entered_street, ref_street):
+        elif is_single_edit_short_street(entered_street, ref_street):
             # Guard 1 is what makes this safe in the direction that matters:
             # WATER and WALTER are both real DC streets, so even a rule that
-            # admitted insertions could not relate them here.
+            # admitted insertions could not relate them here. That guard is
+            # also why this arm is a distance test and not a collision test --
+            # the gain population is non-street tokens by construction, because
+            # anything the registry knows as a street never reaches this line.
+            entered_street = ref_street
+        elif is_single_transposition(entered_street, ref_street):
+            # Retained, and now measured INERT -- read this before citing it as
+            # load-bearing. A transposition preserves length, and fuzz.ratio
+            # charges it two characters out of 2*L, so it scores 87.5 at L=8 and
+            # rises from there: every swap this arm can still see at L>=8
+            # already clears the threshold on the ratio path below. Its only
+            # live range was L=5-6 (80.0 and 83.3), which the arm above now
+            # covers. Measured 2026-08-27 by deleting this branch: 0 of 486
+            # corpus rows move and Tier A holds 201/201.
+            #
+            # Kept anyway, deliberately: it is the only thing that identifies a
+            # swap *as* a swap (OSA 1 and Levenshtein 2), it costs nothing, and
+            # removing a guard because today's corpora do not exercise it is a
+            # separate decision that needs its own measurement and its own
+            # scoreboard row -- not a rider on this one.
             entered_street = ref_street
 
     if entered_street != ref_street:

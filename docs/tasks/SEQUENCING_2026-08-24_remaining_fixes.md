@@ -194,6 +194,25 @@ holds Tier A.
 
 ### 3.4 Brief variant C
 
+> [!NOTE]
+> **BUILT 2026-08-27.** This section is now a historical spec, not a queue item.
+> What shipped differs from the diff below in one respect: the predicate lives in
+> `src/clean_addresses.py` as the public `is_single_edit_short_street`, beside its
+> sibling `is_single_transposition`, rather than as a private
+> `_within_length_scaled_distance` in `src/disambiguate.py` — that module is where
+> the other two repair predicates live and where their tests already are. The band
+> (`5 <= min(len) <= 7`), the distance (Damerau-Levenshtein ≤ 1), the call site and
+> the guards are exactly as specified.
+>
+> Measured on the shipped tree, 300 registry-derived cases, seed `20260824`:
+> typo'd-street recovery **158 → 299**, gain **141 rows, all L=5–6**, **0 wrong
+> entities**, **0 of 486** corpus rows moved, Tier A **201/201**, pytest
+> **497 → 510**. The one unrecovered row is `SB Works`, a name tie that holds
+> identically on the correct street — scoreboard row 35's finding, reproduced.
+>
+> See §3.5 for the two corrections this brief needed, both of which were applied.
+
+
 ```python
 # src/disambiguate.py, inside the EXISTING repair site (~line 651)
 if entered_street != ref_street and entered_street not in suffix_index:

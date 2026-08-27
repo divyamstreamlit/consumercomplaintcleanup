@@ -4,6 +4,7 @@ from src.clean_addresses import (
     names_no_street,
     names_street_without_number,
     normalize_whitespace_punctuation,
+    is_single_edit_short_street,
     is_single_transposition,
     ocr_repair_ordinal_street,
     parse_address,
@@ -431,6 +432,69 @@ def test_is_single_transposition_is_symmetric():
     # caller applies it in one direction only and the guarantee is easy to lose.
     for a, b in [("MONORE", "MONROE"), ("WATER", "WALTER"), ("ADAMS", "ADAMS")]:
         assert is_single_transposition(a, b) == is_single_transposition(b, a)
+
+
+# --- Single edit in a short street name (RESOLVE-7 variant C) ---
+
+
+def test_is_single_edit_short_street_accepts_the_substitutions_the_ratio_misses():
+    # The live population, and the only one. A substitution costs fuzz.ratio two
+    # characters out of 2*L: 80.0 at L=5 and 83.3 at L=6, both under the
+    # threshold of 85. These two lengths are the whole reason this rule exists.
+    assert is_single_edit_short_street("ZLAIR", "BLAIR")
+    assert is_single_edit_short_street("ZONROE", "MONROE")
+    assert is_single_edit_short_street("zonroe", "monroe")
+
+
+def test_is_single_edit_short_street_rejects_lengths_outside_the_band():
+    # Below the band: four characters is DC's dense short vocabulary, the same
+    # domain restriction is_single_transposition applies for the same reason.
+    assert not is_single_edit_short_street("ZAFT", "TAFT")
+    # Above the band: a substitution at L=8 already scores 87.5 and passes the
+    # ratio path on its own, so admitting it here would buy nothing and would
+    # relate long streets the ratio path deliberately keeps apart.
+    assert not is_single_edit_short_street("ZICHIGAN", "MICHIGAN")
+
+
+def test_is_single_edit_short_street_reads_the_shorter_side():
+    # The bound is on min(len), so a long candidate on one side cannot widen
+    # the band. "MASSACHUSETTS" against a 5-character entry is out of scope no
+    # matter how the distance comes out.
+    assert not is_single_edit_short_street("BLAIR", "MASSACHUSETTS")
+    assert not is_single_edit_short_street("MASSACHUSETTS", "BLAIR")
+
+
+def test_is_single_edit_short_street_rejects_two_edits():
+    # Distance <= 1 is the whole rule; two edits is a different street.
+    assert not is_single_edit_short_street("ZQNROE", "MONROE")
+    assert not is_single_edit_short_street("ADAMS", "BLAIR")
+
+
+def test_is_single_edit_short_street_subsumes_transposition_inside_the_band():
+    # Deliberate overlap, asserted so it is not later "cleaned up". Damerau
+    # charges an adjacent swap 1, so this predicate covers in-band swaps too.
+    # is_single_transposition is still called at the repair site because its
+    # reach has no upper bound and this one stops at 7 — see the caller.
+    assert is_single_edit_short_street("MONORE", "MONROE")
+    assert is_single_transposition("MONORE", "MONROE")
+
+
+def test_is_single_edit_short_street_admits_identical_strings():
+    # Documented difference from is_single_transposition, which returns False
+    # here: this predicate is `distance <= 1`, and identical strings are
+    # distance 0. That is deliberate and unreachable rather than sloppy — the
+    # repair site guards on `entered_street != ref_street` before calling, so a
+    # zero-distance pair never arrives. Pinned so the difference between the two
+    # siblings is a recorded fact and not a surprise.
+    assert is_single_edit_short_street("MONROE", "MONROE")
+    assert not is_single_transposition("MONROE", "MONROE")
+
+
+def test_is_single_edit_short_street_is_symmetric():
+    # Damerau-Levenshtein is symmetric and min(len) is symmetric, so the
+    # predicate is; the caller applies it in one direction only.
+    for a, b in [("ZLAIR", "BLAIR"), ("ZICHIGAN", "MICHIGAN"), ("ADAMS", "ADAMS")]:
+        assert is_single_edit_short_street(a, b) == is_single_edit_short_street(b, a)
 
 
 

@@ -10,7 +10,7 @@ crashing or silently guessing.
 import re
 
 import usaddress
-from rapidfuzz.distance import Levenshtein, OSA
+from rapidfuzz.distance import DamerauLevenshtein, Levenshtein, OSA
 
 from src.config import DEFAULT_CITY, DEFAULT_STATE
 
@@ -429,6 +429,48 @@ def is_single_transposition(a: str, b: str) -> bool:
     if len(a) < _MIN_TRANSPOSITION_LEN or len(b) < _MIN_TRANSPOSITION_LEN:
         return False
     return OSA.distance(a, b) == 1 and Levenshtein.distance(a, b) == 2
+
+
+# The band is a property of fuzz.ratio's arithmetic, not a tuning choice. A
+# single substitution costs the ratio two characters out of 2*L, so it scores
+# 80.0 at L=5 and 83.3 at L=6 -- under disambiguate._STREET_NAME_MATCH_THRESHOLD
+# -- but 85.7 at L=7 and 87.5 at L=8, which already pass. Five and six are
+# therefore the only lengths where an ordinary typo is out of the ratio path's
+# reach. The upper bound stays at 7 because that is the band measured before
+# this landed (299 registry-derived cases, seed 20260824); L=7 is retained and
+# *measured inert* -- every single edit at that length already passes the ratio
+# path, so the arm changes no L=7 outcome. Do not read 7 as a claim of gain.
+#
+# Insertions and deletions never fall under the threshold at any length here (a
+# single indel costs one character, not two: 88.9 at L=5, rising with length),
+# so this arm's whole live population is substitutions at L=5-6.
+_SHORT_STREET_EDIT_MIN_LEN = 5
+_SHORT_STREET_EDIT_MAX_LEN = 7
+
+
+def is_single_edit_short_street(a: str, b: str) -> bool:
+    """True if `a` and `b` are short street names one edit apart.
+
+    "One edit" is Damerau-Levenshtein, so this admits the substitution the
+    ratio path cannot reach at L=5-6, and *also* subsumes is_single_transposition
+    inside this band. That overlap is deliberate: is_single_transposition still
+    covers L>=8 swaps, which are outside the band and which nothing else
+    reaches, so it must not be deleted as redundant (C686 is the row that would
+    find out).
+
+    The length bound reads the *shorter* name, so it cannot be widened by a
+    long candidate on one side. It is a band and not a floor because a single
+    edit in a long street name is already within fuzz.ratio's tolerance, and
+    admitting one here would relate real streets the ratio path deliberately
+    keeps apart.
+
+    Like is_single_transposition, this decides similarity only; whether the
+    result is a street the registry knows is the caller's job.
+    """
+    a, b = a.upper(), b.upper()
+    if not (_SHORT_STREET_EDIT_MIN_LEN <= min(len(a), len(b)) <= _SHORT_STREET_EDIT_MAX_LEN):
+        return False
+    return DamerauLevenshtein.distance(a, b) <= 1
 
 
 # usaddress reads a lone compass letter as a directional rather than a street

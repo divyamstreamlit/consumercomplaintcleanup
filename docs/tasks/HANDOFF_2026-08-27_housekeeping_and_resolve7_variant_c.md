@@ -90,9 +90,34 @@ a strict superset of it inside that band. A test built on a transposed street
 (`MONORE` for `MONROE`) therefore still passes with the new arm deleted — a
 green that proves nothing, which is the exact failure mode scoreboard row 29
 recorded ("Green Tier A was not evidence the fix was safe; it was evidence the
-fix never fired"). Pin the new arm with a **substitution, insertion, or
-deletion** at L=5–7. The probe above generated single-character substitutions,
+fix never fired"). ~~Pin the new arm with a **substitution, insertion, or
+deletion** at L=5–7.~~ The probe above generated single-character substitutions,
 so its 297/300 is unaffected by this; the committed test would not have been.
+
+> [!IMPORTANT]
+> **Correction, 2026-08-27 (later, same day) — the struck sentence above is
+> wrong in the same way it was warning about, and would have admitted seven of
+> the nine edits it authorized.** A single indel costs `fuzz.ratio` one edit,
+> not two, so an insertion or deletion never falls under the threshold at any
+> length in the band. Measured on real DC basenames (`BLAIR`, `MONROE`,
+> `VERMONT`), all DL distance 1:
+>
+> | edit | L=5 | L=6 | L=7 |
+> |---|---:|---:|---:|
+> | substitution | **80.0** | **83.3** | 85.7 |
+> | deletion | 88.9 | 90.9 | 92.3 |
+> | insertion | 90.9 | 92.3 | 93.3 |
+>
+> Only the two bolded cells fall under `_STREET_NAME_MATCH_THRESHOLD = 85`.
+> Every other combination already passes at baseline, so a test built on one
+> goes green with the new arm deleted — row 29's failure mode a second time,
+> through the door this paragraph left open while closing the transposition
+> door.
+>
+> **The ablation test must be a substitution at L=5 or L=6, and nothing else.**
+> The correction section below — which says L=7 already recovers at baseline —
+> already implied this; the two paragraphs were written in the same pass and
+> did not reconcile.
 
 **Dependency, verified 2026-08-27.** No new dependency is required.
 `rapidfuzz.distance.DamerauLevenshtein` ships in the already-pinned
@@ -164,3 +189,103 @@ column reads 296 rather than 299. The mechanism was **not traced**, so none is
 asserted here. It is a latent oddity in the REVIEW-path address fallback and
 wants its own read-only probe and its own scoreboard row. Do not bundle it into
 the variant C build.
+
+---
+
+## The build (2026-08-27, later same day)
+
+Variant C is **built**. Everything above this line is the diagnosis that
+authorized it; this section is what shipped.
+
+### What changed
+
+| file | change |
+|---|---|
+| `src/clean_addresses.py` | new public `is_single_edit_short_street(a, b)` — Damerau-Levenshtein ≤ 1 when `5 <= min(len) <= 7`, plus the two band constants |
+| `src/disambiguate.py` | one new `elif` arm at the existing repair site in `address_consistency_check`, between the OCR arm and the transposition arm |
+| `tests/test_clean_addresses.py` | 7 additive predicate tests |
+| `tests/test_disambiguate.py` | 6 additive `address_consistency_check` tests |
+
+The predicate went to `clean_addresses.py` rather than the spec's private
+`_within_length_scaled_distance` in `disambiguate.py`, because that is where
+`ocr_repair_ordinal_street` and `is_single_transposition` already live and where
+their tests already are. Band, distance, call site and guards are as specified.
+The `fuzz.ratio` usaddress fallbacks were not touched.
+
+### Measured
+
+300 registry-derived cases, seed `20260824`, one random-position substitution
+per 5–7-character street basename, typo required not to be a registry street,
+real `process_complaints`, run once on the correct street and once on the typo:
+
+| basename length | n | correct street | baseline, typo'd | shipped, typo'd | wrong entity |
+|---|---:|---:|---:|---:|---:|
+| L=5 | 47 | 46 | **0** | **46** | 0 |
+| L=6 | 95 | 95 | **0** | **95** | 0 |
+| L=7 | 158 | 153 | **158** | 158 | 0 |
+| total | 300 | 294 | **158** | **299** | **0** |
+
+**Gain 141 rows, every one L=5–6. L=7 is exactly inert (158 → 158), as row 35
+predicted from the arithmetic.** The single unrecovered row is `SB Works` on
+`BLAIR`, and it is one of row 35's three name ties — it holds identically on the
+correct street, which the `correct street` column confirms at 46 of 47.
+
+Full gate: **pytest 510 passed** (497 + 13 additive, no assertion inverted),
+**Tier A 201/201** (45, 45, 21, 90), **0 of 486** rows moved across all eight
+corpora on `entity_id`, `confidence`, `suggested_entity_id` or `resolution_notes`.
+
+### The ablation pins actually fail
+
+Verified by deleting the arm and re-running, which is the check row 29 exists to
+force:
+
+- `test_address_consistency_repairs_a_substituted_short_street` (L=6) — **RED**
+- `test_address_consistency_repairs_a_substituted_short_street_at_five` — **RED**
+- the two guard tests — **green, correctly**: they pin refusals, not gain.
+
+Both pins are substitutions, per the correction above. Nothing in the suite
+pins this arm with an insertion, a deletion, or a transposition, because none
+of those fail at baseline in the band.
+
+### Finding: `is_single_transposition` is now inert
+
+Not part of the task, found while writing the call-site comment, and recorded
+because the sequencing note tells the next reader the opposite.
+
+A transposition preserves length and costs `fuzz.ratio` two characters out of
+`2*L`, so it scores **87.5 at L=8** and rises from there — every swap the
+transposition arm can still see above the band already clears the threshold on
+the ratio path below it. Its only live range was L=5–6 (80.0 and 83.3), and the
+new arm is a strict superset there. **Measured by deleting the branch: 0 of 486
+corpus rows move, Tier A holds 201/201.**
+
+`SEQUENCING_2026-08-26_after_4b.md` §4 said "keep `is_single_transposition` (it
+still covers L≥8)". Keeping it is right; the stated reason is not, and that note
+is now corrected. **The branch was kept** — it is the only thing that identifies
+a swap *as* a swap, it costs nothing, and removing a guard because today's
+corpora do not exercise it is a separate decision needing its own measurement
+and its own scoreboard row. The call-site comment says all of this so nobody
+cites it as load-bearing again.
+
+The existing `test_address_consistency_repairs_a_transposed_street` no longer
+isolates the transposition rule either — `MONORE`/`MONROE` is L=6 and distance
+1, so the new arm reaches it first and that test stays green with
+`is_single_transposition` deleted. It still states the repair site's contract
+correctly, so it stands, with a note saying what its green does and does not
+prove.
+
+### Still open, still not chased
+
+The L=7 rows that resolve correctly with a **typo'd** street but hold at
+`REVIEW` with the **correct** one. Five instances in this 300-case sample (the
+`correct street` column's 153 of 158). Present at baseline, unchanged by this
+build, mechanism untraced and none asserted. Own probe, own row.
+
+### Governance
+
+`EVAL.md` was **not** written by this session. Rule 1's run is satisfied above;
+the scoreboard append needs `OAG_EVAL_EDIT_AUTHORISED=1` and the owner's
+authorization recorded in the row itself, and the authorization cited by row 35
+was for that session. The baseline surfaces that are *not* protected were
+reconciled from 497 to **510 passed**: `.githooks/pre-push`, `ROADMAP.md`,
+`AGENTS.md`, `docs/CODEMAP.md`, `AUTOPSY_2026-07-26.md`.

@@ -625,6 +625,13 @@ def test_address_consistency_repairs_a_transposed_street(ordinal_street_df):
     # scores 83.3 under fuzz.ratio against a threshold of 85, so the fuzzy path
     # below cannot reach it; the transposition rule can, and only because
     # "MONORE" is a street the registry has never heard of.
+    #
+    # Note added 2026-08-27: this assertion no longer isolates the transposition
+    # rule. MONORE/MONROE is L=6 and distance 1, so the variant C arm now
+    # reaches it first and this test stays green with is_single_transposition
+    # deleted. It is still a correct statement of the repair site's contract,
+    # which is why it stands — but do not read a green here as evidence that
+    # the transposition rule fires.
     suffix_idx = build_street_suffix_index(ordinal_street_df)
     assert address_consistency_check(
         "701 Monore St NE", "701 MONROE ST NE", suffix_idx
@@ -667,6 +674,86 @@ def test_address_consistency_still_rejects_a_short_street_transposition(ordinal_
     suffix_idx = build_street_suffix_index(ordinal_street_df)
     assert address_consistency_check(
         "900 Tfat St NW", "900 TAFT ST NW", suffix_idx
+    ) == "street_name_mismatch"
+
+
+# --- Single-edit repair in a short street (RESOLVE-7 variant C) ---
+
+
+def test_address_consistency_repairs_a_substituted_short_street(ordinal_street_df):
+    # THE ablation pin for the variant C arm, at L=6. "ZONROE" is a plain
+    # substitution: fuzz.ratio scores it 83.3 against a threshold of 85, and
+    # neither existing repair reaches it — ocr_repair_ordinal_street returns
+    # None (no ordinal grammar) and is_single_transposition is False (a
+    # substitution is distance 1 under both its metrics, failing the == 2 leg).
+    # Delete the arm and this returns "street_name_mismatch".
+    suffix_idx = build_street_suffix_index(ordinal_street_df)
+    assert address_consistency_check(
+        "701 Zonroe St NE", "701 MONROE ST NE", suffix_idx
+    ) == "ok"
+
+
+def test_address_consistency_repairs_a_substituted_short_street_at_five(ordinal_street_df):
+    # The same pin at the bottom of the band, where the ratio is furthest from
+    # the threshold (80.0). Five and six are the only lengths with a live gain:
+    # a substitution scores 85.7 at L=7 and already passes without this arm, so
+    # a test written at L=7 would go green with the arm deleted and prove
+    # nothing. The trailing-character typo also keeps ocr_repair_ordinal_street
+    # out of it — "ZOOTH" would glyph-repair to "200TH", "BOOTZ" repairs to
+    # nothing.
+    suffix_idx = build_street_suffix_index(ordinal_street_df)
+    assert address_consistency_check(
+        "40 Bootz St NW", "40 BOOTH ST NW", suffix_idx
+    ) == "ok"
+
+
+def test_address_consistency_never_single_edits_a_street_the_registry_knows():
+    # Guard 1 for the variant C arm, and unlike the transposition case this one
+    # did not have to be constructed: NAYLOR and TAYLOR are both real DC
+    # streets, one substitution apart, scoring 83.3 — under the threshold and
+    # inside the band. Without the suffix_index guard the arm would silently
+    # relate them. This is the harm population the guard exists to exclude, and
+    # it is why variant C was chosen over the ungated variant B'.
+    df = pd.DataFrame([
+        {"entity_id": "B1", "registered_name": "Taylor Street Cafe",
+         "address_line1": "800 TAYLOR ST NE", "city": "Washington", "state": "DC", "zip": 20017},
+        {"entity_id": "B2", "registered_name": "Naylor Road Market",
+         "address_line1": "800 NAYLOR RD SE", "city": "Washington", "state": "DC", "zip": 20020},
+    ])
+    suffix_idx = build_street_suffix_index(df)
+    assert "NAYLOR" in suffix_idx and "TAYLOR" in suffix_idx
+    assert address_consistency_check(
+        "800 Naylor St NE", "800 TAYLOR ST NE", suffix_idx
+    ) == "street_name_mismatch"
+
+
+def test_address_consistency_single_edit_cannot_redirect_a_match(ordinal_street_df):
+    # Guard 2, for this repair as for the other two. "ZONROE" is one edit from
+    # MONROE, but this candidate is on 14th, so the repair has nothing to
+    # confirm and the candidate stays rejected. The repair may only confirm the
+    # candidate the name path already chose.
+    suffix_idx = build_street_suffix_index(ordinal_street_df)
+    assert address_consistency_check(
+        "701 Zonroe St NE", "701 14TH ST NW", suffix_idx
+    ) == "street_name_mismatch"
+
+
+def test_address_consistency_rejects_two_edits_in_a_short_street(ordinal_street_df):
+    # The band admits one edit, not "short and roughly similar". Two edits is a
+    # different street (ratio 66.7), and no repair should reach it.
+    suffix_idx = build_street_suffix_index(ordinal_street_df)
+    assert address_consistency_check(
+        "701 Zqnroe St NE", "701 MONROE ST NE", suffix_idx
+    ) == "street_name_mismatch"
+
+
+def test_address_consistency_still_rejects_a_substitution_below_the_band(ordinal_street_df):
+    # Below L=5 the arm declines, for the same reason is_single_transposition
+    # does: DC's four-character street vocabulary is dense enough that a single
+    # edit is as likely to name a different street as to be a typo.
+    suffix_idx = build_street_suffix_index(ordinal_street_df)
+    assert address_consistency_check(
+        "900 Zaft St NW", "900 TAFT ST NW", suffix_idx
     ) == "street_name_mismatch"
 
 

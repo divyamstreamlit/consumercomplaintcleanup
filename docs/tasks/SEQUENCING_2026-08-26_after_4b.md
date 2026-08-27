@@ -271,28 +271,49 @@ pipeline a fact it did not have. Prefer a missing fact over a moved threshold.
 Not superseded, and it interleaves with §2 rather than queueing behind it. In
 its own order:
 
-1. **`TASK_GOVERNANCE_purge_documentation_contradictions`** — docs only, zero
-   `src/` risk, still the best delegation in the pile. **Its brief now needs
-   amending before it runs**: it says "251 rows across 5 CSVs", which the Tier A
-   consolidation falsified — that string is now itself one of the contradictions
-   it exists to purge. Its acceptance gate must read **201/201 and 488 passed**,
-   and the row must say the flatness is by construction.
-2. **RESOLVE-7 variant C only** — τ=1 gated by `suffix_index`, a four-line diff
-   at the existing repair site. Measured: 298/300 typo'd streets recovered, 0
-   new wrong assertions, 0 new street collisions, Tier A unmoved. Keep
-   `is_single_transposition` (it still covers L≥8) and keep the `fuzz.ratio`
-   fallbacks (dropping them costs a Tier A row). **The brief says "record row
-   21"; row 21 is taken — the next free row depends on where 27 lands.**
+1. ~~**`TASK_GOVERNANCE_purge_documentation_contradictions`**~~ — **CLOSED
+   2026-08-27. The brief no longer exists**: the 2026-08-27 housekeeping commit
+   (`1db99c6`) did its work directly, reconciling the stale baselines into
+   `ROADMAP.md`, `docs/CODEMAP.md`, `AUTOPSY_2026-07-26.md` and `README.md`, and
+   the brief itself was discarded in the same audit. Do not go looking for the
+   file. (Its own acceptance gate is doubly stale now — it said 488 passed; the
+   current baseline is **510 passed, Tier A 201/201**.)
+2. ~~**RESOLVE-7 variant C only**~~ — **BUILT 2026-08-27.** Shipped as
+   `clean_addresses.is_single_edit_short_street`, called from the existing
+   repair site in `disambiguate.address_consistency_check`. Measured on the
+   shipped tree over 300 registry-derived cases (seed `20260824`): typo'd-street
+   recovery **158 → 299**, a gain of **141 rows, every one of them L=5–6**;
+   **0 wrong entities** in any column; **0 of 486** corpus rows moved; Tier A
+   **201/201**; pytest **497 → 510**, all additive. The `fuzz.ratio` fallbacks
+   were left untouched, as this note required.
+
+   Two claims in the line above did not survive the build and are struck rather
+   than edited away. **"298/300" was never reproducible** — it counted L=7 rows
+   that already recover at baseline (a single substitution scores 85.7, over the
+   85 threshold); see scoreboard row 35 and §3.4's dated corrections.
+   **"Keep `is_single_transposition` (it still covers L≥8)" is true as code and
+   false as a reason** — a transposition preserves length and costs `fuzz.ratio`
+   two characters out of 2*L, so at L≥8 it scores 87.5 or better and the ratio
+   path already accepts it. Measured by deleting the branch: **0 of 486 rows
+   move, Tier A 201/201.** It is now inert on the present corpora. It was kept
+   regardless, and the code comment says why — but nothing should cite it as
+   load-bearing.
 3. **Multi-tenant premises probe** — gate on a population probe first, and note
    it aims at the same failure direction as item 2/P1 from the opposite end.
    Read it *before* planning P1, not after.
 4. RESOLVE-8 rework, then continuous Soft-TF-IDF — both blocked above.
 
-**Suggested interleave.** Run `TASK_GOVERNANCE` now: it is the only item here
-that is pure upside, it is delegable, and every row landed since 2026-08-24 has
-added numbers it needs to reconcile. Then §2's item 3/Q3. RESOLVE-7 variant C
-can go in parallel — it touches `src/disambiguate.py`'s street repair site and
-nothing the stress-set docket touches.
+~~**Suggested interleave.**~~ **Spent, 2026-08-27.** Every item it sequenced is
+now closed: `TASK_GOVERNANCE` (item 1 above), §2's item 3/Q3 (scoreboard row 28)
+and RESOLVE-7 variant C (item 2 above). What is left in this queue is item 3,
+the multi-tenant premises probe, and it is the next thing to plan.
+
+**The one loose thread the variant C build did not chase.** In the 300-case
+probe, five L=7 rows resolve to the correct entity with a *typo'd* street but
+hold at `REVIEW` with the **correct** one. Present at baseline, unchanged by
+variant C, mechanism untraced and none asserted. It is a latent oddity in the
+REVIEW-path address fallback and wants its own read-only probe and its own
+scoreboard row. It was deliberately not bundled into the variant C build.
 
 ---
 
