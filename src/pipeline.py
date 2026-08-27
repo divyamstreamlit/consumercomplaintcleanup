@@ -573,6 +573,7 @@ def process_complaints(
                 doc_freq,
                 limit=NUM_SUGGESTIONS,
                 registry_tokens=registry_tokens,
+                reference_by_id=reference_by_id,
             )
             if confidence == "REVIEW"
             else []
@@ -837,6 +838,7 @@ def process_complaints_clustered(
                     doc_freq,
                     limit=NUM_SUGGESTIONS,
                     registry_tokens=registry_tokens,
+                    reference_by_id=reference_by_id,
                 )
             else:
                 member_suggestions = []

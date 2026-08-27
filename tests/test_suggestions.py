@@ -269,6 +269,73 @@ def test_precomputed_registry_tokens_match_the_built_in_path(
     assert precomputed == baseline
 
 
+def test_precomputed_indexes_avoid_the_full_registry_scan(
+    real_reference_df, real_doc_freq
+):
+    """The optimized path must not iterate reference_df at all.
+
+    Rejected candidates need only the existing token index. Full rows come
+    from reference_by_id after exact brand overlap survives; making itertuples
+    fail pins that behavior rather than merely comparing two green outputs.
+    """
+    registry_tokens = build_registry_token_index(real_reference_df)
+    reference_by_id = {
+        row.entity_id: row for row in real_reference_df.itertuples(index=False)
+    }
+    expected = suggest_for_row(
+        "Tatte Vaker",
+        "Wisconsin Ave SE",
+        real_reference_df,
+        real_doc_freq,
+        limit=20,
+    )
+
+    class NoScanReference:
+        def itertuples(self, *args, **kwargs):
+            raise AssertionError("optimized suggestion path rescanned reference_df")
+
+    actual = suggest_for_row(
+        "Tatte Vaker",
+        "Wisconsin Ave SE",
+        NoScanReference(),
+        real_doc_freq,
+        limit=20,
+        registry_tokens=registry_tokens,
+        reference_by_id=reference_by_id,
+    )
+    assert actual == expected
+
+
+def test_precomputed_reference_index_preserves_registry_token_order(
+    real_reference_df, real_doc_freq
+):
+    """Candidate order belongs to registry_tokens, not reference_by_id."""
+    registry_tokens = build_registry_token_index(real_reference_df)
+    reference_by_id = {
+        row.entity_id: row for row in real_reference_df.itertuples(index=False)
+    }
+    reversed_reference = dict(reversed(list(reference_by_id.items())))
+    expected = suggest_for_row(
+        "Tatte Vaker",
+        "Wisconsin Ave SE",
+        real_reference_df,
+        real_doc_freq,
+        limit=20,
+        registry_tokens=registry_tokens,
+        reference_by_id=reference_by_id,
+    )
+    actual = suggest_for_row(
+        "Tatte Vaker",
+        "Wisconsin Ave SE",
+        real_reference_df,
+        real_doc_freq,
+        limit=20,
+        registry_tokens=registry_tokens,
+        reference_by_id=reversed_reference,
+    )
+    assert actual == expected
+
+
 def test_registry_tokens_not_mutated_by_repeated_use(real_reference_df, real_doc_freq):
     registry_tokens = build_registry_token_index(real_reference_df)
     before = {k: set(v) for k, v in registry_tokens.items()}

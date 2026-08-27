@@ -120,6 +120,7 @@ def suggest_for_row(
     limit: int = 3,
     *,
     registry_tokens: Optional[dict] = None,
+    reference_by_id: Optional[dict] = None,
 ) -> list[BranchSuggestion]:
     """Up to `limit` deterministic, address-ranked branch suggestions.
 
@@ -128,14 +129,17 @@ def suggest_for_row(
     src.aliases itself, so the same expanded name reaches both the row-level
     and clustered paths.
 
-    `registry_tokens` (build_registry_token_index(), keyed by entity_id) lets
-    a caller that already built it for disambiguate_by_address hand it down
-    here instead of it being rebuilt: this loop used to call
-    _significant_tokens(row.registered_name) fresh for every one of the
-    registry's rows on every call -- 124.9 ms of it, same defect shape (and
-    same fix) as disambiguate_by_address's Step 1 scan. Falls back to
-    building it here if not supplied, so this stays a drop-in for any
-    existing caller.
+    `registry_tokens` (build_registry_token_index(), keyed by entity_id) and
+    `reference_by_id` let a caller hand down the two indexes it already built
+    for the resolver. The candidate scan walks registry_tokens because it needs
+    only entity_id/tokens for rejected rows; the full registry row is fetched
+    only after exact brand overlap survives. This preserves registry order but
+    avoids materialising all seven DataFrame columns for every registry row on
+    every REVIEW call. Both indexes have build-if-None fallbacks, so this stays
+    a drop-in for existing callers.
+
+    CONTRACT: supplied indexes must come from the same reference_df and retain
+    its entity order. They are not revalidated.
     """
     entered_parsed = parse_address(entered_address)
     if "StreetName" not in entered_parsed:
@@ -147,16 +151,20 @@ def suggest_for_row(
 
     if registry_tokens is None:
         registry_tokens = build_registry_token_index(reference_df)
+    if reference_by_id is None:
+        reference_by_id = {
+            row.entity_id: row for row in reference_df.itertuples(index=False)
+        }
 
     entered_numbers = _house_numbers(entered_parsed.get("AddressNumber"))
 
     scored = []
-    for row in reference_df.itertuples(index=False):
-        ref_tokens = registry_tokens[row.entity_id]
+    for entity_id, ref_tokens in registry_tokens.items():
         _, is_exact = _distinctive_overlap(input_tokens, ref_tokens, doc_freq)
         if not is_exact:
             continue
 
+        row = reference_by_id[entity_id]
         ref_parsed = parse_address(row.address_line1)
         ref_numbers = _house_numbers(ref_parsed.get("AddressNumber"))
         hn_relation = _house_number_relation(entered_numbers, ref_numbers)
