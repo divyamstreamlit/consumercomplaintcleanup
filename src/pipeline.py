@@ -210,10 +210,11 @@ def process_complaints(
         # stays None and the confidence stays REVIEW.
         suggested_entity_id = None
 
-        # Safety net: even a confident name-only match must be discarded if
-        # the entered address's quadrant contradicts the matched business's
-        # real quadrant — DC reuses street numbers across NW/NE/SE/SW for
-        # unrelated locations, so this isn't a formatting nit to shrug off.
+        # Safety net: even a confident name-only match must be withheld from
+        # automatic attribution when the entered and registered quadrants
+        # conflict. Keep the rejected candidate as a reviewer suggestion:
+        # the mismatch may be an address typo or a different location, while
+        # DC's reused street numbers make automatic attribution unsafe.
         if entity_id is not None and conflicts_with_entered_address(
             row.entered_address, reference_by_id[entity_id], reference_df
         ):
