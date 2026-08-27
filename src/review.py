@@ -340,7 +340,11 @@ def classify_row(row, context: "ReviewContext" = None) -> str:
         # is in resolution_notes, so this is a yes/no with the answer and the
         # objection both on screen — the cheapest decision in the queue.
         return BUCKET_CONFIRM
-    if named_alternates(row, context):
+    # NO_MATCH is the pipeline's decision that no registry candidate is safe
+    # to act on.  The fuzzy matcher still emits its top-N rows for diagnostics,
+    # so alt_* can be populated even when every candidate was rejected.  Those
+    # diagnostics must not turn a discard into a pick-one decision.
+    if confidence != "NO_MATCH" and named_alternates(row, context):
         return BUCKET_CHOOSE
     # The three lead channels are deliberately not symmetric here, and the
     # asymmetry is the whole point (scoreboard row 28).

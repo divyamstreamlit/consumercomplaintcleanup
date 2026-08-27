@@ -181,6 +181,25 @@ def test_strong_alternates_become_a_choose_decision():
     assert classify_row(row) == BUCKET_CHOOSE
 
 
+def test_no_match_alternates_remain_diagnostics_not_choices():
+    """A rejected fuzzy top-N candidate must not reopen a NO_MATCH row.
+
+    The pipeline always writes alt_* diagnostics.  Before this guard, a score
+    above the MEDIUM threshold filed NO_MATCH rows under ``choose`` even though
+    the pipeline had already ruled that no registry candidate was actionable.
+    REVIEW rows retain the normal pick-one route.
+    """
+    alternate = {
+        "alt_name_2": "Compass Coffee",
+        "alt_entity_id_2": "B51074d7ac139",
+        "alt_score_2": 95.0,
+        "alt_address_2": "1535 7TH ST NW",
+    }
+
+    assert classify_row(make_row(confidence="NO_MATCH", **alternate)) == BUCKET_DISCARD
+    assert classify_row(make_row(confidence="REVIEW", **alternate)) == BUCKET_CHOOSE
+
+
 def test_weak_alternates_are_not_offered_as_candidates():
     """fuzzy_match always returns its top N, including junk in the 40s.
 

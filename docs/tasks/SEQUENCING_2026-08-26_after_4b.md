@@ -31,11 +31,12 @@ are the only three rows that move across all 486 rows of all eight corpora.
 | 1 — `suite_conflict` | S1009 | **done**, row 24 |
 | 4a — out-of-district | S139–S146 (8) | **done**, row 25 |
 | 4b — residential rental | S135 (row 26), S131 S133 S137 (row 27) | **done** |
-| 4c — junk | S147 (row 26) | **S149 open** (1) |
+| 4c — junk | S147 (row 26) | **closed 2026-08-27, row 29** — S149 is unreachable through the brand gate; see the correction under "2nd" |
 | 2 / P1 — dense-building rescue | S1013 S1014 S1015 S1017 S1025 S1026 (6) | open |
-| 3 / Q3 — co-located promotion | S134 S136 S138 (3) | open |
+| 3 / Q3 — co-located promotion | S134 S136 S138 (3) | **done 2026-08-26, row 28** (this table predates it) |
 
 **10 disagreements left**, down from 24 at landing.
+*(Corrected 2026-08-27: **7 left**, measured — stress agreement is 143/150. Row 28 closed Q3's three, and row 29 closes 4c without moving S149, which stays a disagreement the pipeline has no lever for. The remaining seven are `S1013 S1014 S1015 S1017 S1025 S1026` (item 2/P1) and `S149`.)*
 
 ---
 
@@ -86,6 +87,54 @@ populated; Tier A 201/201; Tier B unmoved; pytest green.
 **Delegable:** the measurement yes, the change no.
 
 ### 2nd — item 4c remainder, S149 (1 row)
+
+> [!IMPORTANT]
+> **Correction, 2026-08-27 — this item is CLOSED as a measured negative result
+> (scoreboard row 29). Do not build the fix prescribed below; it was measured
+> and it does not work.** The original text is preserved beneath for the record.
+>
+> Three of this section's claims were re-measured against all 486 rows of all
+> eight corpora, with `references_known_brand` ablated arm by arm:
+>
+> 1. **"A floor *under* signal 1 … is the obvious shape."** Measured inert.
+>    `doc_freq >= 3`: **0 of 486 rows move, S149 stays REVIEW.** `doc_freq >= 4`:
+>    **1 row moves (`S112`, not the target), S149 stays REVIEW.** Tier A is
+>    **201/201 in both**. The reason no floor value works is that the floor only
+>    gates signal 1, and **signal 3 holds S149 independently** — fuzzy-distinctive
+>    overlap against the surfaced candidates `Navarro Online` and
+>    `A Seller of Purple`. Deleting signal 1 outright — the limit case of any
+>    floor — still leaves S149 at REVIEW.
+> 2. **"its brand gate holds on INTERNET (3), ONLINE (2), SELLER (1), RANDOM (1)
+>    — genuinely rare tokens, not tokens made rare by a scope filter."** The
+>    frequencies are right and the inference from them is wrong. A frequency
+>    floor cannot read *why* a token is rare, and these interleave exactly with
+>    the brands the gate exists to protect: `INTERNET` 3 = `SAFEWAY` 3 · `CAVA` 3
+>    · `MEZZE` 3 · `GRUBB'S` 3; `ONLINE` 2 = `WOODNER` 2 · `CHIPOTLE` 2 ·
+>    `WALGREENS` 2; `SELLER` 1 · `RANDOM` 1 = `MAKETTO` 1. This is the same
+>    refusal `STRESS_SET_CONFIDENCE_ALGORITHM.md` already recorded for the 4b
+>    rows ("Document frequency ranks the category words above the brands the gate
+>    protects. No threshold separates them"); S149's exemption from that table
+>    does not survive measurement.
+> 3. **The acceptance criterion is unreachable, not merely unmet.** Moving S149
+>    through the brand gate costs **12 Tier A rows** — ablating signals 1 and 3
+>    together is the only thing that reaches it, and Tier A falls **201 → 189**
+>    (`C009 C043 C045 C121 C123 C124 C132 C133 C135 C310 C318 C609`). "S149 →
+>    NO_MATCH **and** Tier A 201/201" cannot both hold.
+>
+> **The trap this item set, recorded because it nearly worked.** A session that
+> built the prescribed floor and ran only the acceptance gate would have seen
+> **Tier A 201/201 — green** — and shipped a change that does nothing to its own
+> target row. Green Tier A was never evidence the fix worked here; it was
+> evidence the fix never fired.
+>
+> **Also measured, not previously recorded:** signal 2 (the distinctive
+> multi-word phrase arm) moves **0 of 486 rows** when ablated. It is inert on the
+> present corpora, notwithstanding the docstring's "none alone is enough."
+>
+> **What remains open:** the *labels* still disagree with the pipeline on S149
+> (stress-set agreement is 143/150 with S149 among the 7). Nothing in the brand
+> gate can close it. See row 29 for why the address-side alternative
+> (`states_no_premises`) was considered and refused.
 
 `Random Internet Online Seller` @ `Online Purchase / No Physical Premise`.
 

@@ -192,6 +192,30 @@ pins Tier A `C311` *Lincoln's Waffle Shop* @ `504 10th St NW` at REVIEW with
 > **S149 is not superseded.** It is item 4c and a different cause: its brand
 > gate holds on INTERNET/ONLINE/SELLER/RANDOM, which are genuinely rare rather
 > than rare-by-exclusion. Everything below still applies to it.
+>
+> **Correction, 2026-08-27 (scoreboard row 29).** The second sentence is wrong,
+> and it is the sentence that sent item 4c after a fix that cannot work. S149 is
+> **not** exempt from the table below — it is the table's clearest case. A
+> document-frequency floor cannot read *why* a token is rare, and these tokens
+> interleave with the protected brands rather than sitting below them:
+> `INTERNET` 3 = `SAFEWAY` 3 · `CAVA` 3 · `MEZZE` 3 · `GRUBB'S` 3; `ONLINE` 2 =
+> `WOODNER` 2 · `CHIPOTLE` 2 · `WALGREENS` 2; `SELLER` 1 · `RANDOM` 1 =
+> `MAKETTO` 1. "No threshold separates them" applies here verbatim.
+>
+> Measured across all 486 rows of all eight corpora, ablating the gate arm by
+> arm: a floor at `doc_freq >= 3` moves **0 rows**; at `>= 4` it moves **1 row**
+> (`S112`, not the target); **S149 stays REVIEW in both, and Tier A stays
+> 201/201 in both.** The cause is that the floor gates only signal 1, while
+> **signal 3 holds S149 independently** (fuzzy-distinctive overlap with
+> `Navarro Online` and `A Seller of Purple`). Removing signals 1 and 3 together
+> is the only thing that moves it, and that costs **12 Tier A rows** (201 → 189).
+>
+> So the row below this correction should read: **S149 — same cause as the other
+> four, not a different one. Not reachable by any discriminator the pipeline
+> has.** The four-row count in the paragraph that follows is therefore **five**.
+>
+> **One more arm measured while here:** ablating signal 2 (the distinctive
+> multi-word phrase) moves **0 of 486 rows**. It is inert on the present corpora.
 
 Four of the six rows the docket grouped under 4b/4c are **not reachable by any
 discriminator the pipeline has**, and this is recorded so the next session does
