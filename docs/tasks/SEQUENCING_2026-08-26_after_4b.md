@@ -1,5 +1,15 @@
 # What remains after item 4b, in the order it should be done
 
+> **Status correction, 2026-08-27.** The core cleanup docket is closed.
+> Scoreboard row 31 moved all six P1 rows (`S1013 S1014 S1015 S1017 S1025
+> S1026`) from `HIGH` with an assigned entity to `REVIEW` with no entity,
+> improving stress-set agreement from 143/150 to **149/150**. `S149` is the
+> sole remaining disagreement and row 29 records why it has no safe pipeline
+> lever. The ordering below is retained as historical decision context; it is
+> no longer a live cleanup queue. The next measured implementation candidate
+> is **RESOLVE-7 variant C only**, after its inherited measurements are
+> reverified through the real pipeline.
+
 **Authored:** 2026-08-26. **Verified against:** the working tree carrying the
 item 4b remainder (scoreboard row 27, not yet appended — see §5).
 **Supersedes the ordering in** `SEQUENCING_2026-08-24_remaining_fixes.md` **for
@@ -32,11 +42,13 @@ are the only three rows that move across all 486 rows of all eight corpora.
 | 4a — out-of-district | S139–S146 (8) | **done**, row 25 |
 | 4b — residential rental | S135 (row 26), S131 S133 S137 (row 27) | **done** |
 | 4c — junk | S147 (row 26) | **closed 2026-08-27, row 29** — S149 is unreachable through the brand gate; see the correction under "2nd" |
-| 2 / P1 — dense-building rescue | S1013 S1014 S1015 S1017 S1025 S1026 (6) | open |
+| 2 / P1 — dense-building rescue | S1013 S1014 S1015 S1017 S1025 S1026 (6) | **done 2026-08-27, row 31** |
 | 3 / Q3 — co-located promotion | S134 S136 S138 (3) | **done 2026-08-26, row 28** (this table predates it) |
 
 **10 disagreements left**, down from 24 at landing.
-*(Corrected 2026-08-27: **7 left**, measured — stress agreement is 143/150. Row 28 closed Q3's three, and row 29 closes 4c without moving S149, which stays a disagreement the pipeline has no lever for. The remaining seven are `S1013 S1014 S1015 S1017 S1025 S1026` (item 2/P1) and `S149`.)*
+*(Corrected 2026-08-27 after row 31: **one disagreement remains**, measured —
+stress agreement is 149/150. P1's six rows are closed; `S149` remains a known
+disagreement with no safe pipeline lever, as recorded in row 29.)*
 
 ---
 

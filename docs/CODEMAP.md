@@ -35,7 +35,7 @@ Contains repository configuration, dependency definitions, the Streamlit reviewe
 | `AUTOPSY_2026-07-26.md` | Diagnoses why the project circled and inventories existing codebase components without providing a backlog, priorities, or next steps. | Contains no backlog, priorities, or next steps; deferred to the roadmap. |
 | `AGENTS.md` | Defines the binding working agreement, scope discipline, environment conventions, and five evaluation rules for AI coding agents. | Prohibits calling `.venv/bin/<console-script>` directly and forbids editing protected eval files without explicit authorization. |
 | `.githooks/pre-commit` | Enforces Rule 2 by blocking git commits that stage changes to protected label sets, scorers, or `EVAL.md`. | Bypass requires setting `OAG_EVAL_EDIT_AUTHORISED=1` and recording written authorization in the scoreboard row. |
-| `.githooks/pre-push` | Enforces Rule 1 locally by blocking a push whose working tree does not reproduce the recorded baseline — `pytest` 492 passed and Tier A 201/201 across four suites. | Verifies only; it never writes to an eval file. Bypass for a deliberate, explained baseline move requires `OAG_EVAL_BASELINE_MOVED=1` and a Rule 4 per-row diff in the scoreboard row. |
+| `.githooks/pre-push` | Enforces Rule 1 locally by blocking a push whose working tree does not reproduce the recorded baseline — `pytest` 497 passed and Tier A 201/201 across four suites. | Verifies only; it never writes to an eval file. Bypass for a deliberate, explained baseline move requires `OAG_EVAL_BASELINE_MOVED=1` and a Rule 4 per-row diff in the scoreboard row. |
 | `.github/workflows/eval.yml` | Defines the GitHub Actions CI workflow executing unit test suites and the four counted Tier A evaluation benchmarks on push and pull request. | Runs Tier A only; does not run the 1,605-row Tier B suite or write back to evaluation files. **The repo has no git remote, so this never fires — `.githooks/pre-push` is the gate that actually runs.** |
 | `requirements.txt` | Lists required third-party Python dependencies for fuzzy matching, address parsing, testing, reviewer UI, and local semantic embeddings. | — |
 | `.gitignore` | Prevents local virtual environments, test/build caches, raw inputs, and stray root-level pipeline outputs from entering version control. | — |
@@ -159,6 +159,7 @@ Contains synthetic complaint evaluation datasets, sample input files, dataset au
 | `adversarial_cases_codex_4_address_alternates_50.csv` | Retained fixture, **no longer counted in the Tier A headline** — all 50 rows are exact content duplicates of `adversarial_cases_codex_3` rows (EVAL.md Block 5). | Frozen evaluation dataset; build sessions must not edit label rows or expected outcomes. Do not delete or move it — `scripts/eval_path_agreement.py` and three probes still read it. See its `_NOTES.md`. |
 | `adversarial_notes_codex_3_address_alternates.md` | Documents design intent, error categories, and expected candidate ranking behaviors for the third adversarial evaluation dataset. | — |
 | `api_test_cases.csv` | Provides labeled evaluation cases for testing external API and semantic candidate lookup fallbacks. | — |
+| `api_test_cases_NOTES.md` | Documents `api_test_cases.csv` as an unadopted research fixture and clarifies it is not one of the four counted Tier A suites. | — |
 | `EVAL_CSV_SPEC.md` | Specifies requirements, schema columns, and reference anchoring rules for authoring labeled evaluation complaint datasets. | Every expected entity ID must be copied verbatim from the active reference registry without inventing IDs. |
 | `eval_dirty_cases_1.csv` | Serves as a Tier A regression benchmark testing entity resolution on abbreviations and landmark-assisted complaints. | Frozen evaluation dataset; build sessions must not edit label rows or expected outcomes. |
 | `eval_dirty_cases_2.csv` | Serves as a Tier A regression benchmark testing entity resolution on conversational phrasing and proximity references. | Frozen evaluation dataset; build sessions must not edit label rows or expected outcomes. |
@@ -207,9 +208,16 @@ Contains Claude subagent prompt definitions and agent configurations. Agents com
 
 | File | Purpose | Gotcha |
 |------|---------|--------|
+| `skills/verify-diagnosis/SKILL.md` | Pre-flight gate an agent runs before asserting or building on a claim about *why* a row lands where it does. Classifies each claim MEASURED / INHERITED / INFERRED, lists the eight recorded genesis patterns with their cheap checks, and gives the rules for reading nulls, zeros and green evals. | Fires on causal claims, not on ordinary code reading. Its evidence base is `docs/DIAGNOSIS_FAILURE_CATALOGUE.md`; the two files are meant to be read together. |
 | `agents/cluster-auditor.md` | Defines a read-only subagent prompt to audit clustering outputs for wrong business merges before appending scoreboard rows. | Read-only auditor; reports findings without modifying files and must never propose editing evaluation label files. |
 | `scheduled_tasks.lock` | Records the session ID and process holding the scheduled-task lock for one working copy. | Machine-local runtime state, not source; gitignored, and nothing in the repo should read or edit it. |
 | `settings.local.json` | Holds per-machine Claude Code settings for this working copy. | Gitignored; changes here affect only the local checkout. |
+
+### `docs/` (top level)
+
+| File | Purpose | Gotcha |
+|------|---------|--------|
+| `DIAGNOSIS_FAILURE_CATALOGUE.md` | Enumerates 39 recorded instances — 32 where an asserted mechanism was later measured false, plus 7 that were true when written and decayed later — each with where the claim lives, how it was arrived at, and the cheap check that would have caught it. Also collects the repo's own anti-error rules and its 22 verification techniques. | The `genesis` column is marked [stated] or [inferred]; **[inferred] cells are the compiler's classification, not the repo's** — do not quote them as if the repo said them. §E lists what the compiling sweep did not read. |
 
 ### `docs/prompts/`
 

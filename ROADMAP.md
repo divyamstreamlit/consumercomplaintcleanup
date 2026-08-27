@@ -44,6 +44,18 @@ evaluation every build session, but nothing enforces it — there is no
 `.github/`), and **a single tuning guide for the six `src/config.py`
 thresholds** that are still marked "placeholders pending empirical tuning".
 
+**Note, 2026-08-27 — both items above are stale as written.** `.github/`
+does exist: `.github/workflows/eval.yml` (added 2026-08-24) defines a CI job
+over the four counted Tier A suites. It never fires, though — this repo has
+no git remote — so the gate that actually enforces Rule 1 is the local
+`.githooks/pre-push`, which reproduces `497 passed` and Tier A `201/201`
+before allowing a push (`docs/CODEMAP.md`, `AGENTS.md`). On the second item,
+`src/config.py`'s docstring (STATUS 2026-08-15) already retired the
+"placeholders pending empirical tuning" framing: with the registry frozen at
+18,048 rows the measured margins are wide and the values are documented as
+settled. A tuning guide would only be worth writing if the registry is ever
+rebuilt. Left in place rather than deleted, per house style.
+
 ---
 
 ## What this is
@@ -357,6 +369,16 @@ price of a standing Tier A failure with no remedy in hand, and 251/251 would
 become 250/251 indefinitely. Not urgent, and **not to be reached for as a
 lever by any future fix.** Rule 2 puts the decision with the label owner; row
 20 is the procedure, including reporting the number against both labels.
+
+**Note, 2026-08-27 — the arithmetic above is stale, the question is not.**
+Tier A's denominator moved from 251 (five CSVs) to 201 (four CSVs) under
+`EVAL.md` Block 5 (2026-08-24), which stopped counting
+`adversarial_cases_codex_4_address_alternates_50` as a fifth set (its 50 rows
+are exact content duplicates of `adversarial_cases_codex_3` rows). `C122`
+still sits in `eval_dirty_cases_2`, one of the four counted suites, so the
+question stands unchanged — but flipping the label today would move current
+Tier A from **201/201 to 200/201**, not 251/251 to 250/251. See `AGENTS.md`
+for the current baseline.
 
 *(The `entity_id` re-key was raised here and done the same day — see Closed.)*
 

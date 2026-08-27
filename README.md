@@ -12,6 +12,18 @@ case data is consistent, searchable, and easier to act on.
 > have more usable/relevant."
 > — project sponsor, OAG Office of Consumer Protection
 
+**Scope clarification.** The sponsor's office name is Consumer *and Tenant*
+Response — but **residential rental housing is deliberately excluded** from
+the active reference registry. `scripts/build_reference_from_bbl.py` drops
+every `Housing: Residential` (31,820 rows) and `Housing: Transient` (5,179
+rows) license — 36,999 rows, more than half of DC's active business licenses
+— because a 2026-07-28 attempt to include them regressed Tier A matching
+broadly, not just on housing-shaped queries, and the item was dropped
+outright on 2026-08-15 (see `ROADMAP.md` item 3 and
+`data/reference/SOURCE.md`). The practical consequence: a tenant complaint
+against a residential landlord has no registry row to resolve against and
+falls back to `NO_MATCH`/`REVIEW`.
+
 ---
 
 ## The problem this solves
@@ -34,9 +46,12 @@ and a **confidence flag** telling you how sure the tool is.
 - Parses and standardizes addresses into a consistent format.
 - For entries too ambiguous for automatic matching, two optional fallbacks can
   propose candidates: a **local semantic search** over the registry (free, runs
-  on this machine) and the **Foursquare Places API** (an external lookup). Both
-  are off by default, both are capped at `MEDIUM` confidence, and neither can
-  invent a business — every ID they return comes from the registry.
+  on this machine) and the **Foursquare Places API** — an **experimental,
+  opt-in debug fallback** that calls an external service. Both are off by
+  default, both are capped at `MEDIUM` confidence, and neither can invent a
+  business — every ID they return comes from the registry. **The recommended,
+  default operating mode is 100% local, offline, and zero-key**; nothing
+  leaves this machine unless `--use-foursquare` is explicitly passed.
 - Never overwrites the original entry. It **adds suggestions**; a person decides.
 
 ## What it deliberately does NOT do
@@ -158,8 +173,10 @@ resolve a row the guardrails reject.
    - `embedding_resolve.py` (`--use-embeddings`) ranks the registry by *meaning*
      using a local `bge-small-en-v1.5` model, catching businesses recorded under
      differently-worded names ("drugstore" → "PHARMACY"). Local, free, no key.
-   - `api_resolve.py` (`--use-foursquare`) asks the Foursquare Places API.
-     External and rate-limited (200 calls/day on the free tier).
+   - `api_resolve.py` (`--use-foursquare`) is an **experimental, opt-in debug
+     fallback** that asks the Foursquare Places API. External and
+     rate-limited (200 calls/day on the free tier); not part of the
+     recommended default (local, offline, zero-key) operating mode.
 
    Both cap their results at `MEDIUM` and surface anything weaker as a lead.
 4. **Human review** owns the final call on anything flagged `REVIEW`/`NO_MATCH`.
