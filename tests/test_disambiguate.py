@@ -830,6 +830,114 @@ def test_colocated_same_brand_tie_without_a_house_number_stays_medium(colocated_
     assert result.confidence == "MEDIUM"
 
 
+@pytest.mark.parametrize(
+    "entered_address,preferred_address,weaker_address",
+    [
+        (
+            "4916 Central Ave NE",
+            "4916 CENTRAL AVENUE NE",
+            "4916 CENTRAL AVE",
+        ),
+        (
+            "6323 Georgia Ave NW",
+            "6323 GEORGIA AVENUE NW",
+            "GEORGIA AVE NW",
+        ),
+    ],
+)
+def test_reviewer_address_dimensions_resolve_same_name_registry_duplicates(
+    entered_address, preferred_address, weaker_address
+):
+    """Direction agreement and a real number match can separate duplicates.
+
+    token_set_ratio scores both rows at 100 in each case, and both registered
+    names lead the entered name, so deleting the reviewer-dimension tie-break
+    makes this test return None. The two parameters pin the distinct measured
+    dimensions from scoreboard row 37 rather than two copies of one branch.
+    """
+    df = pd.DataFrame(
+        [
+            {
+                "entity_id": "PREFERRED",
+                "registered_name": "Affinity Health Partners",
+                "address_line1": preferred_address,
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20011,
+            },
+            {
+                "entity_id": "WEAKER",
+                "registered_name": "AFFINITY HEALTH PARTNERS",
+                "address_line1": weaker_address,
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20011,
+            },
+        ]
+    )
+    for candidate_order in (df, df.iloc[::-1].reset_index(drop=True)):
+        result = disambiguate_by_address(
+            "Affinity Health Partners", entered_address, candidate_order
+        )
+        assert result is not None
+        assert result.entity_id == "PREFERRED"
+        assert result.confidence == "HIGH"
+
+
+def test_reviewer_address_dimensions_do_not_resolve_a_true_evidence_tie():
+    """Entity-id ordering is deterministic display order, never evidence."""
+    df = pd.DataFrame(
+        [
+            {
+                "entity_id": "A_FIRST",
+                "registered_name": "Sherman Avenue Amoco",
+                "address_line1": "2830 SHERMAN AVE",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20001,
+            },
+            {
+                "entity_id": "Z_LAST",
+                "registered_name": "SHERMAN AVENUE AMOCO",
+                "address_line1": "2830 SHERMAN AVENUE",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20001,
+            },
+        ]
+    )
+    assert disambiguate_by_address(
+        "Sherman Avenue Amoco", "2830 Sherman Ave", df
+    ) is None
+
+
+def test_reviewer_address_dimensions_do_not_choose_between_different_businesses():
+    """A more complete filing cannot identify a tenant at shared premises."""
+    df = pd.DataFrame(
+        [
+            {
+                "entity_id": "ALPHA",
+                "registered_name": "Alpha Services",
+                "address_line1": "100 MAIN ST NW",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20001,
+            },
+            {
+                "entity_id": "BETA",
+                "registered_name": "Beta Services",
+                "address_line1": "MAIN ST",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20001,
+            },
+        ]
+    )
+    assert disambiguate_by_address(
+        "Alpha Beta", "100 Main St NW", df
+    ) is None
+
+
 def test_colocated_tie_stays_ambiguous_when_neither_name_leads():
     """Two businesses at one address, neither of which the entered name leads —
     the row is genuinely ambiguous and must stay that way."""

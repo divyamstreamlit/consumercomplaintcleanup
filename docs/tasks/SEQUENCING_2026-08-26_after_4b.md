@@ -277,7 +277,7 @@ its own order:
    `ROADMAP.md`, `docs/CODEMAP.md`, `AUTOPSY_2026-07-26.md` and `README.md`, and
    the brief itself was discarded in the same audit. Do not go looking for the
    file. (Its own acceptance gate is doubly stale now — it said 488 passed; the
-   current baseline is **510 passed, Tier A 201/201**.)
+   current baseline is **514 passed, Tier A 201/201**.)
 2. ~~**RESOLVE-7 variant C only**~~ — **BUILT 2026-08-27.** Shipped as
    `clean_addresses.is_single_edit_short_street`, called from the existing
    repair site in `disambiguate.address_consistency_check`. Measured on the
@@ -298,15 +298,19 @@ its own order:
    move, Tier A 201/201.** It is now inert on the present corpora. It was kept
    regardless, and the code comment says why — but nothing should cite it as
    load-bearing.
-3. **Multi-tenant premises probe** — gate on a population probe first, and note
-   it aims at the same failure direction as item 2/P1 from the opposite end.
-   Read it *before* planning P1, not after.
+3. ~~**Multi-tenant premises probe**~~ — **CLOSED 2026-08-27, scoreboard row
+   38.** The population probe found 2,491 multi-business premise groups and 0
+   wrong assertions in 600 density-stratified outcomes. The shipped tie-break
+   is limited to duplicate rows with the same normalized registered name; the
+   broad different-business variant was measured and refused after it moved
+   frozen Tier A row `C124` in the wrong direction. See
+   `TASK_MULTITENANT_reviewer_rank_tie_break.md`.
 4. RESOLVE-8 rework, then continuous Soft-TF-IDF — both blocked above.
 
 ~~**Suggested interleave.**~~ **Spent, 2026-08-27.** Every item it sequenced is
 now closed: `TASK_GOVERNANCE` (item 1 above), §2's item 3/Q3 (scoreboard row 28)
 and RESOLVE-7 variant C (item 2 above). What is left in this queue is item 3,
-the multi-tenant premises probe, and it is the next thing to plan.
+the multi-tenant premises probe, which scoreboard row 38 now closes.
 
 **The one loose thread the variant C build did not chase.** In the 300-case
 probe, five L=7 rows resolve to the correct entity with a *typo'd* street but

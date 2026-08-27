@@ -63,16 +63,21 @@ Google Store Georgetown (exact match), and BBL has far more real locations
 per chain than the old hand-picked synthetic set (e.g. 47 real CVS
 locations, 42 Starbucks, vs. 3 each before).
 
-**Known residual gaps, found during the migration to BBL, not yet fixed:**
+**Known residual gaps, found during the migration to BBL:**
 - **Multi-tenant buildings**: a single street address can house many
   unrelated real businesses (e.g. Union Station's food court — several
   different vendors share the exact address `50 Massachusetts Ave NE`).
-  Street-level address matching correctly ties/declines to guess in most
-  such cases, but at least one case (`1231 Marion Barry Ave SE`, two
-  unrelated businesses sharing a building) was confirmed to resolve
-  confidently to the *wrong* one when only one of the two names' tokens
-  cleared the generic-token bar. Suite/unit-level parsing would fix this;
-  not yet built.
+  **Status corrected 2026-08-27:** the historical `1231 Marion Barry Ave SE`
+  failure no longer reproduces. A bare or near-category name such as `Medical
+  Supply` / `Anacostia Medical Supplies` stays at `REVIEW`, while the qualified
+  `Anacostia Medical Supply` resolves to its own row; regression tests pin both
+  sides. Suite/unit conflict parsing also exists when both sides record a unit.
+  A density-stratified 300-business probe at shared premises (exact name plus a
+  one-substitution arm, 600 outcomes) found **0 wrong entity assertions**. The
+  residual limitation is narrower: a shared address alone remains insufficient
+  to identify a tenant, absent registry suites remain neutral, and ambiguous
+  rows intentionally require human review. See
+  `docs/tasks/TASK_MULTITENANT_reviewer_rank_tie_break.md` and `EVAL.md` row 38.
 - **Generic-vocabulary business names**: at ~18K reference rows, some
   legitimate business names (e.g. "District Electrical Services") are now
   composed entirely of words common enough across other real DC businesses

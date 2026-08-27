@@ -78,6 +78,15 @@ _TOKEN_TYPO_THRESHOLD = 74
 # we refuse to guess rather than silently picking one side of it.
 _DISJUNCTIVE_ADDRESS_RE = re.compile(r"\bor\b", re.IGNORECASE)
 
+# Shared with src.suggestions: the reviewer sees these categorical address
+# dimensions in rank_evidence, in this order. Automatic resolution deliberately
+# stops before the suggestion ranker's final two keys (raw addr_score and
+# entity_id): ADDRESS_TIE_GAP would be meaningless if a one-point score edge
+# broke the tie, and an entity id is deterministic ordering, not evidence.
+_HOUSE_NUMBER_RANK = {"match": 0, "unavailable": 1, "mismatch": 2}
+_BASE_STREET_RANK = {"name_type": 0, "name": 1, "none": 2}
+_DIRECTION_RANK = {"agree": 0, "unknown": 1, "conflict": 2}
+
 
 @dataclass
 class DisambiguationResult:
@@ -432,6 +441,60 @@ def _street_line(parsed: dict) -> str:
         parsed.get("StreetNamePostDirectional", ""),
     ]
     return normalize_name(" ".join(p for p in parts if p))
+
+
+def _house_number_relation(entered_numbers: list, ref_numbers: list) -> str:
+    """Reviewer-facing house-number relation, also used for resolver ties."""
+    if not entered_numbers or not ref_numbers:
+        return "unavailable"
+    if any(min(ref_numbers) <= n <= max(ref_numbers) for n in entered_numbers):
+        return "match"
+    return "mismatch"
+
+
+def _base_street_relation(entered_parsed: dict, ref_parsed: dict) -> str:
+    """Reviewer-facing street relation, also used for resolver ties."""
+    if "StreetName" not in entered_parsed or "StreetName" not in ref_parsed:
+        return "none"
+    entered_street = canonicalize_street_name(entered_parsed.get("StreetName", "")).upper()
+    ref_street = canonicalize_street_name(ref_parsed.get("StreetName", "")).upper()
+    if entered_street != ref_street:
+        return "none"
+    entered_type = abbreviate_street_type(
+        entered_parsed.get("StreetNamePostType", "")
+    ).upper()
+    ref_type = abbreviate_street_type(ref_parsed.get("StreetNamePostType", "")).upper()
+    if entered_type and ref_type and entered_type == ref_type:
+        return "name_type"
+    return "name"
+
+
+def _direction_relation(entered_parsed: dict, ref_parsed: dict) -> str:
+    """Reviewer-facing directional relation, also used for resolver ties."""
+    entered_dir = entered_parsed.get("StreetNamePostDirectional")
+    ref_dir = ref_parsed.get("StreetNamePostDirectional")
+    if not entered_dir or not ref_dir:
+        return "unknown"
+    if abbreviate_directional(entered_dir) == abbreviate_directional(ref_dir):
+        return "agree"
+    return "conflict"
+
+
+def _reviewer_categorical_address_rank(
+    entered_parsed: dict, ref_parsed: dict
+) -> tuple[int, int, int]:
+    """Categorical part of reviewer address rank, safe for automatic ties.
+
+    Raw address score and entity id intentionally do not appear; see the rank
+    constants above. Lower tuples are stronger evidence.
+    """
+    entered_numbers = _house_numbers(entered_parsed.get("AddressNumber"))
+    ref_numbers = _house_numbers(ref_parsed.get("AddressNumber"))
+    return (
+        _HOUSE_NUMBER_RANK[_house_number_relation(entered_numbers, ref_numbers)],
+        _BASE_STREET_RANK[_base_street_relation(entered_parsed, ref_parsed)],
+        _DIRECTION_RANK[_direction_relation(entered_parsed, ref_parsed)],
+    )
 
 
 def _directional_conflict(entered_parsed: dict, ref_parsed: dict) -> bool:
@@ -1238,6 +1301,53 @@ def disambiguate_by_address(
         # check below still decides HIGH versus MEDIUM on its own evidence.
         tied = [t for t in scored if (top_score - t[1]) < ADDRESS_TIE_GAP]
         preferred = [t for t in tied if _name_leads_candidate(name, t[0].registered_name)]
+        if len(preferred) != 1:
+            # The reviewer suggestion ranker already distinguishes categorical
+            # address evidence that token_set_ratio deliberately collapses.
+            # A complete address and the same address with a missing quadrant
+            # both score 100 because token_set_ratio treats one as a subset;
+            # likewise a missing house number can tie a real number match.
+            # Reuse those categorical dimensions only when they identify one
+            # winner. If several candidates still share the best tuple, the row
+            # remains ambiguous and falls through to the existing exact-overlap
+            # and approved-mapping checks below.
+            #
+            # This is deliberately a duplicate-registry-identity rule, not a
+            # general shared-premise ranker. If the pool contains different
+            # normalized registered names, categorical address evidence must
+            # not turn one tenant into another merely because its filing is
+            # more complete. C124 is the measured refusal: direction agreement
+            # would otherwise prefer RHODE ISLAND AVE BP over the entered HOME
+            # DEPOT after the real Home Depot rows are removed for a quadrant
+            # conflict, violating its frozen REVIEW label.
+            #
+            # If multiple same-name candidates lead the entered name, keep
+            # non-leading candidates out of this comparison: the existing
+            # name-shape rule remains the stronger first discriminator. With
+            # zero leaders, all tied candidates remain eligible, matching the
+            # prior behavior.
+            reviewer_pool = preferred or tied
+            normalized_names = {
+                normalize_name(candidate[0].registered_name)
+                for candidate in reviewer_pool
+            }
+            if len(normalized_names) == 1:
+                ranked = [
+                    (
+                        candidate,
+                        _reviewer_categorical_address_rank(
+                            entered_parsed, candidate[2]
+                        ),
+                    )
+                    for candidate in reviewer_pool
+                ]
+                best_rank = min(rank for _, rank in ranked)
+                reviewer_preferred = [
+                    candidate for candidate, rank in ranked if rank == best_rank
+                ]
+                if len(reviewer_preferred) == 1:
+                    preferred = reviewer_preferred
+
         if len(preferred) != 1:
             # After no unique name lead, exact distinctive-token overlap
             # outranks typo-only overlap at an otherwise equal address score.

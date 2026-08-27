@@ -3,10 +3,13 @@
 For a complaint the resolver could not confidently place, this module scans
 the registry for a plausible brand family (exact distinctive-token overlap
 only — see _distinctive_overlap) and ranks the branches in that family by how
-well their address lines up with the entered one. The result is read-only
-data for a human reviewer; nothing here calls a resolver function, mutates
-resolver state, or is consulted by one. See src/pipeline.py's insertion point
-for where that boundary is enforced.
+well their address lines up with the entered one. The result rows are read-only
+data for a human reviewer; nothing serialized by this module feeds back into a
+resolution. The categorical address-ranking primitives are shared with
+disambiguate_by_address's unique-only tie-break so the reviewer and resolver do
+not disagree about whether a house number, street/type, or direction is
+stronger evidence. The suggestion-only raw-score and entity-id ordering remain
+display-only. See src.pipeline.py's insertion point for the data-flow boundary.
 
 `is_exact` (not the looser fuzzy-typo overlap `_distinctive_overlap` also
 supports) is the only brand-family admission rule in v1: it is what keeps an
@@ -31,16 +34,18 @@ from src.clean_addresses import (
     standardize_address,
 )
 from src.disambiguate import (
+    _BASE_STREET_RANK,
+    _DIRECTION_RANK,
+    _HOUSE_NUMBER_RANK,
+    _base_street_relation,
+    _direction_relation,
     _distinctive_overlap,
+    _house_number_relation,
     _house_numbers,
     _significant_tokens,
     _street_line,
     build_registry_token_index,
 )
-
-_HOUSE_NUMBER_RANK = {"match": 0, "unavailable": 1, "mismatch": 2}
-_BASE_STREET_RANK = {"name_type": 0, "name": 1, "none": 2}
-_DIRECTION_RANK = {"agree": 0, "unknown": 1, "conflict": 2}
 
 
 @dataclass(frozen=True)
@@ -50,42 +55,6 @@ class BranchSuggestion:
     address: str
     reason: str
     rank_evidence: str
-
-
-def _house_number_relation(entered_numbers: list, ref_numbers: list) -> str:
-    if not entered_numbers or not ref_numbers:
-        return "unavailable"
-    if any(min(ref_numbers) <= n <= max(ref_numbers) for n in entered_numbers):
-        return "match"
-    return "mismatch"
-
-
-def _base_street_relation(entered_parsed: dict, ref_parsed: dict) -> str:
-    if "StreetName" not in entered_parsed or "StreetName" not in ref_parsed:
-        return "none"
-    entered_street = canonicalize_street_name(entered_parsed.get("StreetName", "")).upper()
-    ref_street = canonicalize_street_name(ref_parsed.get("StreetName", "")).upper()
-    if entered_street != ref_street:
-        return "none"
-    entered_type = abbreviate_street_type(entered_parsed.get("StreetNamePostType", "")).upper()
-    ref_type = abbreviate_street_type(ref_parsed.get("StreetNamePostType", "")).upper()
-    if entered_type and ref_type and entered_type == ref_type:
-        return "name_type"
-    return "name"
-
-
-def _direction_relation(entered_parsed: dict, ref_parsed: dict) -> str:
-    # Deliberately not _directional_conflict: that helper collapses a
-    # missing-direction side to "no conflict" for resolver-veto purposes.
-    # A reviewer must never read that as agreement, so this is a genuine
-    # tri-state instead of the resolver's binary one.
-    entered_dir = entered_parsed.get("StreetNamePostDirectional")
-    ref_dir = ref_parsed.get("StreetNamePostDirectional")
-    if not entered_dir or not ref_dir:
-        return "unknown"
-    if abbreviate_directional(entered_dir) == abbreviate_directional(ref_dir):
-        return "agree"
-    return "conflict"
 
 
 _ORDINAL_WORD_RE = re.compile(r"^(\d+)([A-Za-z]*)$")
