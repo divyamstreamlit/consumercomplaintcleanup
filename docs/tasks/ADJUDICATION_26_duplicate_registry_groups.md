@@ -5,6 +5,11 @@ Companion to the read-only duplicate-registry-identity audit of 2026-08-28
 behind the nine approvals applied here. Written 2026-08-28 against HEAD
 `4c86125`.
 
+**That audit was a terminal-only read-only session and was never written to a
+file.** Its section numbers (§4b, §6, §7, §8) resolve only against this
+document and scoreboard row 47; do not go looking for `AUDIT_*.md`. Every audit
+finding this document depends on has been re-measured here and is marked.
+
 ## What the 26 are
 
 The registry (`data/reference/dc_businesses.csv`, 18,048 rows) contains the
@@ -48,6 +53,33 @@ No corpus row happens to have this shape; real complaint traffic will.
 is registered name plus street address plus the D/B provenance pattern — not
 incorporation records. Where that inference is weak it is flagged below.
 
+### The sibling traps, measured
+
+Four groups sit at addresses that also hold a *differently named* business, and
+this document originally claimed the fail-closed rule "declines" for each. That
+was read off standardized-address buckets, not run — and a decline has two
+readings: a non-member tied and fail-closed held, or the address-tie branch was
+never reached at all (the F & L shape). **Measured** by mapping only the pair,
+running its own registered identity through `process_complaints`, then adding
+the suspected sibling and re-running; a `REVIEW` → `HIGH` flip on the second arm
+proves the sibling was the blocker.
+
+| group | sibling | result |
+|---|---|---|
+| Banneker Communities | `B62a1f14a6b03 BANNEKER VENTURES, LLC.` | ties; fail-closed held |
+| Discovery Construction | `Da3aad1f7a210 Career Discovery LLC` | ties; fail-closed held |
+| Prestige Healthcare | `Be17a7edc627e PRESTIGE COMMUNITY RESOURCES` | ties; fail-closed held |
+| H.E.P. Construction | `B0a59947029e7 HEP DEVELOPMENT LLC` **and** `D4f6da89d6f59 HEP Development` | **two** tied non-members, not one — mapping only the first still declines; mapping both fires |
+
+Two corollaries worth carrying forward, both measured on the H.E.P. case:
+
+- **The tie set is not the exact standardized-address string.** `SUITE 200`,
+  `SUITE 201`, `STE 107` and bare no-suite rows tie with one another. Bucket
+  equality is the *queue builder's* rule, not the resolver's — do not reason
+  about one from the other.
+- **The tie set is narrower than the building.** Four of the 21 registry rows
+  at 1227 Marion Barry Ave SE, not 21.
+
 ## Decisions
 
 25 APPROVE, 1 REJECT.
@@ -89,10 +121,10 @@ open decision" below.
 |---|---|---|
 | Banneker Communities — `D3416d58c06b2` / `Bfefcf4313064` | 1227 Marion Barry Ave SE **Ste 107** (both) | `B62a1f14a6b03 BANNEKER VENTURES, LLC.` is at the *same suite*; fail-closed declines whenever it ties, so this approval is a measured no-op |
 | Capitol Services Management — `D6c652b0284f8` / `Bdc2a2ef86a7f` | 3200 MLK Jr Ave SE | "3rd Floor" vs none — a floor, not a conflicting suite |
-| Discovery Construction — `D5339c1489e42` / `B35c200bff877` | 601 Pennsylvania Ave NW | Ste 900 vs none. `Da3aad1f7a210 Career Discovery LLC` @ 601 Pennsylvania Ave NW #900 is a name-similar co-tenant; fail-closed handles it |
+| Discovery Construction — `D5339c1489e42` / `B35c200bff877` | 601 Pennsylvania Ave NW | Ste 900 vs none. `Da3aad1f7a210 Career Discovery LLC` @ 601 Pennsylvania Ave NW #900 is a name-similar co-tenant; **it ties** and fail-closed handles it — measured, see above |
 | Enlightened Inc. — `D5aab45de0d6a` / `B5eff0076da90` | 1205 Marion Barry Ave SE | Suite 300 vs none; no other entity at the address |
 | Hirpassa Environmental Consulting — `D197e721e5166` / `Be718fc1bbf6f` | 1730 Montello Ave NE | Unit 1 vs none; identical name; no other entity at the address |
-| H.E.P. Construction — `Dbbc03abd9b7c` / `B19384c24b901` | 1227 Marion Barry Ave SE | Suite 200 vs none. `B0a59947029e7 HEP DEVELOPMENT LLC` and `D4f6da89d6f59 HEP Development` are separate businesses at the same building; fail-closed declines |
+| H.E.P. Construction — `Dbbc03abd9b7c` / `B19384c24b901` | 1227 Marion Barry Ave SE | Suite 200 vs none. `B0a59947029e7 HEP DEVELOPMENT LLC` and `D4f6da89d6f59 HEP Development` are separate businesses at the same building; **both tie** and fail-closed declines — measured, see above |
 | HealthBest Services — `De1d462cbe25f` / `B9c02780afe71` | 4607 Connecticut Ave NW | `#816` vs `UNIT 816` — the same unit, two renderings |
 | National Capitol Strategy Group — `D4a3fae40d507` / `B60670c59971e` | 7059 Blair Rd NW | Ste 203 vs none; eight co-tenants, none name-similar |
 | PEER Consultants, P.C. — `D769044d7a40b` / `B449eb9869b04` | 409 12th St SW | Suite 603 vs none |
@@ -148,8 +180,9 @@ be a measured no-op anyway: the third row ties and fail-closed declines.
    `business_type` — is not shown. `src/suggestions.py`.
 4. **A name-only entry returns an empty suggestion panel** (audit §6 arm B,
    56/56 empty). Maximum reviewer effort, zero assistance.
-5. **The 177-group unreviewed backlog** in the review queue is untouched. The
-   26 here are a different population that only partly overlaps it.
+5. **The 168-group unreviewed backlog** in the review queue is untouched — 183
+   rows: 11 APPROVED, 4 REJECTED, 168 blank after this change (it was 177 blank
+   before). The 26 here are a different population that only partly overlaps it.
 
 ## The open decision
 
