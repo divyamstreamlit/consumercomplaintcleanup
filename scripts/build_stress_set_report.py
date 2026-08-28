@@ -5,11 +5,21 @@ rows and records, per row, not just what confidence came out but *which route
 produced it* -- so a reviewer ruling on a disagreement is ruling on the
 algorithm's actual behaviour rather than on a summary of it.
 
-    PYTHONPATH=. .venv/bin/python scripts/build_tierc_worksheet.py
+    PYTHONPATH=. .venv/bin/python scripts/build_stress_set_report.py
 
-Writes docs/tasks/STRESS_SET_ROW_REPORT.csv. See
-docs/tasks/TIERC_CONFIDENCE_RUBRIC_AND_ADJUDICATION.md for what the columns mean
-and what each finding_class asks of the reviewer.
+Writes docs/tasks/STRESS_SET_ROW_REPORT.csv, which is regenerable output, not
+source. docs/tasks/HANDOFF_2026-08-24.md is the docket that consumes it and
+says to regenerate after every item so the per-row evidence stays current;
+docs/tasks/STRESS_SET_DECISIONS.md explains how the set got its labels and what
+each finding_class asks of the reviewer.
+
+Regenerate only from a clean tree. This runs the live pipeline, so running it
+over uncommitted src/ changes bakes an uncommitted state into a tracked file.
+
+The set is not "Tier C" -- EVAL.md uses Tier C for the Effort metrics. The
+docstring this replaces named a `build_tierc_worksheet.py` and a
+`TIERC_CONFIDENCE_RUBRIC_AND_ADJUDICATION.md`; neither has ever existed in this
+repo's history.
 """
 
 import re
