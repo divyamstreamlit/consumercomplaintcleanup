@@ -156,6 +156,128 @@ html, body, [class*="css"] {
     letter-spacing: 0.06em;
     opacity: 0.65;
 }
+
+/* --- Two-pane review layout -------------------------------------------
+   The decision rail is the right-hand column of the review pane. It carries
+   an empty marker div so this rule can find that one column without styling
+   every other st.columns block on the page (metrics, nav, search results).
+
+   align-self keeps the column at its own content height instead of being
+   stretched to match the evidence column; a stretched flex item is exactly
+   as tall as its containing block and so has nowhere to travel, which is
+   the usual reason position:sticky silently does nothing inside Streamlit. */
+[data-testid="stColumn"]:has(.decision-rail-marker) {
+    position: sticky;
+    top: 0.75rem;
+    align-self: flex-start;
+}
+
+.rail-card {
+    border: 1px solid rgba(128, 128, 128, 0.28);
+    border-radius: 10px;
+    padding: 0.7rem 0.85rem;
+    margin-bottom: 0.5rem;
+}
+
+/* Streamlit's default rule spends ~2rem above and below each divider. Two of
+   them sit above the decision, which was enough on a 720px viewport to push
+   Confirm under the fold at the top of the page. */
+[data-testid="stMain"] hr {
+    margin-top: 0.7rem;
+    margin-bottom: 0.7rem;
+}
+
+/* The pick the reviewer is about to commit. Given a heavier border than the
+   complaint card above it because it is the one thing on screen that a
+   mis-click would get wrong. */
+.rail-card--active {
+    border-color: rgba(120, 170, 255, 0.55);
+    border-left-width: 3px;
+}
+
+.rail-card--empty {
+    border-style: dashed;
+    opacity: 0.7;
+}
+
+.rail-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    opacity: 0.55;
+    margin-bottom: 0.3rem;
+}
+
+.rail-name {
+    font-size: 1.02rem;
+    font-weight: 650;
+    line-height: 1.3;
+    word-break: break-word;
+}
+
+.rail-address {
+    font-size: 0.85rem;
+    opacity: 0.72;
+    margin-top: 0.15rem;
+    line-height: 1.35;
+    word-break: break-word;
+}
+
+.rail-position {
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    opacity: 0.5;
+    margin-bottom: 0.35rem;
+}
+
+/* --- Compact metric strip ---------------------------------------------
+   Three st.metric blocks cost ~100px of vertical space near the top of a
+   page whose real problem is height. Same three numbers, one line. */
+.metric-strip {
+    display: flex;
+    gap: 2.1rem;
+    align-items: baseline;
+    flex-wrap: wrap;
+    margin-bottom: 0.55rem;
+}
+
+.metric-item {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4rem;
+}
+
+.metric-value {
+    font-size: 1.45rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.metric-label {
+    font-size: 0.8rem;
+    opacity: 0.62;
+}
+
+/* Header chrome is trimmed so the decision clears the fold on a 720px
+   viewport. Streamlit's default h1 and container padding together cost about
+   100px at the top of a page whose whole problem is vertical budget. */
+/* Streamlit's header is 60px and absolutely positioned, so it overlays the
+   block container rather than displacing it: padding below ~3.75rem slides
+   the page title underneath the toolbar. This clears it and no more --
+   the default 6rem spends 96px on a page whose problem is vertical budget. */
+[data-testid="stMainBlockContainer"] {
+    padding-top: 4.2rem;
+}
+
+[data-testid="stMain"] h1 {
+    font-size: 1.95rem;
+    padding-top: 0;
+    padding-bottom: 0.3rem;
+    line-height: 1.2;
+}
 </style>
 """
 
@@ -307,102 +429,166 @@ def pick_source():
         return handle.read(), choice
 
 
-def decision_controls(row, reference_df, store, reviewer):
-    """The decision panel for one queued row."""
+def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1):
+    """The decision panel for one queued row, as two panes.
+
+    The left pane carries the evidence, the right pane carries the decision,
+    and the right pane is sticky (see CUSTOM_CSS). Before this split the page
+    ran to roughly 2100px for a single row: the reviewer scrolled past the
+    complaint to reach Confirm, so the decision was made from memory of a
+    business name that had left the screen. Everything needed to commit --
+    what the complaint said, what will be recorded, and the buttons -- now
+    stays in view while the candidate list scrolls beside it.
+    """
     key = row["row_key"]
     existing = store.get(key)
     context = review_context(REFERENCE_PATH)
     candidates = candidates_for_row(row, reference_df, context)
 
-    st.markdown(f'<div class="bucket-heading">{BUCKET_LABELS[row["review_bucket"]]}</div>', unsafe_allow_html=True)
-    render_entered(row)
-    st.info(explain_row(row, context))
+    evidence, rail = st.columns([2, 1], gap="large")
 
-    for lead in text_leads(row):
-        st.caption(lead)
+    with evidence:
+        st.markdown(f'<div class="bucket-heading">{BUCKET_LABELS[row["review_bucket"]]}</div>', unsafe_allow_html=True)
+        render_entered(row)
+        st.info(explain_row(row, context))
 
-    if branch_suggestions(row):
-        # Open by default: this is the queue's strongest signal (see the note in
-        # single_lookup), and one collapsed expander per queued row is a click
-        # the reviewer pays on every row to reach the answer most often correct.
-        with st.expander("Address-aware reviewer suggestions", expanded=True):
-            render_suggestions(row, show_heading=False)
+        for lead in text_leads(row):
+            st.caption(lead)
 
-    NONE_LABEL = "None of these — let me search"
-    options = [c.entity_id for c in candidates] + ["__none__"]
-    by_id = {c.entity_id: c for c in candidates}
+        if branch_suggestions(row):
+            # Open by default: this is the queue's strongest signal (see the note in
+            # single_lookup), and one collapsed expander per queued row is a click
+            # the reviewer pays on every row to reach the answer most often correct.
+            with st.expander("Address-aware reviewer suggestions", expanded=True):
+                render_suggestions(row, show_heading=False)
 
-    def label_for(option):
-        if option == "__none__":
-            return NONE_LABEL
-        candidate = by_id[option]
-        address = candidate.address or "no address on file"
-        return f"{candidate.name} — {address}  ·  {candidate.detail}"
+        NONE_LABEL = "None of these — let me search"
+        options = [c.entity_id for c in candidates] + ["__none__"]
+        by_id = {c.entity_id: c for c in candidates}
 
-    default_index = 0
-    if existing is not None and existing.entity_id in by_id:
-        default_index = options.index(existing.entity_id)
-    elif not candidates:
-        default_index = len(options) - 1
+        def label_for(option):
+            if option == "__none__":
+                return NONE_LABEL
+            candidate = by_id[option]
+            address = candidate.address or "no address on file"
+            return f"{candidate.name} — {address}  ·  {candidate.detail}"
 
-    if candidates:
-        chosen = st.radio(
-            "Which business is this?",
-            options,
-            index=default_index,
-            format_func=label_for,
-            key=f"choice-{key}",
-        )
-    else:
-        st.write("The tool found no candidates for this complaint.")
-        chosen = "__none__"
+        default_index = 0
+        if existing is not None and existing.entity_id in by_id:
+            default_index = options.index(existing.entity_id)
+        elif not candidates:
+            default_index = len(options) - 1
 
-    searched_id = ""
-    searched_name = ""
-    searched_address = ""
-    if chosen == "__none__":
-        query = st.text_input(
-            "Search the business registry by name", key=f"search-{key}",
-            placeholder="e.g. Compass Coffee",
-        )
-        if query:
-            hits = search_registry(query)
-            if hits:
-                labels = {
-                    entity_id: f"{name} — {address or 'no address on file'}"
-                    for entity_id, name, address, _score in hits
-                }
-                picked = st.radio(
-                    "Search results",
-                    ["__skip__"] + list(labels),
-                    format_func=lambda o: "None of these either" if o == "__skip__" else labels[o],
-                    key=f"searchpick-{key}",
-                )
-                if picked != "__skip__":
-                    searched_id = picked
-                    match = next(h for h in hits if h[0] == picked)
-                    searched_name, searched_address = match[1], match[2]
-            else:
-                st.caption("No registry entries came close to that name.")
+        if candidates:
+            chosen = st.radio(
+                "Which business is this?",
+                options,
+                index=default_index,
+                format_func=label_for,
+                key=f"choice-{key}",
+            )
+        else:
+            st.write("The tool found no candidates for this complaint.")
+            chosen = "__none__"
 
-    note = st.text_input(
-        "Note (optional)",
-        value=existing.note if existing else "",
-        key=f"note-{key}",
-        placeholder="Anything the next person should know",
-    )
+        searched_id = ""
+        searched_name = ""
+        searched_address = ""
+        if chosen == "__none__":
+            query = st.text_input(
+                "Search the business registry by name", key=f"search-{key}",
+                placeholder="e.g. Compass Coffee",
+            )
+            if query:
+                hits = search_registry(query)
+                if hits:
+                    labels = {
+                        entity_id: f"{name} — {address or 'no address on file'}"
+                        for entity_id, name, address, _score in hits
+                    }
+                    picked = st.radio(
+                        "Search results",
+                        ["__skip__"] + list(labels),
+                        format_func=lambda o: "None of these either" if o == "__skip__" else labels[o],
+                        key=f"searchpick-{key}",
+                    )
+                    if picked != "__skip__":
+                        searched_id = picked
+                        match = next(h for h in hits if h[0] == picked)
+                        searched_name, searched_address = match[1], match[2]
+                else:
+                    st.caption("No registry entries came close to that name.")
+
+        with st.expander("What the tool wrote for this row"):
+            st.dataframe(row.to_frame().T, hide_index=True, width="stretch")
 
     selected_id = searched_id if chosen == "__none__" else chosen
     selected_name = searched_name if chosen == "__none__" else by_id[chosen].name
     selected_address = searched_address if chosen == "__none__" else by_id[chosen].address
 
-    col_confirm, col_none, col_skip = st.columns([2, 1.4, 1])
-    with col_confirm:
-        # The button names the business it will record, so a mis-click is
-        # visible before it happens rather than after.
+    with rail:
+        # Empty by design: the sticky rule keys on this marker to find the
+        # decision column and leave every other column alone.
+        st.markdown('<div class="decision-rail-marker"></div>', unsafe_allow_html=True)
+
+        st.markdown(
+            f'<div class="rail-position">Row {cursor + 1} of {queue_len}</div>',
+            unsafe_allow_html=True,
+        )
+        nav_prev, nav_next = st.columns(2)
+        with nav_prev:
+            if st.button("← Prev", disabled=cursor == 0, key=f"prev-{key}", width="stretch"):
+                st.session_state.cursor = cursor - 1
+                st.rerun()
+        with nav_next:
+            if st.button("Next →", disabled=cursor >= queue_len - 1, key=f"next-{key}", width="stretch"):
+                st.session_state.cursor = cursor + 1
+                st.rerun()
+
+        # The complaint, repeated here. This is the point of the whole pane:
+        # the evidence column is long enough to scroll the complaint off the
+        # top, and it is what the decision is about.
+        st.markdown(
+            '<div class="rail-card">'
+            '<div class="rail-label">Complaint says</div>'
+            f'<div class="rail-name">{_safe(row.get("entered_business_name") or "(no name given)")}</div>'
+            f'<div class="rail-address">{_safe(row.get("entered_address") or "(no address given)")}</div>'
+            "</div>",
+            unsafe_allow_html=True,
+        )
+
+        # What Confirm would write, spelled out next to the button. The old
+        # layout carried this by naming the business in the button label; the
+        # rail is too narrow for a long name to survive that, so the card does
+        # the same job with room to render the address as well.
+        if selected_id:
+            st.markdown(
+                '<div class="rail-card rail-card--active">'
+                '<div class="rail-label">Will record</div>'
+                f'<div class="rail-name">{_safe(selected_name)}</div>'
+                f'<div class="rail-address">{_safe(selected_address or "no address on file")}</div>'
+                "</div>",
+                unsafe_allow_html=True,
+            )
+        else:
+            st.markdown(
+                '<div class="rail-card rail-card--empty">'
+                '<div class="rail-label">Will record</div>'
+                '<div class="rail-address">Nothing picked yet.</div>'
+                "</div>",
+                unsafe_allow_html=True,
+            )
+
+        note = st.text_input(
+            "Note (optional)",
+            value=existing.note if existing else "",
+            key=f"note-{key}",
+            placeholder="Anything the next person should know",
+        )
+
         disabled = not selected_id
-        label = f"Confirm: {selected_name}" if selected_id else "Confirm (pick one first)"
-        if st.button(label, type="primary", disabled=disabled, key=f"confirm-{key}"):
+        label = "Confirm" if selected_id else "Confirm (pick one first)"
+        if st.button(label, type="primary", disabled=disabled, key=f"confirm-{key}", width="stretch"):
             action = ACTION_CORRECT if chosen == "__none__" or (
                 candidates and by_id.get(chosen) and by_id[chosen].source not in ("withheld", "matched")
             ) else ACTION_ACCEPT
@@ -419,28 +605,28 @@ def decision_controls(row, reference_df, store, reviewer):
             )
             advance()
             st.rerun()
-    with col_none:
+
         none_action = ACTION_DISCARD if row["review_bucket"] == BUCKET_DISCARD else ACTION_UNRESOLVED
         none_label = "Dismiss — not a business" if none_action == ACTION_DISCARD else "No match in registry"
-        if st.button(none_label, key=f"nomatch-{key}"):
+        if st.button(none_label, key=f"nomatch-{key}", width="stretch"):
             store.record(
                 Decision(row_key=key, action=none_action, note=note, reviewer=reviewer)
             )
             advance()
             st.rerun()
-    with col_skip:
-        if st.button("Skip", key=f"skip-{key}"):
+
+        if st.button("Skip", key=f"skip-{key}", width="stretch"):
             advance()
             st.rerun()
 
-    if existing is not None:
-        st.success(
-            f"Recorded: {ACTION_LABELS[existing.action]}"
-            + (f" — {existing.name}" if existing.name else "")
-        )
-        if st.button("Undo this decision", key=f"undo-{key}"):
-            store.clear(key)
-            st.rerun()
+        if existing is not None:
+            st.success(
+                f"Recorded: {ACTION_LABELS[existing.action]}"
+                + (f" — {existing.name}" if existing.name else "")
+            )
+            if st.button("Undo this decision", key=f"undo-{key}", width="stretch"):
+                store.clear(key)
+                st.rerun()
 
 
 def advance():
@@ -486,10 +672,19 @@ def review_batch(reference_df, reviewer, use_embeddings, use_api):
     metrics = queue_metrics(result_df)
     decided, total = progress(result_df, store)
 
-    top = st.columns(3)
-    top[0].metric("Complaints", metrics["total"])
-    top[1].metric("Matched automatically", metrics["auto_matched"])
-    top[2].metric("Need a person", metrics["needs_review"])
+    # One line rather than three st.metric blocks. The page's problem is
+    # height, and these three numbers are orientation, not the work.
+    st.markdown(
+        '<div class="metric-strip">'
+        f'<div class="metric-item"><span class="metric-value">{metrics["total"]}</span>'
+        '<span class="metric-label">complaints</span></div>'
+        f'<div class="metric-item"><span class="metric-value">{metrics["auto_matched"]}</span>'
+        '<span class="metric-label">matched automatically</span></div>'
+        f'<div class="metric-item"><span class="metric-value">{metrics["needs_review"]}</span>'
+        '<span class="metric-label">need a person</span></div>'
+        "</div>",
+        unsafe_allow_html=True,
+    )
 
     if total:
         st.progress(decided / total, text=f"{decided} of {total} reviewed")
@@ -507,23 +702,12 @@ def review_batch(reference_df, reviewer, use_embeddings, use_api):
             st.success("You've made a decision on every row in this queue.")
 
         row = queue.iloc[cursor]
-        nav = st.columns([1, 1, 4])
-        with nav[0]:
-            if st.button("← Previous", disabled=cursor == 0):
-                st.session_state.cursor = cursor - 1
-                st.rerun()
-        with nav[1]:
-            if st.button("Next →", disabled=cursor >= len(queue) - 1):
-                st.session_state.cursor = cursor + 1
-                st.rerun()
-        nav[2].caption(f"Row {cursor + 1} of {len(queue)} in the queue")
-
         st.caption(BUCKET_BLURBS[row["review_bucket"]])
         st.divider()
-        decision_controls(row, reference_df, store, reviewer)
-
-        with st.expander("What the tool wrote for this row"):
-            st.dataframe(row.to_frame().T, hide_index=True, width="stretch")
+        # Row position, movement, and the raw-row dump all live inside the
+        # two panes now: navigation belongs beside the decision, not above a
+        # screen of evidence the reviewer has to scroll back up through.
+        decision_controls(row, reference_df, store, reviewer, cursor, len(queue))
 
         # Bulk sweep for the cheapest bucket. Gated behind an explicit
         # checkbox because it writes many decisions at once.
@@ -551,21 +735,23 @@ def review_batch(reference_df, reviewer, use_embeddings, use_api):
                     st.rerun()
 
     st.divider()
-    st.subheader("Export")
-    exported = apply_decisions(result_df, store, reference_df)
-    st.caption(
-        "The cleaned file keeps every original column, adds what the tool "
-        "suggested, and adds your decisions as `final_name`, `final_address`, "
-        "`final_entity_id` and `review_status`."
-    )
-    st.download_button(
-        "Download cleaned CSV",
-        exported.to_csv(index=False),
-        file_name=f"{os.path.splitext(source_name)[0]}_cleaned.csv",
-        mime="text/csv",
-        type="primary",
-    )
-    with st.expander("Preview the cleaned file"):
+    # Collapsed: export is a once-per-session action, but it was rendering at
+    # full height underneath every row the reviewer worked, adding a screen of
+    # scroll to each decision. One click away, and out of the way.
+    with st.expander("Export the cleaned file"):
+        exported = apply_decisions(result_df, store, reference_df)
+        st.caption(
+            "The cleaned file keeps every original column, adds what the tool "
+            "suggested, and adds your decisions as `final_name`, `final_address`, "
+            "`final_entity_id` and `review_status`."
+        )
+        st.download_button(
+            "Download cleaned CSV",
+            exported.to_csv(index=False),
+            file_name=f"{os.path.splitext(source_name)[0]}_cleaned.csv",
+            mime="text/csv",
+            type="primary",
+        )
         st.dataframe(exported, hide_index=True, width="stretch")
 
 
