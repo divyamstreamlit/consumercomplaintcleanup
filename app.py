@@ -191,7 +191,11 @@ html, body, [class*="css"] {
    complaint card above it because it is the one thing on screen that a
    mis-click would get wrong. */
 .rail-card--active {
-    border-color: rgba(120, 170, 255, 0.55);
+    /* Tracks primaryColor in .streamlit/config.toml. Stated at an opacity
+       that carries on both grounds: the earlier pale blue vanished against a
+       light background, and this card is the one the reviewer checks before
+       committing. */
+    border-color: rgba(31, 111, 178, 0.7);
     border-left-width: 3px;
 }
 

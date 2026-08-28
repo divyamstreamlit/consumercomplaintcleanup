@@ -1,0 +1,23 @@
+# Pinned rather than left to follow the OS: the reviewer's own machine was
+# rendering the queue in dark mode, and this tool is read for long stretches
+# against printed and PDF source material that is uniformly light.
+
+[theme]
+base = "light"
+
+# Off-white rather than pure white. A #FFFFFF page at full brightness is the
+# usual complaint after an hour of review work.
+backgroundColor = "#FCFCFB"
+secondaryBackgroundColor = "#EFEFEB"
+textColor = "#1C2024"
+
+# Blue, not Streamlit's default red. The primary colour lands on Confirm --
+# the button that commits a reviewer's decision -- and red reads there as a
+# warning about the action rather than as the ordinary way forward.
+primaryColor = "#1F6FB2"
+
+[server]
+headless = true
+
+[browser]
+gatherUsageStats = false
