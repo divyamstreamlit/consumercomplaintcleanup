@@ -102,6 +102,7 @@ Contains automated pytest unit and regression test suites protecting the entity 
 | `test_aliases.py` | Verifies business alias expansion for bare shorthand, trailing location qualifiers, punctuation variants, and word boundary constraints. | — |
 | `test_api_resolve.py` | Verifies Foursquare API search parsing, failure handling, caching, confidence capping at MEDIUM, and unparseable address lead generation. | — |
 | `test_app.py` | Protects reviewer app manual search, registry choice lookups, and batch review UI rendering from runtime errors. | — |
+| `test_build_approved_entity_group_mapping.py` | Protects the mapping builder's two-tier address guard: a differing street line is always refused, a differing unit only with a reviewer's acknowledgement token. | Every test asserts its own precondition against the real registry, so a registry edit fails the test rather than passing it vacuously. |
 | `test_clean_addresses.py` | Protects address normalization, cross-street and OCR correction, compass-letter street recovery, and intersection detection. | — |
 | `test_clean_names.py` | Protects name normalization, fuzzy match scoring, generic token identification, distinctive phrase rescues, and precomputed registry index ordering. | — |
 | `test_clustering.py` | Protects brand stem clustering, containment merges, generic street collision guards, location sub-clustering, and clustering determinism. | — |

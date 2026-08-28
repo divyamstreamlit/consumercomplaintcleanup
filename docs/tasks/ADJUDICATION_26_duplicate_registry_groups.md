@@ -198,6 +198,18 @@ be a measured no-op anyway: the third row ties and fail-closed declines.
    against licensed businesses, the BBL row is the more useful assertion.
    `proposed_canonical_entity_id` is a builder-generated column, not a review
    column, so it was left alone.
+
+   **Update, 2026-08-28 (scoreboard row 48).** The count "three groups" above
+   is now stale, and the second instance is one I authored by hand rather than
+   one the builder proposed. `GRPacaacc21270d` (MindFinders, one of the three
+   suite conflicts) names `D0f43cda281f3` — `MindFinders, Inc.`, *Certified
+   Business Enterprise (DSLBD)*, Suite 700 — as canonical over
+   `B9061e6ebaa48` — `MINDFINDERS, INC`, *General Business*, unit 550.
+   MEASURED by reading both rows out of `data/reference/dc_businesses.csv`.
+   By the reasoning in this same item the BBL row is the better canonical, so
+   the hand-authored rows reproduce the defect instead of avoiding it. Left as
+   written: changing it now would be a second item in one change, and the
+   choice is reversible — it is a single cell in a review CSV that recompiles.
 2. **The queue builder's address bucket is exact-standardized.** Making it
    range-aware would propose the 16 Group B pairs on its own, which is the
    principled fix for the split below — and a larger change than this task.
@@ -208,6 +220,39 @@ be a measured no-op anyway: the third row ties and fail-closed declines.
    `business_type` — is not shown. `src/suggestions.py`.
 4. **A name-only entry returns an empty suggestion panel** (audit §6 arm B,
    56/56 empty). Maximum reviewer effort, zero assistance.
+
+   **WITHDRAWN, 2026-08-28 (scoreboard row 48). This item is false as
+   written, and the first attempt to confirm it repeated the error.**
+
+   The "56/56 empty" figure was INHERITED from a terminal-only audit. Read
+   literally it reproduces: over all 486 synthetic rows with
+   `entered_address` blanked, and over 200 registry businesses submitted
+   under their own `registered_name` with no address, the `sugg_*` columns
+   are empty **486/486 and 200/200**. That measurement is worthless, because
+   `sugg_*` is not the panel. `src/pipeline.py:74-77` says so in the source:
+   *"`alt_*` is name-only fuzzy runner-ups, `sugg_*` is address-ranked
+   brand-family branches."* A family that ranks by address is empty without
+   an address **by construction**. Counting its blanks measures the design,
+   not a gap — catalogue genesis #3, counting events without joining them to
+   an outcome.
+
+   What the reviewer actually sees, measured through the two render paths:
+
+   * **Single lookup** (`render_alternates`, `app.py:886`) reads
+     `alt_name_2..3`. Empty on **1 of 486** blanked corpus rows (0.2%) and
+     **0 of 200** name-only registry rows. Confirmed live in the running app:
+     `CVS`, no address → `REVIEW` with two candidates listed under *Other
+     possible matches*.
+   * **Batch review** (`app.py:482`) builds its left-hand list from
+     `candidates_for_row`, independently of `sugg_*`. Of the 33 name-only
+     rows that land in `REVIEW`/`NO_MATCH`, **0 have no name candidates** and
+     **0 are empty on both sides**.
+
+   So "maximum reviewer effort, zero assistance" is not a state this pipeline
+   produces on name-only input. The residual true statement is much smaller
+   and belongs to item 3, not here: without an address the reviewer gets the
+   fuzzy name list but never the address-ranked branch list, so on a duplicate
+   pair they are choosing between rows the panel does not differentiate.
 5. **The 168-group unreviewed backlog** in the review queue is untouched — 183
    rows: 11 APPROVED, 4 REJECTED, 168 blank after this change (it was 177 blank
    before). The 26 here are a different population that only partly overlaps it.
