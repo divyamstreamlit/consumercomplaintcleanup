@@ -70,3 +70,13 @@ this decision. It is moved, without changing its assertions, into a diagnostic
 test that explicitly pins the current known defect. When a separately governed
 resolver fix lands, that test must be inverted and the change stated in its
 docstring; it must not simply be deleted.
+
+## Resolution — 2026-08-27
+
+The known defect is earned by the general paired-evidence challenger gate
+documented in `TASK_ROW_REGISTRY_CHALLENGER_DEMOTION.md`. The selected entity
+has typo-only name evidence plus mismatching house number and base street; the
+Trader Joe's competitor has exact distinctive-name overlap plus matching house
+number and base street, but a quadrant conflict. The pipeline now demotes to
+blank/REVIEW without redirecting, and the diagnostic test is inverted with its
+reason preserved. The governed Tier A result returns to 201/201.

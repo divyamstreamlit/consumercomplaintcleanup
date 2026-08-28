@@ -12,6 +12,7 @@ from src.disambiguate import (
     _significant_tokens,
     address_consistency_check,
     build_address_index,
+    build_exact_token_entity_index,
     build_overlap_index,
     build_phrase_index,
     build_registry_token_index,
@@ -19,11 +20,89 @@ from src.disambiguate import (
     conflicts_with_entered_address,
     disambiguate_by_address,
     find_colocated_businesses,
+    find_stronger_assignment_challenger,
     lacks_distinctive_name_evidence,
     precompute_overlap,
     suffix_conflict_shared_basename,
 )
 from src.entity_group_mapping import MappingEntry
+
+
+def _challenger_probe(reference_df, entered_name, entered_address, selected_entity_id):
+    doc_freq = token_document_frequency(reference_df)
+    registry_tokens = build_registry_token_index(reference_df)
+    reference_by_id = {
+        row.entity_id: row for row in reference_df.itertuples(index=False)
+    }
+    return find_stronger_assignment_challenger(
+        entered_name,
+        entered_address,
+        selected_entity_id,
+        doc_freq=doc_freq,
+        registry_tokens=registry_tokens,
+        exact_token_entity_index=build_exact_token_entity_index(registry_tokens),
+        reference_by_id=reference_by_id,
+        overlap_index=build_overlap_index(reference_df, doc_freq, registry_tokens),
+    )
+
+
+@pytest.fixture
+def challenger_reference_df():
+    return pd.DataFrame(
+        [
+            {
+                "entity_id": "WRONG",
+                "registered_name": "EAJ 1309 5TH STREET LLC",
+                "address_line1": "1309 5TH ST NE",
+                "city": "Washington", "state": "DC", "zip": 20002,
+            },
+            {
+                "entity_id": "BETTER",
+                "registered_name": "BRIGHTSTAR DENTAL EAST INC",
+                "address_line1": "1101 25TH ST NW",
+                "city": "Washington", "state": "DC", "zip": 20002,
+            },
+        ]
+    )
+
+
+def test_stronger_assignment_challenger_requires_paired_evidence(challenger_reference_df):
+    """A fuzzy-only wrong building loses to exact brand + matching premises.
+
+    The competitor's quadrant conflict deliberately remains: this proves the
+    helper supplies grounds to demote WRONG, not grounds to assign BETTER.
+    """
+    assert _challenger_probe(
+        challenger_reference_df,
+        "Brightstar Dental 25th NE",
+        "1101 25th St NE",
+        "WRONG",
+    ) == "BETTER"
+
+
+def test_stronger_assignment_challenger_refuses_weak_competitor_address(
+    challenger_reference_df,
+):
+    weak = challenger_reference_df.copy()
+    weak.loc[weak["entity_id"] == "BETTER", "address_line1"] = "1200 25TH ST NW"
+    assert _challenger_probe(
+        weak, "Brightstar Dental 25th NE", "1101 25th St NE", "WRONG"
+    ) is None
+
+
+def test_stronger_assignment_challenger_refuses_exact_selected_name(
+    challenger_reference_df,
+):
+    exact_selected = challenger_reference_df.copy()
+    exact_selected.loc[
+        exact_selected["entity_id"] == "WRONG", "registered_name"
+    ] = "BRIGHTSTAR DENTAL WEST"
+    assert _challenger_probe(
+        exact_selected,
+        "Brightstar Dental 25th NE",
+        "1101 25th St NE",
+        "WRONG",
+    ) is None
 
 
 @pytest.fixture

@@ -67,9 +67,9 @@ Run that for all four Tier A sets — `eval_dirty_cases_1`, `eval_dirty_cases_2`
 `eval_dirty_cases_3`, `adversarial_cases_codex_3_address_alternates`. The
 governed target is **201/201** (45, 45, 21, 90). After the authorised C122
 label correction in `EVAL.md` Block 6, the current implementation baseline is
-**200/201** (45, 44, 21, 90), with C122 the single recorded failure. Anything
-below 200 is a regression; reaching 201 requires earning C122 under its
-corrected blank/REVIEW target, not restoring the old label.
+The row-to-registry challenger gate now earns C122 under its corrected
+blank/REVIEW target, so the current implementation baseline is again
+**201/201**. Anything below 201 is a regression; never restore the old label.
 
 **`adversarial_cases_codex_4_address_alternates_50` is no longer counted** and
 is not a fifth set. All 50 of its rows are exact content duplicates of codex_3
@@ -87,7 +87,7 @@ reproduce it. It verifies only — it cannot edit an eval file.
 .venv/bin/python -m pytest -q
 ```
 
-Baseline **516 passed**. One pre-existing `ApprovedMappingLoadWarning` is
+Baseline **521 passed**. One pre-existing `ApprovedMappingLoadWarning` is
 expected and is not your fault.
 
 Then append a scoreboard row to `EVAL.md` (Rule 1) recording which rows changed

@@ -4,7 +4,11 @@ import pandas as pd
 import pytest
 
 from src.clean_names import token_document_frequency
-from src.disambiguate import _significant_tokens, build_registry_token_index
+from src.disambiguate import (
+    _significant_tokens,
+    build_exact_token_entity_index,
+    build_registry_token_index,
+)
 from src.suggestions import suggest_for_row
 
 
@@ -267,6 +271,59 @@ def test_precomputed_registry_tokens_match_the_built_in_path(
         registry_tokens=registry_tokens,
     )
     assert precomputed == baseline
+
+
+def test_exact_token_index_preserves_suggestion_results(
+    real_reference_df, real_doc_freq
+):
+    registry_tokens = build_registry_token_index(real_reference_df)
+    exact_index = build_exact_token_entity_index(registry_tokens)
+    reference_by_id = {
+        row.entity_id: row for row in real_reference_df.itertuples(index=False)
+    }
+    baseline = suggest_for_row(
+        "Tatte Vaker", "Wisconsin Ave SE", real_reference_df, real_doc_freq, limit=20
+    )
+    indexed = suggest_for_row(
+        "Tatte Vaker",
+        "Wisconsin Ave SE",
+        real_reference_df,
+        real_doc_freq,
+        limit=20,
+        registry_tokens=registry_tokens,
+        reference_by_id=reference_by_id,
+        exact_token_entity_index=exact_index,
+    )
+    assert indexed == baseline
+
+
+def test_exact_token_index_avoids_full_registry_token_scan(
+    real_reference_df, real_doc_freq
+):
+    registry_tokens = build_registry_token_index(real_reference_df)
+    exact_index = build_exact_token_entity_index(registry_tokens)
+    reference_by_id = {
+        row.entity_id: row for row in real_reference_df.itertuples(index=False)
+    }
+    expected = suggest_for_row(
+        "Tatte Vaker", "Wisconsin Ave SE", real_reference_df, real_doc_freq, limit=20
+    )
+
+    class NoScanRegistry(dict):
+        def items(self):
+            raise AssertionError("indexed suggestion path scanned every registry token set")
+
+    actual = suggest_for_row(
+        "Tatte Vaker",
+        "Wisconsin Ave SE",
+        real_reference_df,
+        real_doc_freq,
+        limit=20,
+        registry_tokens=NoScanRegistry(registry_tokens),
+        reference_by_id=reference_by_id,
+        exact_token_entity_index=exact_index,
+    )
+    assert actual == expected
 
 
 def test_precomputed_indexes_avoid_the_full_registry_scan(

@@ -1232,14 +1232,13 @@ def test_legitimate_fuzzy_matches_unaffected_by_unaccounted_token_guard(
     assert result["confidence"] == expected_confidence
 
 
-def test_c122_records_the_known_cross_ordinal_wrong_match_until_fixed():
-    """Block 6 corrected C122's label to blank/REVIEW without changing code.
+def test_c122_demotes_wrong_cross_ordinal_assignment_for_exact_challenger():
+    """C122 is REVIEW because both sides of the safety test are present.
 
-    This diagnostic pin deliberately records the current defect: fuzzy street
-    matching treats 25TH and 5TH as a match at 85.7, so an unrelated entity is
-    still returned. It is no longer classified as a legitimate fuzzy-match
-    control. The future C122 resolver fix must invert this assertion and say so
-    in its docstring; deleting the case would hide the new Tier A failure.
+    The selected landlord has typo-only name support plus mismatching house
+    number and base street. Trader Joe's has exact distinctive-name support and
+    matching number/street, but its quadrant conflicts, so the result is
+    demotion-only rather than automatic redirection.
     """
     reference_df = pd.read_csv("data/reference/dc_businesses.csv")
     complaints = pd.DataFrame(
@@ -1252,8 +1251,11 @@ def test_c122_records_the_known_cross_ordinal_wrong_match_until_fixed():
         ]
     )
     result = process_complaints(complaints, reference_df).iloc[0]
-    assert result["entity_id"] == "B251170df4f17"
-    assert result["confidence"] == "MEDIUM"
+    assert pd.isna(result["entity_id"]) or result["entity_id"] is None
+    assert result["confidence"] == "REVIEW"
+    assert result["suggested_entity_id"] == "B251170df4f17"
+    assert result["resolution_notes"] == "stronger_exact_challenger"
+    assert result["sugg_1_entity_id"] == "B304c8dad0426"
 
 
 def test_tatte_vaker_wrong_quadrant_stays_review():
@@ -1585,15 +1587,17 @@ def test_aliased_name_produces_identical_suggestions_through_both_paths():
 
 
 def test_process_complaints_accepts_precomputed_indexes(reference_df):
-    """process_complaints's eight once-per-run indexes are now optional
+    """process_complaints's once-per-run indexes are optional
     keyword-only params (build-if-None fallback), so process_complaints_
     clustered can build them once and hand them down instead of every one
-    of its two internal process_complaints() calls rebuilding all eight
+    of its two internal process_complaints() calls rebuilding every index
     from scratch. A caller supplying its own precomputed copies must get
     output identical to the default build-it-yourself path."""
     from src.clean_names import build_name_choices, token_document_frequency, token_name_index
     from src.disambiguate import (
         build_address_index,
+        build_exact_token_entity_index,
+        build_overlap_index,
         build_phrase_index,
         build_registry_token_index,
         build_street_suffix_index,
@@ -1615,6 +1619,8 @@ def test_process_complaints_accepts_precomputed_indexes(reference_df):
     name_choices = build_name_choices(reference_df)
     registry_tokens = build_registry_token_index(reference_df)
     phrase_index = build_phrase_index(name_index)
+    overlap_index = build_overlap_index(reference_df, doc_freq, registry_tokens)
+    exact_token_entity_index = build_exact_token_entity_index(registry_tokens)
     approved_mapping = load_approved_mapping(DEFAULT_MAPPING_PATH, reference_df)
 
     baseline = process_complaints(complaints, reference_df)
@@ -1629,7 +1635,9 @@ def test_process_complaints_accepts_precomputed_indexes(reference_df):
         name_choices=name_choices,
         registry_tokens=registry_tokens,
         phrase_index=phrase_index,
+        overlap_index=overlap_index,
         approved_mapping=approved_mapping,
+        exact_token_entity_index=exact_token_entity_index,
     )
     pd.testing.assert_frame_equal(baseline, precomputed)
 
@@ -1642,7 +1650,8 @@ def test_process_complaints_clustered_builds_each_index_exactly_once(reference_d
     process_complaints_clustered's own member-suggestion loop also built
     separately). Each builder must now run exactly once per
     process_complaints_clustered call, regardless of whether the spot-check
-    pass runs. build_overlap_index (PERF-5) is the ninth such builder."""
+    pass runs. The exact-token inversion added for challenger retrieval is the
+    newest such builder and must follow the same contract."""
     import src.pipeline as pipeline_module
 
     counts = {}
@@ -1655,6 +1664,7 @@ def test_process_complaints_clustered_builds_each_index_exactly_once(reference_d
         "build_registry_token_index",
         "build_phrase_index",
         "build_overlap_index",
+        "build_exact_token_entity_index",
         "load_approved_mapping",
     ):
         counts[fname] = 0

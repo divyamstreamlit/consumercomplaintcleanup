@@ -40,10 +40,12 @@ from src.disambiguate import (
     _base_street_relation,
     _direction_relation,
     _distinctive_overlap,
+    _exact_token_candidate_ids,
     _house_number_relation,
     _house_numbers,
     _significant_tokens,
     _street_line,
+    build_exact_token_entity_index,
     build_registry_token_index,
 )
 
@@ -121,6 +123,7 @@ def suggest_for_row(
     *,
     registry_tokens: Optional[dict] = None,
     reference_by_id: Optional[dict] = None,
+    exact_token_entity_index: Optional[dict] = None,
 ) -> list[BranchSuggestion]:
     """Up to `limit` deterministic, address-ranked branch suggestions.
 
@@ -129,14 +132,13 @@ def suggest_for_row(
     src.aliases itself, so the same expanded name reaches both the row-level
     and clustered paths.
 
-    `registry_tokens` (build_registry_token_index(), keyed by entity_id) and
-    `reference_by_id` let a caller hand down the two indexes it already built
-    for the resolver. The candidate scan walks registry_tokens because it needs
-    only entity_id/tokens for rejected rows; the full registry row is fetched
-    only after exact brand overlap survives. This preserves registry order but
-    avoids materialising all seven DataFrame columns for every registry row on
-    every REVIEW call. Both indexes have build-if-None fallbacks, so this stays
-    a drop-in for existing callers.
+    `registry_tokens` (build_registry_token_index(), keyed by entity_id),
+    `exact_token_entity_index`, and `reference_by_id` let a caller hand down
+    indexes it already built for the resolver. Exact-token retrieval narrows
+    the candidate set before the unchanged exact-brand admission check; the
+    full registry row is fetched only after admission. The scored results have
+    a total sort key, so indexed set iteration cannot affect output order. All
+    three indexes have build-if-None fallbacks for direct callers.
 
     CONTRACT: supplied indexes must come from the same reference_df and retain
     its entity order. They are not revalidated.
@@ -155,11 +157,17 @@ def suggest_for_row(
         reference_by_id = {
             row.entity_id: row for row in reference_df.itertuples(index=False)
         }
+    if exact_token_entity_index is None:
+        exact_token_entity_index = build_exact_token_entity_index(registry_tokens)
 
     entered_numbers = _house_numbers(entered_parsed.get("AddressNumber"))
 
     scored = []
-    for entity_id, ref_tokens in registry_tokens.items():
+    candidate_ids = _exact_token_candidate_ids(
+        input_tokens, doc_freq, exact_token_entity_index
+    )
+    for entity_id in candidate_ids:
+        ref_tokens = registry_tokens[entity_id]
         _, is_exact = _distinctive_overlap(input_tokens, ref_tokens, doc_freq)
         if not is_exact:
             continue

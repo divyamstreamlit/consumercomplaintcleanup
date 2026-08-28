@@ -192,6 +192,44 @@ def build_registry_token_index(reference_df) -> dict:
     }
 
 
+def build_exact_token_entity_index(registry_tokens: dict) -> dict[str, tuple[str, ...]]:
+    """Invert the registry token index for exact-brand candidate retrieval.
+
+    Keys use the same narrow possessive fold as ``_distinctive_overlap`` so
+    ``SHAW`` can retrieve a registry ``SHAW'S`` without broad apostrophe or
+    plural normalization. Values retain registry order and are immutable;
+    callers still re-run ``_distinctive_overlap`` before admitting a row, so
+    this index is a retrieval accelerator rather than a new matching rule.
+    """
+    inverted: dict[str, list[str]] = {}
+    for entity_id, tokens in registry_tokens.items():
+        for token in tokens:
+            key = _strip_trailing_possessive(token)
+            inverted.setdefault(key, []).append(entity_id)
+    return {token: tuple(entity_ids) for token, entity_ids in inverted.items()}
+
+
+def _exact_token_candidate_ids(
+    input_tokens: set,
+    doc_freq: dict,
+    exact_token_entity_index: dict[str, tuple[str, ...]],
+) -> set[str]:
+    """Retrieve every row that could pass exact distinctive-token admission.
+
+    Generic-only input tokens are skipped before lookup. Check both the
+    literal token and its possessive-folded form because ``_distinctive_overlap``
+    treats either as potential evidence; the definitive admission check still
+    happens at the caller.
+    """
+    candidate_ids: set[str] = set()
+    for token in input_tokens:
+        folded = _strip_trailing_possessive(token)
+        if is_generic_token(token, doc_freq) and is_generic_token(folded, doc_freq):
+            continue
+        candidate_ids.update(exact_token_entity_index.get(folded, ()))
+    return candidate_ids
+
+
 class OverlapTokens(NamedTuple):
     """A token set plus the two sets _distinctive_overlap derives from it.
 
@@ -495,6 +533,97 @@ def _reviewer_categorical_address_rank(
         _BASE_STREET_RANK[_base_street_relation(entered_parsed, ref_parsed)],
         _DIRECTION_RANK[_direction_relation(entered_parsed, ref_parsed)],
     )
+
+
+def find_stronger_assignment_challenger(
+    entered_name: str,
+    entered_address: str,
+    selected_entity_id: str,
+    *,
+    doc_freq: dict,
+    registry_tokens: dict,
+    exact_token_entity_index: dict[str, tuple[str, ...]],
+    reference_by_id: dict,
+    overlap_index: Optional[dict] = None,
+) -> Optional[str]:
+    """Return a better-supported competitor that makes an assignment unsafe.
+
+    This is a demotion gate, not an alternate resolver. Both halves must be
+    established independently:
+
+    * evidence against the selected entity: its name support is typo-only,
+      its house number mismatches, and its base street does not match; and
+    * evidence for a competitor: exact distinctive-name overlap plus a matching
+      house number and base street (direction may still conflict, which is why
+      the caller must REVIEW rather than redirect).
+
+    Candidate discovery uses the once-per-run inverted token index and then
+    re-runs the existing exact-overlap predicate. No registry scan and no new
+    blended score are involved. When several competitors qualify, the existing
+    categorical reviewer rank and entity id make the diagnostic choice stable;
+    the chosen id is provenance only and is never assigned automatically.
+    """
+    input_tokens = _significant_tokens(entered_name)
+    selected_tokens = registry_tokens.get(selected_entity_id)
+    selected_row = reference_by_id.get(selected_entity_id)
+    if not input_tokens or selected_tokens is None or selected_row is None:
+        return None
+
+    input_pre = precompute_overlap(input_tokens, doc_freq)
+    selected_pre = overlap_index.get(selected_entity_id) if overlap_index else None
+    _, selected_is_exact = _distinctive_overlap(
+        input_tokens,
+        selected_tokens,
+        doc_freq,
+        input_pre=input_pre,
+        ref_pre=selected_pre,
+    )
+    if selected_is_exact:
+        return None
+
+    entered_parsed = parse_address(entered_address)
+    selected_parsed = parse_address(selected_row.address_line1)
+    entered_numbers = _house_numbers(entered_parsed.get("AddressNumber"))
+    selected_numbers = _house_numbers(selected_parsed.get("AddressNumber"))
+    if _house_number_relation(entered_numbers, selected_numbers) != "mismatch":
+        return None
+    if _base_street_relation(entered_parsed, selected_parsed) != "none":
+        return None
+
+    qualifying: list[tuple[tuple[int, int, int], str]] = []
+    for entity_id in _exact_token_candidate_ids(
+        input_tokens, doc_freq, exact_token_entity_index
+    ):
+        if entity_id == selected_entity_id:
+            continue
+        ref_tokens = registry_tokens.get(entity_id)
+        row = reference_by_id.get(entity_id)
+        if ref_tokens is None or row is None:
+            continue
+        ref_pre = overlap_index.get(entity_id) if overlap_index else None
+        _, is_exact = _distinctive_overlap(
+            input_tokens,
+            ref_tokens,
+            doc_freq,
+            input_pre=input_pre,
+            ref_pre=ref_pre,
+        )
+        if not is_exact:
+            continue
+
+        ref_parsed = parse_address(row.address_line1)
+        ref_numbers = _house_numbers(ref_parsed.get("AddressNumber"))
+        if _house_number_relation(entered_numbers, ref_numbers) != "match":
+            continue
+        if _base_street_relation(entered_parsed, ref_parsed) not in ("name", "name_type"):
+            continue
+        qualifying.append(
+            (_reviewer_categorical_address_rank(entered_parsed, ref_parsed), entity_id)
+        )
+
+    if not qualifying:
+        return None
+    return min(qualifying)[1]
 
 
 def _directional_conflict(entered_parsed: dict, ref_parsed: dict) -> bool:

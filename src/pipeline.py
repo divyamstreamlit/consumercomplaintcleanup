@@ -50,6 +50,7 @@ from src.disambiguate import (
     _is_exact_name_identity,
     address_consistency_check,
     build_address_index,
+    build_exact_token_entity_index,
     build_overlap_index,
     build_phrase_index,
     build_registry_token_index,
@@ -57,6 +58,7 @@ from src.disambiguate import (
     conflicts_with_entered_address,
     disambiguate_by_address,
     find_colocated_businesses,
+    find_stronger_assignment_challenger,
     lacks_distinctive_name_evidence,
     references_known_brand,
 )
@@ -115,6 +117,7 @@ def process_complaints(
     phrase_index: Optional[dict] = None,
     overlap_index: Optional[dict] = None,
     approved_mapping: Optional[dict] = None,
+    exact_token_entity_index: Optional[dict] = None,
 ) -> pd.DataFrame:
     entity_ids = []
     suggested_entity_ids = []
@@ -129,7 +132,7 @@ def process_complaints(
     alt_columns.update({f"alt_entity_id_{i}": [] for i in range(2, NUM_ALTERNATES + 1)})
     sugg_columns = _empty_suggestion_columns()
 
-    # All eight indexes below are pure functions of reference_df (and, for
+    # All indexes below are pure functions of reference_df (and, for
     # approved_mapping, mapping_path) -- they don't change during a run, so a
     # caller that already built them (process_complaints_clustered, which
     # calls this function twice against the same reference_df/mapping_path)
@@ -178,6 +181,10 @@ def process_complaints(
         # non-generic token sets disambiguate_by_address's Step 1 scan needs.
         # Pure function of registry_tokens/doc_freq, both already once-per-run.
         overlap_index = build_overlap_index(reference_df, doc_freq, registry_tokens)
+    if exact_token_entity_index is None:
+        # Shared by the assignment-safety check and reviewer suggestions. One
+        # once-per-run inversion replaces a fresh registry candidate scan.
+        exact_token_entity_index = build_exact_token_entity_index(registry_tokens)
     if approved_mapping is None:
         # Reviewer-approved entity-group mapping (src/entity_group_mapping.py):
         # consulted only as disambiguate_by_address's last-resort address-tie
@@ -317,6 +324,29 @@ def process_complaints(
             else:
                 full_ref_addr = f"{ref_row.address_line1}, {ref_row.city}, {ref_row.state} {ref_row.zip}"
                 suggested_address = standardize_address(parse_address(full_ref_addr))
+
+        # Demote only when the selected entity is contradicted AND a different
+        # registry entity is independently supported. The challenger can still
+        # carry a quadrant conflict, so it is surfaced for review and is never
+        # assigned automatically.
+        if entity_id is not None and confidence in ("HIGH", "MEDIUM"):
+            challenger_id = find_stronger_assignment_challenger(
+                lookup_name,
+                row.entered_address,
+                entity_id,
+                doc_freq=doc_freq,
+                registry_tokens=registry_tokens,
+                exact_token_entity_index=exact_token_entity_index,
+                reference_by_id=reference_by_id,
+                overlap_index=overlap_index,
+            )
+            if challenger_id is not None:
+                suggested_entity_id = entity_id
+                entity_id = None
+                resolution_note = "stronger_exact_challenger"
+                suggested_name = normalize_name(row.entered_business_name)
+                suggested_address = standardize_address(parse_address(row.entered_address))
+                confidence = "REVIEW"
 
         # Safety net: an intersection/cross-street address ("corner of M and
         # 33rd NW", "... between 8th and 9th", "... at 3rd") can't confirm an
@@ -574,6 +604,7 @@ def process_complaints(
                 limit=NUM_SUGGESTIONS,
                 registry_tokens=registry_tokens,
                 reference_by_id=reference_by_id,
+                exact_token_entity_index=exact_token_entity_index,
             )
             if confidence == "REVIEW"
             else []
@@ -687,7 +718,7 @@ def process_complaints_clustered(
     # Once-per-run indexes, built exactly once here and threaded into both of
     # this function's internal process_complaints() calls below (and reused
     # again for this function's own member-suggestion loop in Step 5) instead
-    # of each call rebuilding all eight from scratch against the same
+    # of each call rebuilding every index from scratch against the same
     # reference_df/mapping_path. process_complaints() still falls back to
     # building its own copy of any of these when not supplied, so this is
     # purely a redundant-work fix, not a behavior change -- see the same
@@ -701,6 +732,7 @@ def process_complaints_clustered(
     registry_tokens = build_registry_token_index(reference_df)
     phrase_index = build_phrase_index(name_index)
     overlap_index = build_overlap_index(reference_df, doc_freq, registry_tokens)
+    exact_token_entity_index = build_exact_token_entity_index(registry_tokens)
     approved_mapping = load_approved_mapping(mapping_path, reference_df)
 
     # Step 3: Batch resolve representatives in one pass
@@ -725,6 +757,7 @@ def process_complaints_clustered(
         phrase_index=phrase_index,
         overlap_index=overlap_index,
         approved_mapping=approved_mapping,
+        exact_token_entity_index=exact_token_entity_index,
     )
     rep_res_map = {rep_keys[i]: rep_res_df.iloc[i].to_dict() for i in range(len(rep_keys))}
 
@@ -772,6 +805,7 @@ def process_complaints_clustered(
             phrase_index=phrase_index,
             overlap_index=overlap_index,
             approved_mapping=approved_mapping,
+            exact_token_entity_index=exact_token_entity_index,
         )
         # Positional, not index-based: sample_row_to_key is a plain list built
         # in the same order sample_rows_data was appended, so it must be
@@ -839,6 +873,7 @@ def process_complaints_clustered(
                     limit=NUM_SUGGESTIONS,
                     registry_tokens=registry_tokens,
                     reference_by_id=reference_by_id,
+                    exact_token_entity_index=exact_token_entity_index,
                 )
             else:
                 member_suggestions = []
