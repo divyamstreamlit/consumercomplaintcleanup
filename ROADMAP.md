@@ -48,8 +48,10 @@ thresholds** that are still marked "placeholders pending empirical tuning".
 does exist: `.github/workflows/eval.yml` (added 2026-08-24) defines a CI job
 over the four counted Tier A suites. It never fires, though — this repo has
 no git remote — so the gate that actually enforces Rule 1 is the local
-`.githooks/pre-push`, which reproduces `516 passed` and Tier A `201/201`
-before allowing a push (`docs/CODEMAP.md`, `AGENTS.md`). On the second item,
+`.githooks/pre-push`, which reproduces `516 passed` and enforces the Tier A
+target of `201/201` before allowing a push (`docs/CODEMAP.md`, `AGENTS.md`).
+After the authorised C122 correction, the current implementation is 200/201
+and the hook intentionally blocks until that row is earned. On the second item,
 `src/config.py`'s docstring (STATUS 2026-08-15) already retired the
 "placeholders pending empirical tuning" framing: with the registry frozen at
 18,048 rows the measured margins are wide and the values are documented as
@@ -355,30 +357,29 @@ constant alone. What is unknown is the behaviour of any neighbouring value,
 and nothing in the repo would warn you. Treat 85 as load-bearing and
 un-instrumented — not as tuned.
 
-**Should `C122`'s label stand?** *Raised 2026-08-24, owner: you.*
-`data/synthetic/eval_dirty_cases_2.csv` expects `Trader Joe's 25th NE` @
-`1101 25th St NE` to resolve to `B251170df4f17` (`EAJ 1309 5TH STREET LLC.` @
-`1309 5TH ST NE`) at `MEDIUM` — a different street **and** a different house
-number. The code produces exactly that today, so the row passes. Flipping it
-to blank/`REVIEW` is defensible on the face of the address pair alone, but it
-is the **mirror image of the `C028` relabel** (scoreboard row 20): that one
-made a *failing* row pass, this one would make a *passing* row fail — and both
-fixes that would have made the code emit `REVIEW` here (RESOLVE-5, RESOLVE-6)
-were measured and rejected as net-harmful. So the flip buys honesty at the
-price of a standing Tier A failure with no remedy in hand, and 251/251 would
-become 250/251 indefinitely. Not urgent, and **not to be reached for as a
-lever by any future fix.** Rule 2 puts the decision with the label owner; row
-20 is the procedure, including reporting the number against both labels.
+**Should `C122`'s label stand?** **Decided 2026-08-27: no.** The owner
+authorized blank / `REVIEW`; `EVAL.md` Block 6 and scoreboard row 40 record the
+protected edit and its deliberately red post-label baseline. The detailed
+decision is `docs/tasks/TASK_C122_governance_decision.md`.
 
-**Note, 2026-08-27 — the arithmetic above is stale, the question is not.**
-Tier A's denominator moved from 251 (five CSVs) to 201 (four CSVs) under
-`EVAL.md` Block 5 (2026-08-24), which stopped counting
-`adversarial_cases_codex_4_address_alternates_50` as a fifth set (its 50 rows
-are exact content duplicates of `adversarial_cases_codex_3` rows). `C122`
-still sits in `eval_dirty_cases_2`, one of the four counted suites, so the
-question stands unchanged — but flipping the label today would move current
-Tier A from **201/201 to 200/201**, not 251/251 to 250/251. See `AGENTS.md`
-for the current baseline.
+The old label expected `Trader Joe's 25th NE` @ `1101 25th St NE` to resolve
+to `B251170df4f17` (`EAJ 1309 5TH STREET LLC.` @ `1309 5TH ST NE`) at
+`MEDIUM` — a different business, house number, and street. The registry also
+contains `TRADER JOE'S EAST INC.` at `1101 25TH ST NW`, agreeing on the name,
+number, and street while conflicting on quadrant. That evidence supports
+ambiguity and REVIEW, not the unrelated 5th Street entity.
+
+This is the **mirror image of the `C028` relabel** (scoreboard row 20): that
+correction made a failing row pass, while this correction intentionally makes a
+passing row fail. On identical code, current Tier A moves **201/201 → 200/201**
+under the corrected target. The benchmark must describe desired safe behavior,
+not preserve a wrong attribution to keep its score green.
+
+The correction does **not** revive either rejected broad fix (RESOLVE-5 or
+RESOLVE-6); both had measured population-level costs beyond C122. A future
+resolver fix starts from Block 6 and must earn C122 without moving another
+governed row. The denominator is 201 rather than the historical 251 because
+Block 5 stopped double-counting the 50 duplicate codex-4 rows.
 
 *(The `entity_id` re-key was raised here and done the same day — see Closed.)*
 

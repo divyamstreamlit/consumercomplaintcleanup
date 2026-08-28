@@ -1209,7 +1209,6 @@ def test_tatte_vaker_own_exact_house_number_still_resolves_high():
         ("Targett", "3100 14th St NW", "B446616511d6c", "HIGH"),
         ("Starbcuks", "1501 Connecticut Ave NW", "B52e1bf275c90", "HIGH"),
         ("Grubbs Pharmacy", "326 E Capitol St NE", "D81f452a5e366", "HIGH"),
-        ("Trader Joe's 25th NE", "1101 25th St NE", "B251170df4f17", "MEDIUM"),
     ],
 )
 def test_legitimate_fuzzy_matches_unaffected_by_unaccounted_token_guard(
@@ -1217,9 +1216,7 @@ def test_legitimate_fuzzy_matches_unaffected_by_unaccounted_token_guard(
 ):
     """Legitimate fuzzy/typo-tolerant matches (single-typo brand names whose
     candidate fully accounts for every known entered token, per the guard's
-    own helper) must resolve exactly as before the guard was added --
-    including C122 (Trader Joe's), a fuzzy-only MEDIUM winner the guard must
-    not touch since it only ever gates HIGH."""
+    own helper) must resolve exactly as before the guard was added."""
     reference_df = pd.read_csv("data/reference/dc_businesses.csv")
     complaints = pd.DataFrame(
         [
@@ -1233,6 +1230,30 @@ def test_legitimate_fuzzy_matches_unaffected_by_unaccounted_token_guard(
     result = process_complaints(complaints, reference_df).iloc[0]
     assert result["entity_id"] == expected_entity_id
     assert result["confidence"] == expected_confidence
+
+
+def test_c122_records_the_known_cross_ordinal_wrong_match_until_fixed():
+    """Block 6 corrected C122's label to blank/REVIEW without changing code.
+
+    This diagnostic pin deliberately records the current defect: fuzzy street
+    matching treats 25TH and 5TH as a match at 85.7, so an unrelated entity is
+    still returned. It is no longer classified as a legitimate fuzzy-match
+    control. The future C122 resolver fix must invert this assertion and say so
+    in its docstring; deleting the case would hide the new Tier A failure.
+    """
+    reference_df = pd.read_csv("data/reference/dc_businesses.csv")
+    complaints = pd.DataFrame(
+        [
+            {
+                "complaint_id": "C122",
+                "entered_business_name": "Trader Joe's 25th NE",
+                "entered_address": "1101 25th St NE",
+            }
+        ]
+    )
+    result = process_complaints(complaints, reference_df).iloc[0]
+    assert result["entity_id"] == "B251170df4f17"
+    assert result["confidence"] == "MEDIUM"
 
 
 def test_tatte_vaker_wrong_quadrant_stays_review():

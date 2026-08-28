@@ -6,10 +6,11 @@
 # repo has no git remote, so GitHub Actions never fires -- the workflow is
 # aspirational until one exists. This hook is the gate that actually runs.
 #
-# It blocks a push whose working tree does not reproduce the recorded baseline:
+# It blocks a push whose working tree does not meet the governed target:
 #
 #     pytest            516 passed
-#     Tier A            201/201  across four suites (45, 45, 21, 90)
+#     Tier A target     201/201  across four suites (45, 45, 21, 90)
+#     current code      200/201  (C122 is the Block 6 known failure)
 #
 # adversarial_cases_codex_4 is deliberately not scored -- all 50 of its rows are
 # exact content duplicates of codex_3 rows (EVAL.md Block 5, and
@@ -100,7 +101,7 @@ for path, expected in SUITES:
 print(f"  Tier A total: {total}/201")
 if failed or total != 201:
     print()
-    print("  BLOCKED -- Tier A does not reproduce the 201/201 baseline.")
+    print("  BLOCKED -- Tier A does not meet the governed 201/201 target.")
     print("  Rule 4: report which rows changed decision, not just the total.")
     print("  If this change is a deliberate, explained baseline move:")
     print("      OAG_EVAL_BASELINE_MOVED=1 git push ...")

@@ -65,8 +65,11 @@ PYTHONPATH=. .venv/bin/python scripts/eval_against_labels.py --labels data/synth
 
 Run that for all four Tier A sets — `eval_dirty_cases_1`, `eval_dirty_cases_2`,
 `eval_dirty_cases_3`, `adversarial_cases_codex_3_address_alternates`. The
-current baseline is **201/201** (45, 45, 21, 90). Anything below that is a
-regression and needs a per-row diff (Rule 4), not a headline number.
+governed target is **201/201** (45, 45, 21, 90). After the authorised C122
+label correction in `EVAL.md` Block 6, the current implementation baseline is
+**200/201** (45, 44, 21, 90), with C122 the single recorded failure. Anything
+below 200 is a regression; reaching 201 requires earning C122 under its
+corrected blank/REVIEW target, not restoring the old label.
 
 **`adversarial_cases_codex_4_address_alternates_50` is no longer counted** and
 is not a fifth set. All 50 of its rows are exact content duplicates of codex_3

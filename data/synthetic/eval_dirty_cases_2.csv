@@ -20,7 +20,7 @@ C118,AcqiuCore Consulting LLC,451 15th St NE,D69e7c4e47683,HIGH,transposed_lette
 C119,Iconci Plumbing LLC,1919 11th St NW,Dab405741b05e,HIGH,transposed_letters
 C120,Distrct Electrcal Servces,1100 New Jersey Ave SE,,REVIEW,missing_letters
 C121,Safeway 1701 Corcoran SE,1701 Corcoran St SE,,REVIEW,quadrant_swap_ambiguous
-C122,Trader Joe's 25th NE,1101 25th St NE,B251170df4f17,MEDIUM,quadrant_swap_ambiguous
+C122,Trader Joe's 25th NE,1101 25th St NE,,REVIEW,quadrant_swap_ambiguous
 C123,Target 3100 14th NE,3100 14th St NE,,REVIEW,quadrant_swap_ambiguous
 C124,Home Depot 901 Rhode Island NW,901 Rhode Island Ave NW,,REVIEW,quadrant_swap_ambiguous
 C125,AH Jordan Plumbing,1818 New York Ave NE,Dd2d45159b864,MEDIUM,missing_unit_number
