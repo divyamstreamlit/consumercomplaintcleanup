@@ -73,18 +73,21 @@ def batch_app():
     return at
 
 
-def test_review_row_shows_suggestion_name_in_rendered_markdown(batch_app):
-    """Test 15: the suggestion name reaches the page for a REVIEW row."""
+def test_review_row_shows_suggestion_name_in_separate_picker(batch_app):
+    """Test 15: address-aware branches reach their dedicated REVIEW picker."""
     batch_app.session_state["cursor"] = 0
     batch_app.run()
-    texts = [m.value for m in batch_app.markdown]
-    assert any("Tatte Bakery" in t and 'class="sugg-row"' in t for t in texts)
+    suggestion_radios = [r for r in batch_app.radio if r.label == "Address-aware suggestion"]
+    assert len(suggestion_radios) == 1
+    assert any("Tatte Bakery" in option for option in suggestion_radios[0].options)
+    assert suggestion_radios[0].value is None
 
 
-def test_review_row_radio_never_gains_a_suggestion_option(batch_app):
-    """Test 16: guards the preselection failure mode (Risk 2). The candidate
-    radio's option count must match candidates_for_row exactly, and its
-    default selection must still be the first *candidate*, not a suggestion.
+def test_review_row_pickers_are_separate_and_neither_is_preselected(batch_app):
+    """Test 16: suggestions may be picked only by an explicit reviewer action.
+
+    Name matches and address-aware suggestions occupy separate radios; neither
+    may acquire a default answer merely because it appears first in its list.
     """
     from src.pipeline import process_complaints
     from src.review import ReviewContext, add_review_columns, branch_suggestions, candidates_for_row
@@ -103,12 +106,14 @@ def test_review_row_radio_never_gains_a_suggestion_option(batch_app):
     suggestion_only_ids = {s.entity_id for s in suggestions} - {c.entity_id for c in candidates}
     assert suggestion_only_ids, "fixture must exercise at least one suggestion absent from candidates"
 
-    decision_radios = [r for r in batch_app.radio if r.label == "Which business is this?"]
-    assert len(decision_radios) == 1
-    radio = decision_radios[0]
-
-    assert len(radio.options) == len(candidates) + 1
-    assert radio.value == candidates[0].entity_id, "default selection must still be the first candidate"
+    name_radios = [r for r in batch_app.radio if r.label == "Name match"]
+    suggestion_radios = [r for r in batch_app.radio if r.label == "Address-aware suggestion"]
+    assert len(name_radios) == 1
+    assert len(suggestion_radios) == 1
+    assert len(name_radios[0].options) == len(candidates) + 1
+    assert len(suggestion_radios[0].options) == len(suggestions)
+    assert name_radios[0].value is None
+    assert suggestion_radios[0].value is None
 
 
 def test_verify_bucket_row_has_no_suggestion_section(batch_app):
