@@ -126,6 +126,6 @@ unmoved at **456 passed**. `scripts/diagnose_ordinal_collision.py` is the
 reusable probe going forward, in the same family as
 `scripts/diagnose_quadrant_flip.py`.
 
-See also `docs/tasks/TASK_RESOLVE6_ordinal_collision_MEASUREMENT.md` — an
+See also `docs/tasks/closed/TASK_RESOLVE6_ordinal_collision_MEASUREMENT.md` — an
 independent verification of this same finding, produced while this brief was
 in progress, reaching the same numbers by the same method.
