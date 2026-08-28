@@ -1,11 +1,12 @@
-# Tier B duplicate-identity labels — governance question (OPEN)
+# Tier B duplicate-identity labels — governance decision
 
-**Status: OPEN. No decision has been made and no authorization has been
-requested or granted.** Nothing in `data/eval/`, `EVAL.md`, `src/`, or
-`data/reference/` was changed to write this document; it is the write-up of a
-question raised by the read-only duplicate-registry identity audit
-(2026-08-28), and it exists so the question is decidable without re-running
-that audit.
+**Status: DECIDED 2026-08-28 — Option 3. See §10.** The document is kept in
+its original interrogative form below, including the options that were not
+chosen, because a decision record that deletes the alternatives cannot be
+audited. It was written before the decision, as the write-up of a question
+raised by the read-only duplicate-registry identity audit (2026-08-28); at that
+time nothing in `data/eval/`, `EVAL.md`, `src/`, or `data/reference/` had been
+changed.
 
 **The question, in one sentence:** four frozen Tier B label rows demand that the
 resolver distinguish two registry entities that are identical after
@@ -226,3 +227,45 @@ read-only diagnosis that nonetheless earned a row, and row 29 records that rows
 20 and `EVAL.md:1208` genuinely disagree about whether such a session should get
 one. Flagged here rather than decided: if the owner wants this on the record,
 row 37 is the shape it should take.
+
+
+---
+
+## 10. Resolution — 2026-08-28
+
+**Decision: Option 3.** The owner, Divyam Sharma, repository author and label
+owner, read this document and instructed: *"blank the four labels."* The
+authorization was given in-session and confirmed before any protected file was
+touched.
+
+`data/eval/cluster_labels_v1.csv` now carries a blank `true_location_entity_id`
+on R00838, R00839, R00980, and R00981. `true_brand_id`, `entered_name`,
+`entered_address`, and `source` are unchanged on all four, and no other row or
+column moved.
+
+Recorded in `EVAL.md` **Block 7 / scoreboard row 46**, which opens a new block
+per Rule 5. Measured outcome, with both directions apart:
+
+- **Location accuracy 90.72% → 90.97% of 1,594** (`registry_derived`
+  91.84% → 92.11%; `synthetic` 73.47% unchanged). Four rows move wrong →
+  correct; none moves the other way.
+- **Every brand-tier number unchanged** (0.47% / 0.98% / 98.03% / 9), because
+  `true_brand_id` was not touched.
+- **No pipeline output changed.** One clustered output file was scored twice,
+  once under each form of the label file, so the delta is the labels alone.
+- **Tier A 201/201** and **pytest 533 passed**, re-run after the edit.
+- **One health signal's population moved and is reported, not absorbed:**
+  `brand_only_attach` selects blank-location rows, so its denominator goes
+  **98 → 102** at an unchanged 100.00% rate. The four rows are not
+  address-less, so that bucket now includes four rows that do not match its
+  documented shape.
+
+The pre-edit label file was copied outside the repository before the edit and
+scored first — `sha256 85ce987a0af52d842de9693814be4330f087b13812de72c7e59e9592681f2d77` —
+so both forms are on the record, as Block 6 did for C122.
+
+**What Option 3 gives up, restated here so it is not lost:** four rows stop
+testing something. §5 named this as the honest cost and named Option 1 as the
+defensible way to avoid it. The finding those rows encoded — that the registry
+contains duplicate identities the resolver cannot see past — survives in §2 of
+this document, in row 46's notes, and in the 2026-08-28 audit.
