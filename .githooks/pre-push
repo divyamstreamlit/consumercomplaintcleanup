@@ -8,7 +8,7 @@
 #
 # It blocks a push whose working tree does not meet the governed target:
 #
-#     pytest            521 passed
+#     pytest            526 passed
 #     Tier A target     201/201  across four suites (45, 45, 21, 90)
 #     current code      201/201  (C122 earned by challenger demotion)
 #
@@ -53,11 +53,11 @@ if ! "$PY" -m pytest -q >/tmp/oag_pre_push_pytest.log 2>&1; then
     echo "  BLOCKED -- pytest is not green."
     tail -15 /tmp/oag_pre_push_pytest.log | sed 's/^/    /'
     echo
-    echo "  Baseline is 521 passed. Full log: /tmp/oag_pre_push_pytest.log"
+    echo "  Baseline is 526 passed. Full log: /tmp/oag_pre_push_pytest.log"
     exit 1
 fi
 tests=$(grep -Eo '[0-9]+ passed' /tmp/oag_pre_push_pytest.log | tail -1)
-echo "pre-push: pytest $tests (baseline 521 passed)"
+echo "pre-push: pytest $tests (baseline 526 passed)"
 
 PYTHONPATH=. "$PY" - <<'SCRIPT'
 import re

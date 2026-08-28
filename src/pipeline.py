@@ -605,6 +605,8 @@ def process_complaints(
                 registry_tokens=registry_tokens,
                 reference_by_id=reference_by_id,
                 exact_token_entity_index=exact_token_entity_index,
+                name_index=name_index,
+                phrase_index=phrase_index,
             )
             if confidence == "REVIEW"
             else []
@@ -874,6 +876,8 @@ def process_complaints_clustered(
                     registry_tokens=registry_tokens,
                     reference_by_id=reference_by_id,
                     exact_token_entity_index=exact_token_entity_index,
+                    name_index=name_index,
+                    phrase_index=phrase_index,
                 )
             else:
                 member_suggestions = []

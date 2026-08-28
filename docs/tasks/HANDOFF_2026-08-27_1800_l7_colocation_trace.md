@@ -90,3 +90,13 @@ Still standing from before: `is_single_transposition` measured inert (kept,
 own decision needed to remove); L=7 retained in variant C's band but measured
 inert; stress-set scorer schema mismatch (`eval_stress_cases_v1_150.csv`
 columns vs scorer's expected columns) unresolved.
+
+> **Status correction, 2026-08-27:** the boundary above is historical.
+> Scoreboard row 37 traced the correct-street REVIEW cases to duplicate registry
+> identities at the same address; row 38 shipped the guarded
+> same-normalized-name categorical tie-break. Its 2,491-premise population
+> probe found zero wrong assertions in 600 outcomes, while the broader
+> different-business counterfactual remained refused because it moved C124.
+> The stress-set schema was already resolved when row 23 adopted that set.
+> Collapsing duplicate registry rows and deciding whether to remove the inert
+> transposition branch remain separate work.

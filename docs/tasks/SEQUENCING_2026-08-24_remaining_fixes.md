@@ -60,6 +60,11 @@ adopted.
   is not to be reached for as a lever. Variant C was chosen partly because it
   leaves C122 alone.
 
+> **Status correction, 2026-08-27:** the constraint above records the state in
+> which this sequence was written. The owner corrected C122's label in
+> scoreboard row 40, and row 41's separate indexed challenger gate earned the
+> new blank/`REVIEW` target. Variant C still did not use C122 as its lever.
+
 ---
 
 ## 2. `TASK_REFACTOR` regresses Tier A. Measured, not argued.
@@ -131,6 +136,11 @@ Two further reasons this half cannot proceed as briefed:
   pre-implementation gate.
 - It moves `C122`, and `ROADMAP.md`'s open question on `C122` says in terms:
   *"not to be reached for as a lever by any future fix."*
+
+> **Status correction, 2026-08-27:** ROADMAP's C122 question is now decided,
+> so this bullet is no longer a live objection. The rejection still stands on
+> the measured population harm and the missing required probe arm above; rows
+> 40–41 record the later label correction and narrow implementation.
 
 ### 3.2 The loosening half is net-positive — and nobody had measured it
 

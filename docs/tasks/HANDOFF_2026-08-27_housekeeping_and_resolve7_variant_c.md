@@ -281,6 +281,11 @@ The L=7 rows that resolve correctly with a **typo'd** street but hold at
 `correct street` column's 153 of 158). Present at baseline, unchanged by this
 build, mechanism untraced and none asserted. Own probe, own row.
 
+> **Status correction, 2026-08-27:** scoreboard row 37 traced this to duplicate
+> registry identities at the same address, and row 38 shipped the guarded
+> same-normalized-name tie-break. It is historical build context, not an open
+> task.
+
 ### Governance
 
 ~~`EVAL.md` was **not** written by this session. Rule 1's run is satisfied above;

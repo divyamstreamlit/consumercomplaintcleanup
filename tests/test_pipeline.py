@@ -1280,6 +1280,57 @@ def test_tatte_vaker_wrong_quadrant_stays_review():
 
 # --- Reviewer suggestions (src/suggestions.py wiring) -----------------------
 
+
+def test_compass_coffee_review_row_gets_address_aware_branch_without_rebuilding_indexes(
+    monkeypatch,
+):
+    """C308 reaches the serialized sugg_* columns through precomputed indexes.
+
+    Making suggestions.token_name_index fail proves process_complaints passes
+    its already-built name/phrase indexes instead of rescanning the registry in
+    the reviewer-only fallback.
+    """
+    import src.suggestions as suggestions_module
+
+    def fail_if_rebuilt(_reference_df):
+        raise AssertionError("reviewer phrase rescue rebuilt the name index")
+
+    monkeypatch.setattr(suggestions_module, "token_name_index", fail_if_rebuilt)
+    reference_df = pd.read_csv("data/reference/dc_businesses.csv")
+    complaints = pd.DataFrame(
+        [{
+            "complaint_id": "C308",
+            "entered_business_name": "Compass Coffee",
+            "entered_address": "13th St NW",
+        }]
+    )
+    result = process_complaints(complaints, reference_df).iloc[0]
+
+    assert result["confidence"] == "REVIEW"
+    assert result["sugg_1_entity_id"] == "B576bc6486c72"
+    assert "555 13TH ST" in result["sugg_1_address"]
+
+
+def test_trader_joes_disjunctive_review_row_gets_both_address_aware_branches():
+    """C317 remains REVIEW but serializes both locations it explicitly names."""
+    reference_df = pd.read_csv("data/reference/dc_businesses.csv")
+    complaints = pd.DataFrame(
+        [{
+            "complaint_id": "C317",
+            "entered_business_name": "Trader Joe's",
+            "entered_address": "701 Monroe St or 1914 14th St NW",
+        }]
+    )
+    result = process_complaints(complaints, reference_df).iloc[0]
+
+    assert pd.isna(result["entity_id"]) or not result["entity_id"]
+    assert result["confidence"] == "REVIEW"
+    assert {result["sugg_1_entity_id"], result["sugg_2_entity_id"]} == {
+        "B63c2ee098c92",
+        "B9a78ae3635b0",
+    }
+
+
 _SUGG_COLS = [f"sugg_{n}_{field}" for n in (1, 2, 3) for field in ("entity_id", "name", "address", "reason", "rank_evidence")]
 
 

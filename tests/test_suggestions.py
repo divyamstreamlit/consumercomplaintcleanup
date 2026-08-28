@@ -3,10 +3,11 @@ import re
 import pandas as pd
 import pytest
 
-from src.clean_names import token_document_frequency
+from src.clean_names import token_document_frequency, token_name_index
 from src.disambiguate import (
     _significant_tokens,
     build_exact_token_entity_index,
+    build_phrase_index,
     build_registry_token_index,
 )
 from src.suggestions import suggest_for_row
@@ -51,11 +52,13 @@ def test_generic_only_overlap_does_not_define_a_family():
     assert suggestions == []
 
 
-def test_all_generic_token_brand_has_no_v1_suggestion_family():
-    """Recorded v1 limitation: a brand built entirely from individually-generic
-    tokens (both COMPASS and COFFEE independently clear the generic-token
-    floor here) has no suggestion family, because suggest_for_row never uses
-    the phrase-rescue path -- only literal/fuzzy per-token exact overlap."""
+def test_all_generic_token_brand_uses_existing_phrase_rescue():
+    """The former v1 limitation is deliberately inverted for reviewer output.
+
+    COMPASS and COFFEE are individually generic in this fixture, but their exact
+    combination identifies one brand family. The existing phrase rescue now
+    admits it for display-only address ranking; no resolver decision follows.
+    """
     rows = [
         {
             "entity_id": "BCC",
@@ -97,7 +100,56 @@ def test_all_generic_token_brand_has_no_v1_suggestion_family():
     assert doc_freq["COMPASS"] >= 15
 
     suggestions = suggest_for_row("Compass Coffee", "1535 7th St NW", reference_df, doc_freq)
-    assert suggestions == []
+    assert [suggestion.entity_id for suggestion in suggestions] == ["BCC"]
+
+
+def test_compass_coffee_partial_address_ranks_555_13th_first(
+    real_reference_df, real_doc_freq
+):
+    """Screenshot case C308: no house number, but the street still separates
+    the exact Compass Coffee branch family for a reviewer's confirmation."""
+    suggestions = suggest_for_row(
+        "Compass Coffee", "13th St NW", real_reference_df, real_doc_freq
+    )
+    assert suggestions[0].entity_id == "B576bc6486c72"
+    assert "555 13TH ST" in suggestions[0].address
+    assert "street:name_type" in suggestions[0].rank_evidence
+    assert "hn:unavailable" in suggestions[0].rank_evidence
+
+
+def test_trader_joes_disjunctive_address_ranks_both_named_locations(
+    real_reference_df, real_doc_freq
+):
+    """C317 stays unresolved while both stated branches reach the reviewer."""
+    suggestions = suggest_for_row(
+        "Trader Joe's",
+        "701 Monroe St or 1914 14th St NW",
+        real_reference_df,
+        real_doc_freq,
+    )
+
+    assert {suggestion.entity_id for suggestion in suggestions[:2]} == {
+        "B63c2ee098c92",
+        "B9a78ae3635b0",
+    }
+    assert all(
+        "hn:match|street:name_type" in suggestion.rank_evidence
+        for suggestion in suggestions[:2]
+    )
+
+
+def test_disjunctive_fragments_preserve_the_whole_address_parse_fallback(
+    real_reference_df, real_doc_freq
+):
+    """A fragment too vague to parse must not erase the former whole parse."""
+    suggestions = suggest_for_row(
+        "Walgreens on the west side",
+        "Wisconsin or 14th NW",
+        real_reference_df,
+        real_doc_freq,
+    )
+    assert suggestions[0].entity_id == "B6d48b7f6e50c"
+    assert "1325 14TH ST NW" in suggestions[0].address
 
 
 @pytest.fixture
@@ -306,7 +358,7 @@ def test_exact_token_index_avoids_full_registry_token_scan(
         row.entity_id: row for row in real_reference_df.itertuples(index=False)
     }
     expected = suggest_for_row(
-        "Tatte Vaker", "Wisconsin Ave SE", real_reference_df, real_doc_freq, limit=20
+        "Compass Coffee", "13th St NW", real_reference_df, real_doc_freq, limit=20
     )
 
     class NoScanRegistry(dict):
@@ -314,8 +366,8 @@ def test_exact_token_index_avoids_full_registry_token_scan(
             raise AssertionError("indexed suggestion path scanned every registry token set")
 
     actual = suggest_for_row(
-        "Tatte Vaker",
-        "Wisconsin Ave SE",
+        "Compass Coffee",
+        "13th St NW",
         real_reference_df,
         real_doc_freq,
         limit=20,
@@ -336,12 +388,15 @@ def test_precomputed_indexes_avoid_the_full_registry_scan(
     fail pins that behavior rather than merely comparing two green outputs.
     """
     registry_tokens = build_registry_token_index(real_reference_df)
+    exact_index = build_exact_token_entity_index(registry_tokens)
+    name_index = token_name_index(real_reference_df)
+    phrase_index = build_phrase_index(name_index)
     reference_by_id = {
         row.entity_id: row for row in real_reference_df.itertuples(index=False)
     }
     expected = suggest_for_row(
-        "Tatte Vaker",
-        "Wisconsin Ave SE",
+        "Compass Coffee",
+        "13th St NW",
         real_reference_df,
         real_doc_freq,
         limit=20,
@@ -352,13 +407,16 @@ def test_precomputed_indexes_avoid_the_full_registry_scan(
             raise AssertionError("optimized suggestion path rescanned reference_df")
 
     actual = suggest_for_row(
-        "Tatte Vaker",
-        "Wisconsin Ave SE",
+        "Compass Coffee",
+        "13th St NW",
         NoScanReference(),
         real_doc_freq,
         limit=20,
         registry_tokens=registry_tokens,
         reference_by_id=reference_by_id,
+        exact_token_entity_index=exact_index,
+        name_index=name_index,
+        phrase_index=phrase_index,
     )
     assert actual == expected
 

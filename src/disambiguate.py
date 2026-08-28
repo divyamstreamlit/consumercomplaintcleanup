@@ -335,8 +335,9 @@ def _distinctive_overlap(
     confidence later (see disambiguate_by_address).
 
     `use_phrase_rescue` gates the multi-word-brand rescue below. It is off by
-    default and deliberately enabled ONLY in the address-confirmed
-    disambiguation path — see is_distinctive_phrase's caller note for why.
+    default and enabled only where address evidence is also evaluated: the
+    resolver's address-confirmed disambiguation and the display-only reviewer
+    suggestion ranker. See is_distinctive_phrase's caller note for why.
 
     `input_pre` / `ref_pre` (precompute_overlap / build_overlap_index) supply the
     possessive-stripped and non-generic token sets this function otherwise derives
@@ -373,13 +374,12 @@ def _distinctive_overlap(
     # their own), which the per-token check above wrongly blocks. But rarity
     # of co-occurrence alone can't tell a rare *brand* apart from a rare
     # generic *category* ("Smoke Shop", "Capitol Hill Cleaners") — that's a
-    # semantic distinction. So this rescue is used ONLY where the address
-    # must *independently* confirm the match (use_phrase_rescue, set only by
-    # disambiguate_by_address): "Smoke Shop" then resolves at most to the one
-    # Smoke Shop whose address the complainant actually gave, and stays a tie
-    # otherwise. The name-only safety net (lacks_distinctive_name_evidence)
-    # keeps this off, so a bare generic phrase never earns brand credit with
-    # no address to back it.
+    # semantic distinction. So this rescue is used ONLY where address evidence
+    # is evaluated too: disambiguate_by_address requires it to confirm a
+    # resolution, while suggest_for_row uses it only to rank display-only
+    # branches that a reviewer must explicitly confirm. The name-only safety
+    # net (lacks_distinctive_name_evidence) keeps this off, so a bare generic
+    # phrase never earns automatic brand credit with no address to back it.
     if use_phrase_rescue:
         # When a possessive-canonical index is supplied, look the phrase tokens
         # up in their possessive-stripped form too, so a bare "Shaw Tavern"

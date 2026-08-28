@@ -48,10 +48,11 @@ thresholds** that are still marked "placeholders pending empirical tuning".
 does exist: `.github/workflows/eval.yml` (added 2026-08-24) defines a CI job
 over the four counted Tier A suites. It never fires, though — this repo has
 no git remote — so the gate that actually enforces Rule 1 is the local
-`.githooks/pre-push`, which reproduces `516 passed` and enforces the Tier A
+`.githooks/pre-push`, which reproduces `526 passed` and enforces the Tier A
 target of `201/201` before allowing a push (`docs/CODEMAP.md`, `AGENTS.md`).
-After the authorised C122 correction, the current implementation is 200/201
-and the hook intentionally blocks until that row is earned. On the second item,
+The current tree reproduces `526 passed`; scoreboard row 41's indexed
+challenger gate earned C122 under its corrected blank/`REVIEW` target, so the
+implementation is again **201/201** and the hook passes. On the second item,
 `src/config.py`'s docstring (STATUS 2026-08-15) already retired the
 "placeholders pending empirical tuning" framing: with the registry frozen at
 18,048 rows the measured margins are wide and the values are documented as
@@ -375,6 +376,11 @@ passing row fail. On identical code, current Tier A moves **201/201 → 200/201*
 under the corrected target. The benchmark must describe desired safe behavior,
 not preserve a wrong attribution to keep its score green.
 
+**Resolution, 2026-08-27:** the sentence above records the label-only state at
+scoreboard row 40. Row 41 subsequently earned the corrected C122 target with
+the indexed challenger gate, returning the current tree to **201/201** without
+reviving either rejected broad fix.
+
 The correction does **not** revive either rejected broad fix (RESOLVE-5 or
 RESOLVE-6); both had measured population-level costs beyond C122. A future
 resolver fix starts from Block 6 and must earn C122 without moving another
@@ -552,7 +558,7 @@ whose own notes carry the correction).*
   The code is preserved unmerged on branch `resolve-5-colocation`. `src/` was
   never modified on the working branch and Tier A is verified at **251/251**.
   Full measurement, both refuted discriminators and the C122 analysis are in
-  `docs/tasks/TASK_RESOLVE5_wrong_quadrant_house_number.md`.
+  `docs/tasks/closed/TASK_RESOLVE5_wrong_quadrant_house_number.md`.
 
   **One thing found on the way out became its own task:** `C122` resolves
   across two different streets — `1101 25TH ST` and `1309 5TH ST` — because
@@ -604,5 +610,5 @@ whose own notes carry the correction).*
   is now explicit: *a fix must be measured on a population that can actually
   exercise it, and a flat eval is not evidence until the eval is shown to
   contain the phenomenon.* Brief and independent measurement:
-  `docs/tasks/TASK_RESOLVE6_ordinal_street_collision.md` and
-  `docs/tasks/TASK_RESOLVE6_ordinal_collision_MEASUREMENT.md`.
+  `docs/tasks/closed/TASK_RESOLVE6_ordinal_street_collision.md` and
+  `docs/tasks/closed/TASK_RESOLVE6_ordinal_collision_MEASUREMENT.md`.

@@ -319,6 +319,11 @@ variant C, mechanism untraced and none asserted. It is a latent oddity in the
 REVIEW-path address fallback and wants its own read-only probe and its own
 scoreboard row. It was deliberately not bundled into the variant C build.
 
+> **Status correction, 2026-08-27:** this is no longer loose. Scoreboard row 37
+> traced the five rows to duplicate registry identities at the same address;
+> row 38 then shipped the same-normalized-name categorical tie-break. The
+> broader different-business version remained refused after moving C124.
+
 ---
 
 ## 5. Governance, unfinished

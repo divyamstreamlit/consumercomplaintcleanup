@@ -11,13 +11,12 @@ not disagree about whether a house number, street/type, or direction is
 stronger evidence. The suggestion-only raw-score and entity-id ordering remain
 display-only. See src.pipeline.py's insertion point for the data-flow boundary.
 
-`is_exact` (not the looser fuzzy-typo overlap `_distinctive_overlap` also
-supports) is the only brand-family admission rule in v1: it is what keeps an
-unrelated business admitted into a resolver match only via typo tolerance
-(e.g. "Magic Maker" fuzzy-matching "Tatte Vaker" on VAKER~MAKER) out of a
-suggestion family that a reviewer would read as "same brand." A real brand
-built entirely from individually-generic tokens ("Compass Coffee") therefore
-has no v1 suggestion family either — a recorded limitation, not an oversight.
+Brand-family admission still requires exact evidence: either an exact
+distinctive token or the resolver's existing exact multi-word phrase rescue.
+The phrase route covers chains such as "Compass Coffee" whose individual words
+are generic across the registry but whose combination identifies one brand
+family. Typo-only overlap remains excluded (for example, VAKER~MAKER), while
+all results remain display-only and require explicit reviewer confirmation.
 """
 
 import re
@@ -26,6 +25,7 @@ from typing import Optional
 
 from rapidfuzz import fuzz
 
+from src.clean_names import token_name_index
 from src.clean_addresses import (
     abbreviate_directional,
     abbreviate_street_type,
@@ -45,7 +45,9 @@ from src.disambiguate import (
     _house_numbers,
     _significant_tokens,
     _street_line,
+    _strip_trailing_possessive,
     build_exact_token_entity_index,
+    build_phrase_index,
     build_registry_token_index,
 )
 
@@ -60,6 +62,31 @@ class BranchSuggestion:
 
 
 _ORDINAL_WORD_RE = re.compile(r"^(\d+)([A-Za-z]*)$")
+_ADDRESS_ALTERNATIVE_RE = re.compile(r"\bor\b", re.IGNORECASE)
+_EITHER_PREFIX_RE = re.compile(r"^\s*either\b", re.IGNORECASE)
+
+
+def _parse_address_alternatives(entered_address: str) -> list[dict]:
+    """Parse each stated address alternative for reviewer-only ranking.
+
+    Automatic resolution deliberately refuses a standalone ``or`` because it
+    must not guess which location the complainant meant. The reviewer picker
+    has a different contract: showing both matching branches is useful and no
+    branch is selected without confirmation. Invalid fragments are ignored;
+    if none names a street, the ordinary no-suggestion behavior remains.
+    """
+    raw_address = str(entered_address or "")
+    fragments = [raw_address]
+    if _ADDRESS_ALTERNATIVE_RE.search(raw_address):
+        fragments.extend(_ADDRESS_ALTERNATIVE_RE.split(raw_address))
+
+    parsed_alternatives = []
+    for fragment in fragments:
+        fragment = _EITHER_PREFIX_RE.sub("", fragment).strip()
+        parsed = parse_address(fragment.strip())
+        if parsed.get("StreetName"):
+            parsed_alternatives.append(parsed)
+    return parsed_alternatives
 
 
 def _display_case(word: str) -> str:
@@ -124,6 +151,8 @@ def suggest_for_row(
     registry_tokens: Optional[dict] = None,
     reference_by_id: Optional[dict] = None,
     exact_token_entity_index: Optional[dict] = None,
+    name_index: Optional[dict] = None,
+    phrase_index: Optional[dict] = None,
 ) -> list[BranchSuggestion]:
     """Up to `limit` deterministic, address-ranked branch suggestions.
 
@@ -133,18 +162,20 @@ def suggest_for_row(
     and clustered paths.
 
     `registry_tokens` (build_registry_token_index(), keyed by entity_id),
-    `exact_token_entity_index`, and `reference_by_id` let a caller hand down
-    indexes it already built for the resolver. Exact-token retrieval narrows
-    the candidate set before the unchanged exact-brand admission check; the
-    full registry row is fetched only after admission. The scored results have
-    a total sort key, so indexed set iteration cannot affect output order. All
-    three indexes have build-if-None fallbacks for direct callers.
+    `exact_token_entity_index`, `name_index`, `phrase_index`, and
+    `reference_by_id` let a caller hand down indexes already built for the
+    resolver. Exact-token retrieval produces a small candidate set; the same
+    `_distinctive_overlap(..., use_phrase_rescue=True)` predicate used by
+    address disambiguation then admits exact distinctive-token or exact phrase
+    evidence. The full registry row is fetched only after admission. Results
+    retain a total sort key, so set iteration cannot affect output order. All
+    indexes retain build-if-None fallbacks for direct callers.
 
     CONTRACT: supplied indexes must come from the same reference_df and retain
     its entity order. They are not revalidated.
     """
-    entered_parsed = parse_address(entered_address)
-    if "StreetName" not in entered_parsed:
+    entered_alternatives = _parse_address_alternatives(entered_address)
+    if not entered_alternatives:
         return []
 
     input_tokens = _significant_tokens(lookup_name)
@@ -159,28 +190,75 @@ def suggest_for_row(
         }
     if exact_token_entity_index is None:
         exact_token_entity_index = build_exact_token_entity_index(registry_tokens)
-
-    entered_numbers = _house_numbers(entered_parsed.get("AddressNumber"))
+    if name_index is None:
+        name_index = token_name_index(reference_df)
+    if phrase_index is None:
+        phrase_index = build_phrase_index(name_index)
 
     scored = []
     candidate_ids = _exact_token_candidate_ids(
         input_tokens, doc_freq, exact_token_entity_index
     )
+    # The ordinary retrieval helper deliberately skips generic tokens. Add
+    # their already-indexed postings here so the existing phrase rescue can
+    # see combinations such as COMPASS + COFFEE; its exact co-occurrence test
+    # remains the admission gate, so a shared generic token alone earns
+    # nothing and no registry scan is introduced.
+    for token in input_tokens:
+        candidate_ids.update(
+            exact_token_entity_index.get(_strip_trailing_possessive(token), ())
+        )
+
     for entity_id in candidate_ids:
         ref_tokens = registry_tokens[entity_id]
-        _, is_exact = _distinctive_overlap(input_tokens, ref_tokens, doc_freq)
+        _, is_exact = _distinctive_overlap(
+            input_tokens,
+            ref_tokens,
+            doc_freq,
+            name_index,
+            use_phrase_rescue=True,
+            phrase_index=phrase_index,
+        )
         if not is_exact:
             continue
 
         row = reference_by_id[entity_id]
         ref_parsed = parse_address(row.address_line1)
         ref_numbers = _house_numbers(ref_parsed.get("AddressNumber"))
-        hn_relation = _house_number_relation(entered_numbers, ref_numbers)
-        street_relation = _base_street_relation(entered_parsed, ref_parsed)
-        direction_relation = _direction_relation(entered_parsed, ref_parsed)
-        addr_score = fuzz.token_set_ratio(_street_line(entered_parsed), _street_line(ref_parsed))
+        ranked_alternatives = []
+        for entered_parsed in entered_alternatives:
+            entered_numbers = _house_numbers(entered_parsed.get("AddressNumber"))
+            hn_relation = _house_number_relation(entered_numbers, ref_numbers)
+            street_relation = _base_street_relation(entered_parsed, ref_parsed)
+            direction_relation = _direction_relation(entered_parsed, ref_parsed)
+            addr_score = fuzz.token_set_ratio(
+                _street_line(entered_parsed), _street_line(ref_parsed)
+            )
+            ranked_alternatives.append(
+                (
+                    _HOUSE_NUMBER_RANK[hn_relation],
+                    _BASE_STREET_RANK[street_relation],
+                    _DIRECTION_RANK[direction_relation],
+                    -addr_score,
+                    entered_parsed,
+                    entered_numbers,
+                    hn_relation,
+                    street_relation,
+                    direction_relation,
+                    addr_score,
+                )
+            )
+        (
+            _, _, _, _, entered_parsed, entered_numbers, hn_relation,
+            street_relation, direction_relation, addr_score,
+        ) = min(ranked_alternatives, key=lambda item: item[:4])
 
-        scored.append((row, hn_relation, street_relation, direction_relation, addr_score, ref_parsed))
+        scored.append(
+            (
+                row, hn_relation, street_relation, direction_relation,
+                addr_score, ref_parsed, entered_parsed, entered_numbers,
+            )
+        )
 
     if not scored:
         return []
@@ -196,7 +274,10 @@ def suggest_for_row(
     )
 
     suggestions = []
-    for row, hn_relation, street_relation, direction_relation, addr_score, ref_parsed in scored[:limit]:
+    for (
+        row, hn_relation, street_relation, direction_relation, addr_score,
+        ref_parsed, entered_parsed, entered_numbers,
+    ) in scored[:limit]:
         full_ref_address = f"{row.address_line1}, {row.city}, {row.state} {row.zip}"
         address = standardize_address(parse_address(full_ref_address))
         reason = _reason_text(
