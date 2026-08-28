@@ -21,6 +21,11 @@ have to stop once it lands.
 
 ## 1. Where it stands
 
+> **Counts in this section are as of 2026-08-24 and have moved since** — later
+> sessions changed them (see `docs/tasks/SEQUENCING_2026-08-26_after_4b.md`'s
+> status correction). `EVAL.md` is the status authority. What stays current
+> below is the *diagnosis* of each disagreement class, not its row count.
+
 **126 / 150 agree.** All 24 disagreements are named, diagnosed work items.
 
 | | rows | pipeline says | why it still disagrees |

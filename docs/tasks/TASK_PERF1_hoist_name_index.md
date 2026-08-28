@@ -3,8 +3,12 @@
 **Serves:** clustering-performance track, step 1 of 3. Target for the track as a
 whole: the 1,605-row eval set clusters + resolves in under 90 s.
 **Depends on:** nothing. No other task must land first.
-**Read first:** `EVAL.md` (especially Rule 1 and the scoreboard), then this brief.
-Do not read the `docs/archive/HANDOFF_*.md` files; they are superseded.
+**Read first:** `EVAL.md` (especially Rule 1 and the scoreboard), then this
+brief. Do not read the `docs/archive/HANDOFF_*.md` files; they are superseded
+— and they no longer exist, having been deleted in `3c9dbb3` (`git show
+3c9dbb3^:docs/archive/HANDOFF.md` if you need one). **That warning does not
+cover `docs/tasks/HANDOFF_*.md`**, which postdate this brief and are live
+context.
 
 **This brief carries no status.** Done-ness lives in `EVAL.md`'s scoreboard.
 

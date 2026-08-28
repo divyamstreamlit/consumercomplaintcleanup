@@ -1,6 +1,19 @@
 # Tier C annotation decisions — consolidated v2
 
-This is the authoritative consolidated decision log for the Tier C worksheet. Apply class-level rulings to all matching rows unless a case-specific exception appears below.
+> **Input, not output.** This file is the ruling set exactly as it was received
+> from the label owner on 2026-08-24 — that is what `AS_RECEIVED` means. The
+> rulings table below is preserved as received; only this header and the
+> authority line under it have been added or corrected. What was actually
+> adopted, and what changed afterwards, lives in
+> `docs/tasks/STRESS_SET_DECISIONS.md`. Where the two differ,
+> `STRESS_SET_DECISIONS.md` wins.
+>
+> **"Tier C" is a misnomer here.** `EVAL.md` uses Tier C for the *Effort*
+> metrics; this is "the stress set"
+> (`data/synthetic/eval_stress_cases_v1_150.csv`). The wording is left as
+> received rather than corrected in place.
+
+The consolidated ruling log as received for the stress-set worksheet. Class-level rulings apply to all matching rows unless a case-specific exception appears below. (This file claimed to be authoritative when it was written; `STRESS_SET_DECISIONS.md` superseded it the same round.)
 
 ## Governing principle
 

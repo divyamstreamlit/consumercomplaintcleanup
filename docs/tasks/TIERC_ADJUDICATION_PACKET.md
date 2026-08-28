@@ -1,5 +1,18 @@
 # Tier C adjudication packet — `eval_stress_cases_v1_150.csv`
 
+> **Superseded — historical.** This is the packet that *asked* for the
+> adjudication round. The authoritative record of what was decided is
+> `docs/tasks/STRESS_SET_DECISIONS.md`; read that first.
+>
+> **"Tier C" in this filename and title is a misnomer.** `EVAL.md` uses Tier C
+> for the *Effort* metrics. This set has never been Tier C anywhere
+> authoritative — see `STRESS_SET_DECISIONS.md`, which calls it "the stress
+> set" and explains the collision. The name is left in place here only because
+> other documents cite this file by it.
+>
+> Every count below is the state on 2026-08-24 and has moved since. `EVAL.md`
+> is the status authority; do not quote this file's totals as current.
+
 **Generated 2026-08-24, read-only.** Every row where the stress set's label disagrees with what the pipeline produces at commit `81a7374`, grouped by the *kind* of disagreement so the 70 rows can be ruled on in six passes rather than one at a time.
 
 **This file is not a label set and not a scoreboard row.** It records what the pipeline does today next to what the file asserts. Nothing here has been adopted into any tier.
