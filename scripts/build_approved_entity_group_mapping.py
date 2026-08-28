@@ -14,12 +14,20 @@ value -- blank, REJECTED, lowercase, or anything else -- is excluded and
 reported, never mapped.
 
 An approved group's source IDs must share one *street-level* standardized
-address. A differing unit/suite rendering within that one street address does
-not fail the build outright, but it does not pass silently either: the row
-must carry "UNIT_VARIANT_ACKNOWLEDGED" in its risk_flag column, which is a
-reviewer saying they looked at both renderings. A differing street line is
-still a hard refusal. See split_address_key for why the old
-identical-full-address rule was stricter than the resolver it feeds.
+address. Two weaker disagreements below that line do not fail the build
+outright, but neither passes silently: each needs a reviewer token in the
+row's risk_flag column.
+
+  - A differing unit/suite rendering within one street address needs
+    "UNIT_VARIANT_ACKNOWLEDGED" -- a reviewer saying they looked at both
+    renderings.
+  - A differing `zip` between two rows on one street line needs
+    "ZIP_VARIANT_ACKNOWLEDGED" -- a reviewer saying which of the two zips is
+    the registry defect, in reviewer_notes.
+
+A differing street line is still a hard refusal, token or no token. See
+split_address_key for why the old identical-full-address rule was stricter
+than the resolver it feeds.
 
 Usage:
     PYTHONPATH=. .venv/bin/python scripts/build_approved_entity_group_mapping.py
@@ -50,6 +58,12 @@ OCCUPANCY_FIELDS = ("OccupancyType", "OccupancyIdentifier")
 # Reviewer acknowledgement token for a within-building unit discrepancy; see
 # split_address_key and validate_approved_rows.
 UNIT_VARIANT_FLAG = "UNIT_VARIANT_ACKNOWLEDGED"
+
+# Reviewer acknowledgement token for a `zip` column discrepancy between two
+# rows that share a street line. Unlike the unit token this one does not mean
+# "both readings are tenable" -- one of the two zips is wrong, and the note
+# has to say which. See validate_approved_rows.
+ZIP_VARIANT_FLAG = "ZIP_VARIANT_ACKNOWLEDGED"
 
 MAPPING_COLUMNS = [
     "source_entity_id", "canonical_entity_id", "group_id",
@@ -168,20 +182,35 @@ def validate_approved_rows(approved: list, id_counts: Counter, by_id: dict) -> N
                 )
             seen_source_ids[sid] = group_id
 
-        # This compares the street line only, and deliberately not the `zip`
-        # column. `address_line1` in this registry carries no zip, so
-        # `standardize_address` emits none and the pre-2026-08-28 guard never
-        # compared zips either. Adding zip to the key was tried and reverted
-        # the same day: it refuses GRPd7bc1ae40808, the CVS#1338 /
-        # CVS/pharmacy #1338 pair that this whole mechanism was built for --
-        # 661 Pennsylvania Ave SE is filed 20003 on one row and 20020 on the
-        # other. The registry's zip column is noisy enough that a hard zip
-        # gate rejects the founding calibration case. Written down as a
-        # separate defect, not fixed here.
-        street_keys, units = set(), set()
+        # Three tiers, checked coarsest first so the message names the
+        # biggest disagreement: street line (hard), `zip` (token), unit
+        # (token). The zip comes from its own registry column, never from
+        # `split_address_key` -- `address_line1` here carries no zip, so
+        # `standardize_address` emits none from it.
+        #
+        # A hard zip gate was written and reverted on 2026-08-28 (scoreboard
+        # row 48) because it refuses GRPd7bc1ae40808, the CVS#1338 /
+        # CVS/pharmacy #1338 pair this mechanism was built for. That pair has
+        # since been adjudicated (docs/tasks/ADJUDICATION_zip_column_CVS1338.md,
+        # scoreboard row 49) and the answer was not "zips are noisy": one cell
+        # is wrong. MEASURED on the registry's own corpus -- of the 204 rows on
+        # the 200-1500 blocks of Pennsylvania Ave SE, 203 are filed 20003 and
+        # the single exception is `Bfcc0473e7b66`, whose own twin at the
+        # identical address is 20003. So the gate is a token gate, not a hard
+        # one, and the token means "the reviewer has identified the bad cell",
+        # not "either zip might be right".
+        #
+        # Blast radius, MEASURED the same day: exactly 1 of the 199 queue rows
+        # (1 of 27 APPROVED, 0 of 4 REJECTED, 0 of 168 blank) has a zip
+        # disagreement, so this gate can refuse one group and no part of the
+        # unreviewed backlog. Registry-wide the phenomenon is real but not
+        # dominant: 110 of the 2,435 street-level groups with more than one
+        # row disagree on zip.
+        street_keys, zips, units = set(), set(), set()
         for sid in source_ids:
             street, unit = split_address_key(by_id[sid]["address_line1"])
             street_keys.add(street)
+            zips.add((by_id[sid].get("zip") or "").strip())
             units.add(unit)
 
         if len(street_keys) != 1:
@@ -189,6 +218,19 @@ def validate_approved_rows(approved: list, id_counts: Counter, by_id: dict) -> N
                 f"Refusing to build mapping: group {group_id}'s source IDs "
                 f"do not share one street-level standardized address "
                 f"({sorted(street_keys)})."
+            )
+
+        if len(zips) != 1 and ZIP_VARIANT_FLAG not in (row.get("risk_flag") or ""):
+            raise SystemExit(
+                f"Refusing to build mapping: group {group_id}'s source IDs "
+                f"share one street-level address but are filed under "
+                f"different zips ({sorted(zips)}). Two rows at one street "
+                f"line cannot both be right, so this is a registry defect in "
+                f"one of them, not an ambiguity. Identify which cell is wrong "
+                f"-- the other rows on the same block are the evidence -- say "
+                f"so in reviewer_notes naming the entity_id and the correct "
+                f"value, and put {ZIP_VARIANT_FLAG!r} in the row's risk_flag "
+                f"column."
             )
 
         if len(units) != 1 and UNIT_VARIANT_FLAG not in (row.get("risk_flag") or ""):
