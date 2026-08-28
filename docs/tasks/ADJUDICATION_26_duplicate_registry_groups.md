@@ -108,7 +108,15 @@ that adds another colliding row can hand the base id to the new row and bump
 this one. The mapping row is keyed on it, so it would silently stop matching.
 This is the same fragility recorded for label row R00839.
 
-### Group B — approve, but **no queue row exists** (16)
+### Group B — approve; **applied 2026-08-28** as hand-authored queue rows (16)
+
+> When written, no queue row existed for any of these and this section said
+> they were "adjudicated here and not applied". The owner then chose option
+> (ii) below and all 16 were hand-authored into the queue and compiled into
+> the mapping. 13 of the 16 convert `REVIEW` → `HIGH` on their own registered
+> identity; the 3 that do not — Banneker, Discovery Construction, H.E.P. — are
+> exactly the three the sibling-trap measurement predicted.
+
 
 The queue builder buckets on the *exact* standardized address; key B is
 range-aware and tolerates a suite present on one side only. That is why these
@@ -144,6 +152,26 @@ entity assertion, only a slightly wrong displayed address. Combined with an
 identical distinctive registered name on both rows, the likeliest reading is a
 relocation within the building recorded at different times by DSLBD and DCRA.
 Approved with the conflict recorded. INFERRED, not measured.
+
+> **Correction, 2026-08-28 (same day, scoreboard row 48).** The sentence above
+> beginning "For all three, the registry holds **zero other entities at that
+> address**" is **measurably false**, and so are the "no other entity at the
+> address" notes on Enlightened Inc. in the table above. Measured at street
+> level: Dramatic Solutions has **4** co-tenants at 1112 11th St NW,
+> MindFinders **14** at 1200 18th St NW, Zane Networks **5** and Enlightened
+> **5** at 1205 Marion Barry Ave SE. The claim was read off the *exact
+> standardized address* bucket — suite-specific — which is the wrong
+> granularity, because the resolver's tie set is unit-insensitive. This is the
+> same bucket-vs-tie-set confusion corrected once already in "The sibling
+> traps, measured" above; it survived in a second place.
+>
+> **The three approvals stand, on different and stronger evidence.** For all
+> 16 pairs, the queue builder's own `link_evidence` gives `ordered_prefix`
+> between the two members and links **no third row** among every co-tenant
+> sharing the street line and zip — 0 third-party links across all 16, so a
+> range-aware builder would propose exactly these pairs and no larger group.
+> The Banneker note "1227 Marion Barry Ave SE **Ste 107** (both)" is also
+> imprecise: the two rows render it `SUITE 107` and `STE 107`.
 
 ### Group C — reject (1)
 
@@ -184,16 +212,51 @@ be a measured no-op anyway: the third row ties and fail-closed declines.
    rows: 11 APPROVED, 4 REJECTED, 168 blank after this change (it was 177 blank
    before). The 26 here are a different population that only partly overlaps it.
 
-## The open decision
+## The open decision — RESOLVED 2026-08-28, option (ii)
 
-The 9 in Group A are applied. The **16 in Group B have no mechanism** that does
-not either hand-write rows into an irreproducible file or rebuild the queue
-generator. That choice is the project owner's:
+The owner chose **(ii), hand-author the 16 queue rows.** They are applied; the
+queue is 199 rows (27 APPROVED, 4 REJECTED, 168 blank) and the mapping is 27
+groups / 54 rows. Scoreboard row 48 records the run.
 
-- **(i) Stop here.** Group A is applied; Group B stands as a written
-  adjudication for whenever the queue is next regenerated.
-- **(ii) Hand-author 16 queue rows** carrying these decisions. Fastest, but the
-  queue becomes a hybrid the builder can never reproduce.
-- **(iii) Make `build_entity_group_review_queue.py` range-aware** and generate a
-  new dated queue that proposes all 26, carrying the existing decisions
-  forward. Principled, and a separate task.
+The option as originally written was not buildable, and that was found by
+measurement rather than reasoning. `validate_approved_rows` in
+`scripts/build_approved_entity_group_mapping.py` demanded one identical
+`standardize_address` across a group and raised `SystemExit` on failure — so
+**0 of 16** hand-authored rows would compile, and one of them would have taken
+the 11 already-working groups down with it. Writing a different
+`standardized_address` into the queue row would not have helped: the guard
+reads the address off the registry, not off the queue.
+
+The guard was **stricter than the runtime contract it feeds.**
+`standardized_address` is provenance only — neither `load_approved_mapping`
+nor `_resolve_tied_via_approved_mapping` reads it — and the resolver's tie set
+is already unit-insensitive. It was refusing pairs that are demonstrably at one
+place: `SUITE 107` vs `STE 107`, `# 816` vs `UNIT 816`. It is now two tiers:
+
+- the **street line must match**, always, or the build still refuses;
+- a **differing unit** within that one street line compiles only if the row
+  carries `UNIT_VARIANT_ACKNOWLEDGED` in `risk_flag` — a reviewer saying they
+  looked at both renderings. The three suite conflicts additionally carry
+  `SUITE_CONFLICT`.
+
+Every derived column on the 16 new rows is produced by the queue builder's own
+helpers (`_make_group_record`, `_proposed_canonical`, `_group_id`,
+`link_evidence`), so option (iii) — a range-aware regeneration — reproduces
+them rather than colliding with them. `known_case` on all 16 is
+`HAND_AUTHORED_2026-08-28_ADJUDICATION_26`; the file says what it is rather
+than relying on this document to say it.
+
+**Option (iii) is still the principled fix** and is still a separate task.
+
+### A second defect, written down and not fixed
+
+**The mapping builder has never compared zips, and two approved groups have a
+zip conflict.** `address_line1` in this registry carries no zip, so
+`standardize_address` emits none. A hard zip gate was written on 2026-08-28
+and reverted the same day because it refuses `GRPd7bc1ae40808` — the
+CVS#1338 / CVS/pharmacy #1338 pair at 661 Pennsylvania Ave SE that this whole
+mechanism was built for, filed 20003 on one row and 20020 on the other. DHAKA
+TECHNOLOGIES (rejected above) is the other. The gap is now pinned by
+`tests/test_build_approved_entity_group_mapping.py::test_zip_column_is_not_compared_and_that_is_deliberate`
+so a future session reads it as a decision. Adjudicating the CVS zip is the
+prerequisite for ever turning zip validation on.

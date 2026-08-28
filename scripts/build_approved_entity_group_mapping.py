@@ -13,6 +13,14 @@ Only rows with review_status exactly "APPROVED" are considered. Every other
 value -- blank, REJECTED, lowercase, or anything else -- is excluded and
 reported, never mapped.
 
+An approved group's source IDs must share one *street-level* standardized
+address. A differing unit/suite rendering within that one street address does
+not fail the build outright, but it does not pass silently either: the row
+must carry "UNIT_VARIANT_ACKNOWLEDGED" in its risk_flag column, which is a
+reviewer saying they looked at both renderings. A differing street line is
+still a hard refusal. See split_address_key for why the old
+identical-full-address rule was stricter than the resolver it feeds.
+
 Usage:
     PYTHONPATH=. .venv/bin/python scripts/build_approved_entity_group_mapping.py
 """
@@ -37,6 +45,12 @@ OUTPUT_PATH = os.path.join(
     _ROOT, "data", "reference", "approved_entity_group_mapping.csv"
 )
 
+OCCUPANCY_FIELDS = ("OccupancyType", "OccupancyIdentifier")
+
+# Reviewer acknowledgement token for a within-building unit discrepancy; see
+# split_address_key and validate_approved_rows.
+UNIT_VARIANT_FLAG = "UNIT_VARIANT_ACKNOWLEDGED"
+
 MAPPING_COLUMNS = [
     "source_entity_id", "canonical_entity_id", "group_id",
     "standardized_address", "source_entity_ids", "registered_names",
@@ -51,6 +65,34 @@ def sha256_file(path: str) -> str:
 
 def _split_pipe(value: str) -> list:
     return [v.strip() for v in str(value or "").split("|") if v.strip()]
+
+
+def split_address_key(address_line1: str) -> tuple:
+    """Split one registry address into (street-level standardized, unit).
+
+    `standardize_address` emits the occupancy as its own comma-separated part
+    (src/clean_addresses.py:644-647), so dropping the two occupancy fields
+    before reassembly yields exactly that same string minus the unit. No new
+    normalisation is invented here -- the existing function is called on a
+    reduced dict.
+
+    This exists because the equality this script used to demand -- one
+    identical `standardize_address` across a group -- is *stricter than the
+    runtime contract it feeds*. `standardized_address` is provenance only:
+    neither `load_approved_mapping` (src/entity_group_mapping.py) nor
+    `_resolve_tied_via_approved_mapping` (src/disambiguate.py:1212) reads it,
+    and the resolver's tie set is already unit-insensitive (MEASURED
+    2026-08-28: `SUITE 200`, `STE 107` and bare no-suite rows tie with one
+    another, and the tie set is narrower than the building -- 4 of the 21
+    registry rows at 1227 Marion Barry Ave SE). The old guard refused pairs
+    that are demonstrably at one place -- `SUITE 107` vs `STE 107`, `# 816`
+    vs `UNIT 816` -- while the street line is the part the resolver ties on.
+    """
+    parsed = dict(parse_address(address_line1))
+    unit = " ".join(
+        str(parsed.pop(field, "") or "").strip() for field in OCCUPANCY_FIELDS
+    ).strip().upper()
+    return standardize_address(parsed), unit
 
 
 def load_queue_rows() -> list:
@@ -126,14 +168,38 @@ def validate_approved_rows(approved: list, id_counts: Counter, by_id: dict) -> N
                 )
             seen_source_ids[sid] = group_id
 
-        addresses = {
-            standardize_address(parse_address(by_id[sid]["address_line1"]))
-            for sid in source_ids
-        }
-        if len(addresses) != 1:
+        # This compares the street line only, and deliberately not the `zip`
+        # column. `address_line1` in this registry carries no zip, so
+        # `standardize_address` emits none and the pre-2026-08-28 guard never
+        # compared zips either. Adding zip to the key was tried and reverted
+        # the same day: it refuses GRPd7bc1ae40808, the CVS#1338 /
+        # CVS/pharmacy #1338 pair that this whole mechanism was built for --
+        # 661 Pennsylvania Ave SE is filed 20003 on one row and 20020 on the
+        # other. The registry's zip column is noisy enough that a hard zip
+        # gate rejects the founding calibration case. Written down as a
+        # separate defect, not fixed here.
+        street_keys, units = set(), set()
+        for sid in source_ids:
+            street, unit = split_address_key(by_id[sid]["address_line1"])
+            street_keys.add(street)
+            units.add(unit)
+
+        if len(street_keys) != 1:
             raise SystemExit(
                 f"Refusing to build mapping: group {group_id}'s source IDs "
-                f"do not share one standardized address ({sorted(addresses)})."
+                f"do not share one street-level standardized address "
+                f"({sorted(street_keys)})."
+            )
+
+        if len(units) != 1 and UNIT_VARIANT_FLAG not in (row.get("risk_flag") or ""):
+            raise SystemExit(
+                f"Refusing to build mapping: group {group_id}'s source IDs "
+                f"share a street-level address but render the unit "
+                f"differently ({sorted(units)}). If the reviewer has looked at "
+                f"both renderings and vouches for the merge anyway, put "
+                f"{UNIT_VARIANT_FLAG!r} in the row's risk_flag column and say "
+                f"in reviewer_notes which reading it is -- the same suite "
+                f"written two ways, or two different suites."
             )
 
         canonical = row["proposed_canonical_entity_id"]
