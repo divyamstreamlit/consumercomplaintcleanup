@@ -95,11 +95,18 @@ decision and in which direction.
 
 ## Environment traps
 
-- **Never call `.venv/bin/<console-script>` directly.** The venv carries a stale
-  shebang from a directory move (`bad interpreter:
-  /Users/divyams/Documents/OAG-EntryCleanUp-Project/.venv/bin/python3.12`). Use
-  the module form every time: `.venv/bin/python -m pytest`,
-  `.venv/bin/python -m streamlit run app.py`.
+- **The venv console scripts work again (repaired 2026-08-27).** They used to
+  carry a stale shebang from a directory move. All 29 `.venv/bin/*` scripts,
+  the three `activate` scripts, and `pyvenv.cfg` were rewritten to the current
+  checkout path. The module form (`.venv/bin/python -m pytest`,
+  `.venv/bin/python -m streamlit run app.py`) still works and remains the safer
+  habit, because it survives the next directory move.
+- **Never put a space in any parent directory of this checkout.** macOS
+  truncates a `#!` line at the first whitespace, so a spaced path breaks every
+  console script no matter how the shebang is written. That is why the parents
+  are `Client-Work-Projects/OAG-Project` and not the older
+  `Client & Work Projects/OAG Project`. If you move the tree, keep it
+  space-free and re-run the shebang rewrite.
 - Anything importing `pandas` or `src/` needs `.venv/bin/python` **and**
   `PYTHONPATH=.`.
 - The full Tier B run over 1,605 rows takes ~128s. Tier A is fast.
