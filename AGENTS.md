@@ -87,7 +87,7 @@ reproduce it. It verifies only — it cannot edit an eval file.
 .venv/bin/python -m pytest -q
 ```
 
-Baseline **526 passed**. One pre-existing `ApprovedMappingLoadWarning` is
+Baseline **533 passed**. One pre-existing `ApprovedMappingLoadWarning` is
 expected and is not your fault.
 
 Then append a scoreboard row to `EVAL.md` (Rule 1) recording which rows changed

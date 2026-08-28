@@ -25,7 +25,7 @@ from typing import Optional
 
 from rapidfuzz import fuzz
 
-from src.clean_names import token_name_index
+from src.clean_names import normalize_name, token_name_index
 from src.clean_addresses import (
     abbreviate_directional,
     abbreviate_street_type,
@@ -41,6 +41,7 @@ from src.disambiguate import (
     _direction_relation,
     _distinctive_overlap,
     _exact_token_candidate_ids,
+    _has_unaccounted_known_distinctive_token,
     _house_number_relation,
     _house_numbers,
     _significant_tokens,
@@ -87,6 +88,56 @@ def _parse_address_alternatives(entered_address: str) -> list[dict]:
         if parsed.get("StreetName"):
             parsed_alternatives.append(parsed)
     return parsed_alternatives
+
+
+def _name_without_address_tokens(lookup_name: str, entered_address: str) -> str:
+    """Remove exact address qualifiers before checking full brand support.
+
+    Complaint names sometimes append a location (``Trader Joe's 25th NE``).
+    Those tokens are evidence about the branch, not the brand, and requiring a
+    registry name to account for them would reject the correct family. Compare
+    with the same narrow possessive fold used by exact suggestion retrieval so
+    the subtraction cannot introduce a broader name equivalence.
+
+    This helper is suggestion-only. In particular, it does not change
+    ``_has_unaccounted_known_distinctive_token`` or its automatic-resolution
+    caller in ``disambiguate_by_address``.
+    """
+    address_tokens = {
+        _strip_trailing_possessive(token)
+        for token in normalize_name(entered_address).split()
+    }
+    return " ".join(
+        token
+        for token in normalize_name(lookup_name).split()
+        if _strip_trailing_possessive(token) not in address_tokens
+    )
+
+
+def _fold_known_family_plurals(name: str, doc_freq: dict) -> str:
+    """Fold a narrow plural only when its singular exists in the registry.
+
+    The resolver predicate intentionally compares raw tokens, where
+    SUPPLIES/SUPPLY scores too low to count as the same word. Reviewer families
+    need to retain that ordinary filing variation, but a general stemmer would
+    broaden identity semantics. This suggestion-only transform therefore folds
+    only -IES/-S forms whose singular is already established by doc_freq;
+    apostrophes and short brand tokens such as CVS are untouched.
+    """
+    folded = []
+    for token in normalize_name(name).split():
+        singular = token
+        if "'" not in token and "’" not in token and len(token) > 4:
+            if token.endswith("IES"):
+                proposed = token[:-3] + "Y"
+                if proposed in doc_freq:
+                    singular = proposed
+            elif token.endswith("S") and not token.endswith(("SS", "US", "IS")):
+                proposed = token[:-1]
+                if proposed in doc_freq:
+                    singular = proposed
+        folded.append(singular)
+    return " ".join(folded)
 
 
 def _display_case(word: str) -> str:
@@ -181,6 +232,7 @@ def suggest_for_row(
     input_tokens = _significant_tokens(lookup_name)
     if not input_tokens:
         return []
+    brand_name = _name_without_address_tokens(lookup_name, entered_address)
 
     if registry_tokens is None:
         registry_tokens = build_registry_token_index(reference_df)
@@ -195,7 +247,6 @@ def suggest_for_row(
     if phrase_index is None:
         phrase_index = build_phrase_index(name_index)
 
-    scored = []
     candidate_ids = _exact_token_candidate_ids(
         input_tokens, doc_freq, exact_token_entity_index
     )
@@ -209,6 +260,7 @@ def suggest_for_row(
             exact_token_entity_index.get(_strip_trailing_possessive(token), ())
         )
 
+    admitted = []
     for entity_id in candidate_ids:
         ref_tokens = registry_tokens[entity_id]
         _, is_exact = _distinctive_overlap(
@@ -221,8 +273,38 @@ def suggest_for_row(
         )
         if not is_exact:
             continue
-
         row = reference_by_id[entity_id]
+        admitted.append((entity_id, row))
+
+    # Exact overlap admits a family on one distinctive token. That is
+    # intentionally enough for typo tolerance (TATTE + unknown VAKER), but it
+    # can also admit a different family that shares only JOE with TRADER JOE'S.
+    # Reuse the resolver's existing account-for-every-known-distinctive-token
+    # predicate as a display-only narrowing. Address qualifiers were removed
+    # from brand_name above, so C122's ``25th NE`` cannot veto the correct
+    # Trader Joe's branch.
+    #
+    # Narrow only when at least one admitted row clears the stronger predicate.
+    # If none does (for example, ``Walgreens on the west side``, where WEST
+    # and SIDE are location prose rather than registry-name words), retain the
+    # original family instead of making the picker disappear. This only drops
+    # display rows when a better-supported family exists; it never creates or
+    # changes an automatic assignment.
+    folded_brand_name = _fold_known_family_plurals(brand_name, doc_freq)
+    fully_supported = [
+        pair
+        for pair in admitted
+        if not _has_unaccounted_known_distinctive_token(
+            folded_brand_name,
+            _fold_known_family_plurals(pair[1].registered_name, doc_freq),
+            doc_freq,
+        )
+    ]
+    if fully_supported:
+        admitted = fully_supported
+
+    scored = []
+    for entity_id, row in admitted:
         ref_parsed = parse_address(row.address_line1)
         ref_numbers = _house_numbers(ref_parsed.get("AddressNumber"))
         ranked_alternatives = []

@@ -10,7 +10,11 @@ from src.disambiguate import (
     build_phrase_index,
     build_registry_token_index,
 )
-from src.suggestions import suggest_for_row
+from src.suggestions import (
+    _fold_known_family_plurals,
+    _name_without_address_tokens,
+    suggest_for_row,
+)
 
 
 @pytest.fixture(scope="module")
@@ -136,6 +140,80 @@ def test_trader_joes_disjunctive_address_ranks_both_named_locations(
         "hn:match|street:name_type" in suggestion.rank_evidence
         for suggestion in suggestions[:2]
     )
+    assert all("TRADER" in suggestion.name.upper() for suggestion in suggestions)
+
+
+def test_c122_address_qualifiers_do_not_hide_the_trader_joes_family(
+    real_reference_df, real_doc_freq
+):
+    """The gate must remove 25TH/NE before testing full brand support.
+
+    Without the gate, unrelated 25th-Street and Joe businesses occupy slots 2
+    and 3. Without the address-token subtraction, the gate also rejects the
+    correct first suggestion because registry names do not contain 25TH/NE.
+    """
+    suggestions = suggest_for_row(
+        "Trader Joe's 25th NE",
+        "1101 25th St NE",
+        real_reference_df,
+        real_doc_freq,
+    )
+
+    assert suggestions[0].entity_id == "B304c8dad0426"
+    assert all("TRADER" in suggestion.name.upper() for suggestion in suggestions)
+
+
+@pytest.mark.parametrize(
+    "lookup_name,entered_address,expected_fragment",
+    [
+        ("Tatte Bakery Cafe", "1545 Wisconsin St NW", "TATTE BAKERY"),
+        ("Shaw Tavern", "512 Georgia Ave NW", "SHAW'S TAVERN"),
+        ("CVS/PHARMACY #10415", "804 Maine Ave NW", "CVS"),
+        ("Safeway # 2912", "1855 Wisconsin St NW", "SAFEWAY"),
+    ],
+)
+def test_known_token_gate_preserves_name_variants_and_store_numbers(
+    real_reference_df,
+    real_doc_freq,
+    lookup_name,
+    entered_address,
+    expected_fragment,
+):
+    """Punctuation, possessives and unknown store numbers are not rival brands."""
+    suggestions = suggest_for_row(
+        lookup_name, entered_address, real_reference_df, real_doc_freq
+    )
+
+    assert suggestions
+    assert expected_fragment in suggestions[0].name.upper()
+
+
+def test_address_token_subtraction_is_narrow_and_suggestion_local():
+    assert _name_without_address_tokens(
+        "Trader Joe's 25th NE", "1101 25th St NE"
+    ) == "TRADER JOE'S"
+    assert _name_without_address_tokens(
+        "Tatte Vaker", "Wisconsin Ave SE"
+    ) == "TATTE VAKER"
+
+
+def test_known_plural_fold_preserves_anacostia_medical_supply_branch(
+    real_reference_df, real_doc_freq
+):
+    """C314: SUPPLIES/SUPPLY is filing variation, not a different family."""
+    suggestions = suggest_for_row(
+        "Anacostia Medical Supplies",
+        "1231 Marion Barry Ave SE",
+        real_reference_df,
+        real_doc_freq,
+    )
+
+    assert "D19a8c9ddc3bd" in {
+        suggestion.entity_id for suggestion in suggestions
+    }
+    assert _fold_known_family_plurals(
+        "Anacostia Medical Supplies", real_doc_freq
+    ) == "ANACOSTIA MEDICAL SUPPLY"
 
 
 def test_disjunctive_fragments_preserve_the_whole_address_parse_fallback(
