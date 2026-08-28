@@ -15,9 +15,3 @@ textColor = "#1C2024"
 # the button that commits a reviewer's decision -- and red reads there as a
 # warning about the action rather than as the ordinary way forward.
 primaryColor = "#1F6FB2"
-
-[server]
-headless = true
-
-[browser]
-gatherUsageStats = false
