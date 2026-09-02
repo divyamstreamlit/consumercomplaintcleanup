@@ -1,4 +1,4 @@
-"""The mapping builder's address guard, after it was split into two tiers.
+"""The mapping builder's address guard, after it was split into three tiers.
 
 Until 2026-08-28 `validate_approved_rows` demanded one identical
 `standardize_address` across every source id in an approved group. That is
@@ -7,12 +7,19 @@ provenance only in `load_approved_mapping` and `_resolve_tied_via_approved_mappi
 and the resolver's tie set is already unit-insensitive -- so it refused pairs
 that are demonstrably at one place (`SUITE 107` vs `STE 107`).
 
-The guard is now: the *street line* must match, always; a differing unit
-within that one street line compiles only if a reviewer put
-`UNIT_VARIANT_ACKNOWLEDGED` in the row's `risk_flag`. These tests pin both
-halves, and each uses real `dc_businesses.csv` ids so a registry change that
-invalidates the fixture shows up as a failed precondition rather than a
-silently vacuous pass.
+The guard is now three tiers: the *street line* must match, always; a
+differing `zip` compiles only with `ZIP_VARIANT_ACKNOWLEDGED` in the row's
+`risk_flag`; a differing unit within one street line compiles only with
+`UNIT_VARIANT_ACKNOWLEDGED`. These tests pin all three, and each uses real
+`dc_businesses.csv` ids so a registry change that invalidates the fixture
+shows up as a failed precondition rather than a silently vacuous pass.
+
+The zip tier arrived last, on 2026-08-28 (scoreboard row 49). Until then this
+file carried `test_zip_column_is_not_compared_and_that_is_deliberate`, which
+pinned the *absence* of a zip comparison so it would read as a decision.
+That decision has been reversed and the assertion inverted -- see
+`test_zip_difference_is_refused_without_reviewer_acknowledgement` below,
+which is the same fixture pair asserting the opposite outcome.
 """
 
 import importlib.util
@@ -33,10 +40,10 @@ _spec.loader.exec_module(build_mapping)
 HEP_IDS = ["Dbbc03abd9b7c", "B19384c24b901"]
 # Two different street lines -- never admissible, flag or no flag.
 DIFFERENT_STREET_IDS = ["Bc6f148891841", "B449eb9869b04"]
-# Same street line, different zip column (20003 vs 20020): the CVS#1338 pair
-# this mechanism was built for. The guard does NOT compare zips -- see the
-# comment in validate_approved_rows -- and this test pins that as a known,
-# deliberate gap rather than letting a future change assume it is covered.
+# Same street line, different zip column (20020 vs 20003): the CVS#1338 pair
+# this mechanism was built for, and the only zip disagreement among the 27
+# APPROVED queue rows. The guard now DOES compare zips, and this pair is the
+# reason it is a token gate rather than a hard refusal.
 CVS_ZIP_MISMATCH_IDS = ["Bfcc0473e7b66", "Baf6d3e21d9a7"]
 # Byte-identical addresses on both sides: 1231 Good Hope Rd SE (MCND Transport).
 MCND_IDS = ["B13ea9083af71", "Bd491a8e69932"]
@@ -63,9 +70,11 @@ def _row(ids, risk_flag=""):
 
 
 def _keys(by_id, ids):
-    """(street line, zip, unit) per id -- the tuple validate_approved_rows
-    compares, with the zip pulled from its own column because address_line1
-    in this registry does not carry one."""
+    """(street line, zip, unit) per id -- the three things
+    validate_approved_rows compares, with the zip pulled from its own column
+    because `address_line1` in this registry does not carry one. (This
+    docstring was written for the reverted 2026-08-28 zip gate and was stale
+    until row 49 reinstated the comparison; it is accurate again.)"""
     out = []
     for i in ids:
         street, unit = build_mapping.split_address_key(by_id[i]["address_line1"])
@@ -103,9 +112,9 @@ def test_unit_variant_compiles_once_a_reviewer_vouches_for_it(registry):
 
 
 def test_street_line_difference_is_refused_even_with_the_flag(registry):
-    """The loosening is unit-only. Two different street lines are still a
-    hard refusal -- the flag must not become a way to wave through any
-    address disagreement at all."""
+    """The loosening never reaches the street line. Two different street
+    lines are still a hard refusal -- neither token may become a way to wave
+    through any address disagreement at all."""
     counts, by_id = registry
     keys = _keys(by_id, DIFFERENT_STREET_IDS)
     # Precondition: these two really do differ above the unit.
@@ -120,23 +129,83 @@ def test_street_line_difference_is_refused_even_with_the_flag(registry):
     assert "street-level" in str(exc.value)
 
 
-def test_zip_column_is_not_compared_and_that_is_deliberate(registry):
-    """Pins a known gap, so a future session reads it as a decision.
-
-    A hard zip gate was written on 2026-08-28 and reverted the same day: it
-    refuses GRPd7bc1ae40808, the CVS#1338 / CVS/pharmacy #1338 pair that this
-    mechanism exists to resolve, whose two rows at 661 Pennsylvania Ave SE
-    are filed under 20003 and 20020. If zip validation is ever wanted, that
-    pair has to be adjudicated first."""
+def test_a_street_difference_is_reported_ahead_of_a_zip_difference(registry):
+    """DIFFERENT_STREET_IDS disagree on zip too (20005 vs 20024), so the
+    order of the checks is load-bearing: the message must name the street
+    line, the bigger disagreement, and must not be reachable by adding
+    ZIP_VARIANT_ACKNOWLEDGED."""
     counts, by_id = registry
-    zips = {(by_id[i].get("zip") or "").strip() for i in CVS_ZIP_MISMATCH_IDS}
-    # Precondition: the fixture still exhibits the mismatch it is here for.
-    assert len(zips) == 2, zips
-    assert len({k[:2] for k in _keys(by_id, CVS_ZIP_MISMATCH_IDS)}) == 2, "zips agree now"
+    keys = _keys(by_id, DIFFERENT_STREET_IDS)
+    # Precondition: this fixture really does differ on both.
+    assert len({k[0] for k in keys}) == 2, keys
+    assert len({k[1] for k in keys}) == 2, keys
 
+    with pytest.raises(SystemExit) as exc:
+        build_mapping.validate_approved_rows(
+            [_row(DIFFERENT_STREET_IDS, risk_flag=build_mapping.ZIP_VARIANT_FLAG)],
+            counts,
+            by_id,
+        )
+    assert "street-level" in str(exc.value)
+    assert build_mapping.ZIP_VARIANT_FLAG not in str(exc.value)
+
+
+def test_zip_difference_is_refused_without_reviewer_acknowledgement(registry):
+    """INVERTED 2026-08-28 (scoreboard row 49). Read the reversal, not just
+    the assertion.
+
+    This test used to be `test_zip_column_is_not_compared_and_that_is_
+    deliberate` and asserted that this exact pair *compiles* -- it pinned the
+    absence of a zip comparison as a decision rather than an oversight. A
+    hard zip gate had been written and reverted the same day because it
+    refuses GRPd7bc1ae40808, the CVS#1338 / CVS/pharmacy #1338 pair this
+    mechanism exists to resolve, whose two rows at 661 Pennsylvania Ave SE
+    are filed 20020 and 20003.
+
+    That pair has since been adjudicated and the conclusion was not "the zip
+    column is too noisy to gate on". One cell is wrong: `Bfcc0473e7b66`'s
+    20020. MEASURED on the registry's own corpus -- 203 of the 204 rows on
+    the 200-1500 blocks of Pennsylvania Ave SE are filed 20003, that row is
+    the single exception, and the 20020 stretch of the avenue does not begin
+    until the 2300 block. So the comparison is now made, and the escape is a
+    reviewer token that means "I have identified the bad cell", not "either
+    value might be right". See docs/tasks/ADJUDICATION_zip_column_CVS1338.md.
+    """
+    counts, by_id = registry
+    keys = _keys(by_id, CVS_ZIP_MISMATCH_IDS)
+    # Preconditions: one street line, two zips -- the exact shape under test.
+    assert len({k[0] for k in keys}) == 1, keys
+    assert len({k[1] for k in keys}) == 2, keys
+
+    with pytest.raises(SystemExit) as exc:
+        build_mapping.validate_approved_rows(
+            [_row(CVS_ZIP_MISMATCH_IDS)], counts, by_id
+        )
+    assert build_mapping.ZIP_VARIANT_FLAG in str(exc.value)
+
+
+def test_zip_difference_compiles_once_a_reviewer_vouches_for_it(registry):
+    """The CVS pair the whole mechanism was built for still compiles -- via
+    the token, which is what makes reinstating the comparison safe."""
+    counts, by_id = registry
     build_mapping.validate_approved_rows(
-        [_row(CVS_ZIP_MISMATCH_IDS)], counts, by_id
+        [_row(CVS_ZIP_MISMATCH_IDS, risk_flag=build_mapping.ZIP_VARIANT_FLAG)],
+        counts,
+        by_id,
     )
+
+
+def test_unit_token_does_not_wave_through_a_zip_difference(registry):
+    """The two tokens are not interchangeable. A reviewer who looked at a
+    suite rendering has not thereby adjudicated a zip."""
+    counts, by_id = registry
+    with pytest.raises(SystemExit) as exc:
+        build_mapping.validate_approved_rows(
+            [_row(CVS_ZIP_MISMATCH_IDS, risk_flag=build_mapping.UNIT_VARIANT_FLAG)],
+            counts,
+            by_id,
+        )
+    assert build_mapping.ZIP_VARIANT_FLAG in str(exc.value)
 
 
 def test_identical_addresses_still_need_no_flag(registry):
