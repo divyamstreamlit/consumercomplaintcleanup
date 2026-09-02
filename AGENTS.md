@@ -25,6 +25,9 @@ rule prevents.
    CSVs, not the scorer, not the metric definitions, not past scoreboard rows.
    A task that appears to require an eval change is a task that stops and asks.
    The failure this prevents: relabeling a row so the current task passes.
+   One exception, granted by the project owner on 2026-09-01: **appending** a
+   new scoreboard row needs no approval — it is Rule 1's obligation, not an
+   eval edit. Editing any row above the last one still stops and asks.
 3. **Never report a single blended score.** The two error directions cost
    different things and are always reported apart.
 4. **Per-row diff, not headline counts.** A scoreboard row records which rows
@@ -44,16 +47,31 @@ data/synthetic/*.csv              label sets (Tier A) + fixtures
 scripts/eval_against_labels.py    the Tier A scorer
 scripts/score_clusters.py         the Tier B scorer
 scripts/eval_path_agreement.py    the path-agreement scorer
-EVAL.md                           metric definitions + the scoreboard
 ```
-
-`EVAL.md` has one legitimate write: **appending** a new scoreboard row at the
-end of a build session. Never edit a row above it.
 
 If your task looks like it needs one of these files changed, **stop and ask the
 project owner.** There is a precedent for an authorised label edit (scoreboard
 row 20, the C028 relabel) and it went through a written decision first. That is
 the only path.
+
+### `EVAL.md` — convention, not a gate
+
+`EVAL.md` was on the list above until 2026-09-01, when the project owner removed
+it: *"get rid of this requirement to require approval to alter eval.md."* The
+hook no longer stops a commit that touches it, and `OAG_EVAL_EDIT_AUTHORISED=1`
+is not needed to append a row. The discipline it was enforcing did not go away:
+
+- `EVAL.md` still has **one** legitimate write: **appending** a new scoreboard
+  row at the end of a build session. Never edit a row above it.
+- A row still records **its own authorisation and its own provenance** — who
+  asked for the work, what was measured versus inherited, what was not run.
+  That is Rule 5's "recorded here, and not only in the shell," and it is what
+  makes the scoreboard auditable now that nothing prompts for it.
+- Verify the append mechanically before committing: `git diff --numstat HEAD --
+  EVAL.md` must read `1  0`, and the new row's field count must match the row
+  above it. An unescaped `|` inside a cell silently adds a column.
+
+If a row above the last one is genuinely wrong, that is still a stop-and-ask.
 
 ## What "done" means for a change under `src/`
 

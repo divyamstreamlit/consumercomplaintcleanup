@@ -17,6 +17,9 @@ Read `ROADMAP.md` for scope. Read this for what "working" means.
    CSVs, not the scorer, not the metric definitions, not past scoreboard rows.
    A task that appears to require an eval change is a task that stops and asks.
    The failure this prevents: relabeling a row so the current task passes.
+   One exception, granted by the project owner on 2026-09-01: **appending** a
+   new scoreboard row needs no approval — it is Rule 1's obligation, not an
+   eval edit. Editing any row above the last one still stops and asks.
 3. **Never report a single blended score.** The two error directions cost
    different things and are always reported apart (see below).
 4. **Per-row diff, not headline counts.** A scoreboard row records which rows

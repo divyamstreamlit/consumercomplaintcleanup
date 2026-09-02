@@ -1,15 +1,21 @@
 #!/bin/sh
 # Rule 2, enforced. See AGENTS.md and EVAL.md.
 #
-# Blocks any commit that stages a change to a label set, a scorer, or EVAL.md.
+# Blocks any commit that stages a change to a label set or a scorer.
 # The failure this prevents: an agent relabels a row so its current task passes,
 # and the scoreboard above that row silently becomes a lie.
 #
-# EVAL.md is included because a scoreboard row must be *appended*; this hook
-# cannot tell an append from a rewrite, so it asks a human either way.
+# EVAL.md is deliberately NOT in this list. The project owner removed it on
+# 2026-09-01: "get rid of this requirement to require approval to alter
+# eval.md." Appending a scoreboard row is Rule 1's obligation on every build
+# session, and this hook could not tell an append from a rewrite -- so it
+# stopped every routine append in order to ask about a rewrite that had not
+# happened. Append-only is now convention rather than a gate: still the only
+# legitimate write, still recorded in the row, no longer prompted for.
+# Editing a row above the last one remains a stop-and-ask.
 #
-# Authorised edits do exist (scoreboard row 20, the C028 relabel). They go
-# through a written decision first. To commit one:
+# Authorised label/scorer edits do exist (scoreboard row 20, the C028 relabel).
+# They go through a written decision first. To commit one:
 #
 #     OAG_EVAL_EDIT_AUTHORISED=1 git commit ...
 #
@@ -18,7 +24,7 @@
 staged=$(git diff --cached --name-only --diff-filter=ACMR)
 
 protected=$(printf '%s\n' "$staged" | grep -E \
-  '^(data/eval/|data/synthetic/.*\.csv$|scripts/eval_against_labels\.py$|scripts/score_clusters\.py$|scripts/eval_path_agreement\.py$|EVAL\.md$)')
+  '^(data/eval/|data/synthetic/.*\.csv$|scripts/eval_against_labels\.py$|scripts/score_clusters\.py$|scripts/eval_path_agreement\.py$)')
 
 [ -z "$protected" ] && exit 0
 
@@ -30,7 +36,7 @@ if [ "$OAG_EVAL_EDIT_AUTHORISED" = "1" ]; then
 fi
 
 echo
-echo "  BLOCKED — this commit edits the evaluation surface (EVAL.md Rule 2)."
+echo "  BLOCKED — this commit edits a label set or a scorer (Rule 2)."
 echo
 printf '%s\n' "$protected" | sed 's/^/    /'
 echo
