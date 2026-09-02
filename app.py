@@ -13,7 +13,8 @@ so the cheapest decisions come first.
 Three modes:
   * Review a batch — upload complaints, work the queue, export a cleaned file.
   * Look up one business — the original single-entry tester.
-  * Batch summary — what the tool did, and how much of the queue is workable.
+  * Clean a large file — unattended run over a big export, producing a cleaned
+    file plus a queue of only the rows a person still has to decide.
 
 Uses the same process_complaints() as the CLI and the eval script, so what a
 reviewer sees always matches a real batch run. The queue logic lives in
@@ -25,6 +26,7 @@ for the script's own directory resolves `from src...` imports correctly.
 
 import glob
 import os
+import time
 from html import escape
 
 import pandas as pd
@@ -34,10 +36,7 @@ from rapidfuzz import fuzz, process
 from src.clean_names import normalize_name
 from src.pipeline import (
     NUM_ALTERNATES,
-    enhance_with_api,
-    enhance_with_embeddings,
     process_complaints,
-    process_complaints_clustered,
 )
 from src.residential import (
     ResidentialIndex,
@@ -51,6 +50,7 @@ from src.review import (
     ACTION_DISCARD,
     ACTION_LABELS,
     ACTION_UNRESOLVED,
+    BUCKET_AUTO,
     BUCKET_BLURBS,
     BUCKET_DISCARD,
     BUCKET_LABELS,
@@ -410,14 +410,11 @@ def attach_residential_evidence(result_df: pd.DataFrame) -> pd.DataFrame:
 def run_pipeline(
     payload: bytes,
     source_name: str,
-    use_embeddings: bool,
-    use_api: bool,
     residential_version: str = "",
 ):
     """Run the pipeline over an uploaded/selected CSV.
 
-    Cached on the file's bytes plus the toggles, so re-running the same file
-    with the same options never re-spends Foursquare quota.
+    Cached on the file's bytes, so re-running the same file is free.
     """
     from io import BytesIO
 
@@ -431,10 +428,6 @@ def run_pipeline(
 
     reference_df = load_reference()
     result = process_complaints(complaints_df, reference_df)
-    if use_embeddings:
-        result = enhance_with_embeddings(result, reference_df)
-    if use_api:
-        result = enhance_with_api(result, reference_df, os.environ.get("FOURSQUARE_API_KEY"))
     result = attach_residential_evidence(result)
     return add_review_columns(result, review_context(REFERENCE_PATH))
 
@@ -929,7 +922,7 @@ def advance():
     st.session_state.cursor = st.session_state.get("cursor", 0) + 1
 
 
-def review_batch(reference_df, reviewer, use_embeddings, use_api):
+def review_batch(reference_df, reviewer):
     payload, source_name = pick_source()
     if payload is None:
         st.info(
@@ -945,8 +938,6 @@ def review_batch(reference_df, reviewer, use_embeddings, use_api):
             result_df = run_pipeline(
                 payload,
                 source_name,
-                use_embeddings,
-                use_api,
                 residential_reference_version(),
             )
     except ValueError as error:
@@ -1290,271 +1281,138 @@ def single_lookup(reference_df):
 
 
 # --------------------------------------------------------------------------
-# Mode: batch summary
+# Mode: clean a large file (unattended)
 # --------------------------------------------------------------------------
 
 
-def batch_summary(use_embeddings, use_api):
-    payload, source_name = pick_source()
-    if payload is None:
-        st.info("Pick or upload a complaints file in the sidebar to see a summary.")
-        return
-    try:
-        with st.spinner("Matching complaints against the DC business registry…"):
-            result_df = run_pipeline(
-                payload,
-                source_name,
-                use_embeddings,
-                use_api,
-                residential_reference_version(),
-            )
-    except ValueError as error:
-        st.error(str(error))
-        return
+def bulk_progress_text(done: int, total: int, elapsed: float) -> str:
+    """The progress-bar caption for one finished chunk of bulk_clean.
 
-    metrics = queue_metrics(result_df)
-    cols = st.columns(4)
-    cols[0].metric("Complaints", metrics["total"])
-    cols[1].metric("Matched automatically", metrics["auto_matched"])
-    cols[2].metric("Need a person", metrics["needs_review"])
-    cols[3].metric(
-        "Have something to go on",
-        f"{metrics['lead_coverage'] * 100:.0f}%",
-        help=(
-            "Share of the rows needing a person that arrive with a concrete "
-            "candidate attached — a held-back match, a close name, or a "
-            "business registered at the same address. The rest have to be "
-            "searched by hand."
-        ),
-    )
-
-    st.subheader("What the review queue looks like")
-    breakdown = pd.DataFrame(
-        [
-            {
-                "Kind of decision": BUCKET_LABELS[bucket],
-                "Rows": metrics["buckets"][bucket],
-                "What it means": BUCKET_BLURBS[bucket],
-            }
-            for bucket in QUEUE_ORDER
-            if metrics["buckets"][bucket]
-        ]
-    )
-    if breakdown.empty:
-        st.success("Nothing in the queue — every row matched automatically.")
-    else:
-        st.dataframe(breakdown, hide_index=True, width="stretch")
-
-    if metrics["lead_coverage"] < 0.5 and metrics["needs_review"]:
-        st.warning(
-            "Fewer than half the rows needing review come with a candidate "
-            "attached. Most of this queue is manual searching."
-        )
-
-    st.subheader("Confidence as the tool reported it")
-    st.dataframe(
-        pd.DataFrame(
-            sorted(metrics["confidence"].items(), key=lambda kv: -kv[1]),
-            columns=["Confidence", "Rows"],
-        ),
-        hide_index=True,
-        width="stretch",
-    )
-
-
-# --------------------------------------------------------------------------
-
-
-@st.cache_data(show_spinner=False)
-def cached_process_complaints_clustered(
-    payload: bytes,
-    source_name: str,
-    _reference_df: pd.DataFrame,
-) -> pd.DataFrame:
-    """Cluster + resolve a complaints CSV against the registry, cached on the
-    file's raw bytes and name (same pattern as run_pipeline above).
-
-    Re-picking the same dataset — including every rerun Streamlit triggers
-    for an unrelated widget, such as the Entity Inspector selectbox below —
-    must not re-spend the ~7 minutes the 1,605-row eval set takes to cluster.
-    Keying on bytes instead of the DataFrame avoids Streamlit having to hash
-    a full DataFrame on every script rerun.
-
-    `_reference_df` is prefixed with an underscore so Streamlit excludes it
-    from the cache key (documented cache_data behavior): the ~18,048-row
-    registry never changes mid-session, so it's wasteful to re-hash it on
-    every call.
-
-    Deliberately takes no progress_callback. st.cache_data records any
-    Streamlit element calls made while the wrapped function runs and replays
-    them on a later cache hit; a callback that writes into a progress bar
-    created by the *caller* breaks that replay (CacheReplayClosureError) the
-    moment there's a hit. So progress reporting lives entirely in the caller,
-    via st.spinner around the call — same idiom run_pipeline's callers use
-    above — which naturally shows only while a cache miss is genuinely
-    computing and is a no-op on a hit.
+    Kept as a pure function so the ETA arithmetic and the plain-English
+    wording can be unit-tested directly -- the fixture used by the AppTest
+    smoke test is too small to ever take the "rows remaining" branch.
     """
-    from io import BytesIO
-
-    df = pd.read_csv(BytesIO(payload))
-    if "entered_name" in df.columns and "entered_business_name" not in df.columns:
-        df["entered_business_name"] = df["entered_name"]
-    if "entered_address" not in df.columns:
-        df["entered_address"] = ""
-    return process_complaints_clustered(df, _reference_df)
-
-
-def entity_aggregation_dashboard(reference_df: pd.DataFrame):
-    st.header("Entity Aggregation & Deduplication Dashboard")
-    st.markdown(
-        "Demonstrates retrospective complaint consolidation: grouping raw, messy "
-        "complaint entries into unified business entity clusters to reveal true complaint volume."
-    )
-    st.caption(
-        "This view always uses the tool's default matching (name + address "
-        "clustering). The sidebar's \"Also search by meaning\" and \"Also check "
-        "an outside business directory\" toggles apply to Review a batch and "
-        "Batch summary, not here — keeping this demo view fast and repeatable."
-    )
-
-    data_source = st.selectbox(
-        "Select dataset to analyze:",
-        ["Sample Complaints (Synthetic 40 rows)", "Cluster Evaluation Set (1,605 rows)", "Upload a custom CSV file"],
-        help=(
-            "Sample Complaints runs in a few seconds. Cluster Evaluation Set "
-            "(1,605 rows) takes several minutes to cluster and resolve the "
-            "first time it's selected in a session; after that it's cached "
-            "and instant."
-        ),
-    )
-
-    if data_source == "Cluster Evaluation Set (1,605 rows)":
-        st.warning(
-            "1,605 rows: first run takes several minutes to cluster and "
-            "resolve against the registry. Not recommended to select live "
-            "mid-demo unless the cache has already been warmed — subsequent "
-            "views of this same dataset will be instant.",
-            icon="⏳",
-        )
-
-    if data_source == "Sample Complaints (Synthetic 40 rows)":
-        with open("data/synthetic/sample_complaints.csv", "rb") as f:
-            payload = f.read()
-        source_name = "sample_complaints.csv"
-    elif data_source == "Cluster Evaluation Set (1,605 rows)":
-        with open("data/eval/cluster_labels_v1.csv", "rb") as f:
-            payload = f.read()
-        source_name = "cluster_labels_v1.csv"
+    remaining_rows = total - done
+    if remaining_rows <= 0 or done <= 0:
+        return f"{done} of {total} rows done"
+    seconds_left = (elapsed / done) * remaining_rows
+    minutes_left = round(seconds_left / 60)
+    if minutes_left < 1:
+        eta = "less than a minute left"
     else:
-        uploaded_file = st.file_uploader("Upload CSV", type=["csv"])
-        if uploaded_file is not None:
-            payload = uploaded_file.getvalue()
-            source_name = uploaded_file.name
-        else:
-            st.info("Please upload a CSV file with `entered_business_name` and `entered_address` columns.")
+        eta = f"about {minutes_left} minute{'s' if minutes_left != 1 else ''} left"
+    return f"{done} of {total} rows done — {eta}"
+
+
+def split_auto_review(result_df: pd.DataFrame):
+    """Split a processed batch into the auto-cleaned rows and the review queue.
+
+    Only BUCKET_AUTO needed no human judgment call. Everything else -- verify,
+    review, and even discard rows -- goes to the queue, same as "Review a
+    batch"'s queue_frame(): "cleaned" means "nobody needs to look at this."
+    """
+    is_auto = result_df["review_bucket"] == BUCKET_AUTO
+    return result_df[is_auto], result_df[~is_auto]
+
+
+def bulk_clean(reference_df):
+    st.subheader("Clean a large file")
+    st.caption(
+        "Upload a full export and this runs the same matching used in "
+        "\"Review a batch\", start to finish, without stopping for input. "
+        "Budget roughly one minute for every 2,000 rows -- a 30,000-row file "
+        "takes about half an hour. When it finishes you get two files: one "
+        "that's ready to use, and one holding just the rows a person still "
+        "needs to look at."
+    )
+
+    uploaded = st.file_uploader("Complaints file (CSV)", type=["csv"], key="bulk_upload")
+    if uploaded is None:
+        st.info(
+            "Upload a complaints CSV to begin. It needs an "
+            "**entered_business_name** column and an **entered_address** column; "
+            "a **complaint_id** column is recommended so rows can be traced back "
+            "to the original file."
+        )
+        return
+
+    payload = uploaded.getvalue()
+    cache_key = (uploaded.name, hash(payload))
+
+    # Guard against re-grinding the whole file: st.download_button below
+    # triggers a rerun on click, and this run can take half an hour on a big
+    # export. Once a given upload has been processed, hold the result in
+    # session_state rather than recomputing it just because a button was hit.
+    if st.session_state.get("bulk_clean_key") != cache_key:
+        from io import BytesIO
+
+        complaints_df = pd.read_csv(BytesIO(payload))
+        missing = {"entered_business_name", "entered_address"} - set(complaints_df.columns)
+        if missing:
+            st.error(
+                f"{uploaded.name} is missing required column(s): {', '.join(sorted(missing))}. "
+                "The file needs an 'entered_business_name' and an 'entered_address' column."
+            )
             return
 
-    # Cheap validation pass — a plain CSV parse, not the slow clustering work,
-    # so it's fine to run on every rerun regardless of cache state.
-    from io import BytesIO as _BytesIO
+        total = len(complaints_df)
+        if total == 0:
+            st.warning(f"{uploaded.name} has no rows to process.")
+            return
 
-    preview_df = pd.read_csv(_BytesIO(payload))
-    if "entered_name" in preview_df.columns and "entered_business_name" not in preview_df.columns:
-        preview_df["entered_business_name"] = preview_df["entered_name"]
-    if "entered_business_name" not in preview_df.columns:
-        st.error("Input CSV must contain an `entered_business_name` column.")
-        return
+        chunk_size = 1000
+        processed = []
+        start_time = time.time()
+        with st.status(f"Processing {total} rows…", expanded=True) as status:
+            progress_bar = st.progress(0.0)
+            for start in range(0, total, chunk_size):
+                chunk = complaints_df.iloc[start : start + chunk_size]
+                processed.append(process_complaints(chunk, reference_df))
+                done = min(start + chunk_size, total)
+                elapsed = time.time() - start_time
+                progress_bar.progress(done / total, text=bulk_progress_text(done, total, elapsed))
+            status.update(label=f"Processed all {total} rows.", state="complete")
 
-    with st.spinner("Clustering complaints and matching against the DC business registry…"):
-        result_df = cached_process_complaints_clustered(payload, source_name, reference_df)
+        result = pd.concat(processed, ignore_index=True)
+        result = attach_residential_evidence(result)
+        result = add_review_columns(result, review_context(REFERENCE_PATH))
 
-    st.subheader("Top Complained Business Entities")
+        st.session_state["bulk_clean_key"] = cache_key
+        st.session_state["bulk_clean_name"] = uploaded.name
+        st.session_state["bulk_clean_result"] = result
 
-    # Group by brand_cluster
-    brand_groups = []
-    for brand_id, group in result_df.groupby("brand_cluster"):
-        raw_names = sorted(set(group["entered_business_name"].astype(str)))
-        top_suggested = group["suggested_name"].dropna().iloc[0] if not group["suggested_name"].dropna().empty else brand_id
-        entity_id = group["entity_id"].dropna().iloc[0] if not group["entity_id"].dropna().empty else "[Derived / Unregistered]"
-        top_conf = group["confidence"].value_counts().index[0] if not group["confidence"].empty else "REVIEW"
-        num_locs = group["sub_cluster"].nunique()
+    result = st.session_state["bulk_clean_result"]
+    stem = os.path.splitext(st.session_state["bulk_clean_name"])[0]
+    cleaned, queue = split_auto_review(result)
 
-        brand_groups.append({
-            "brand_cluster": brand_id,
-            "display_name": top_suggested,
-            "complaint_count": len(group),
-            "num_locations": num_locs,
-            "entity_id": entity_id,
-            "confidence": top_conf,
-            "typed_variants": ", ".join(raw_names[:5]) + (f" (+{len(raw_names)-5} more)" if len(raw_names) > 5 else ""),
-            "raw_names_list": raw_names,
-        })
-
-    summary_df = pd.DataFrame(brand_groups).sort_values("complaint_count", ascending=False)
-    summary_df["Rank"] = range(1, len(summary_df) + 1)
-
-    # Compute headline metrics from the same per-cluster data driving the
-    # table below, so the numbers on the cards and in the table can never
-    # disagree.
-    total_complaints = len(result_df)
-    unique_brands = result_df["brand_cluster"].nunique()
-    # A variant is "unified" only when two rows typed DIFFERENTLY landed in
-    # the same cluster — i.e. (distinct raw names in a cluster) - 1, summed
-    # over clusters. A 15-store chain with 15 distinct real complaints
-    # contributes 0 here, not 14: nothing about those was collapsed.
-    variants_unified = int(summary_df["raw_names_list"].apply(lambda names: max(0, len(names) - 1)).sum())
-    registry_matched = int((summary_df["entity_id"] != "[Derived / Unregistered]").sum())
-
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Total Complaints", total_complaints)
-    c2.metric(
-        "Unique Business Entities",
-        unique_brands,
-        help="Distinct businesses after clustering — each brand cluster counts once, however many complaints or locations it covers.",
-    )
-    c3.metric(
-        "Name Variants Unified",
-        variants_unified,
-        help=(
-            "Count of distinct raw typed names beyond the first, per business "
-            "cluster, summed across clusters — i.e. how many differently-typed "
-            "spellings of a business were recognized as the same entity. A "
-            "chain with many separate real complaints does not inflate this "
-            "number; only different spellings/typings do."
-        ),
-    )
-    c4.metric(
-        "Registry-Matched Entities",
-        f"{registry_matched} / {unique_brands}",
-        help="Business clusters where at least one row was matched to a registered entity in the DC business registry, out of all clusters found.",
+    total = len(result)
+    pct_auto = (len(cleaned) / total * 100) if total else 0
+    st.success(
+        f"Done. {total} rows in: {len(cleaned)} matched automatically "
+        f"({pct_auto:.0f}%), {len(queue)} need a person to look at them."
     )
 
-    st.divider()
-    st.subheader("Entity Breakdown")
-    st.caption("Expand a business to see the differently-typed complaints unified into it, grouped by specific registered location.")
+    col_a, col_b = st.columns(2)
+    with col_a:
+        st.download_button(
+            "Download cleaned CSV",
+            cleaned.to_csv(index=False),
+            file_name=f"{stem}_cleaned.csv",
+            mime="text/csv",
+            type="primary",
+        )
+    with col_b:
+        st.download_button(
+            "Download review queue CSV",
+            queue.to_csv(index=False),
+            file_name=f"{stem}_review_queue.csv",
+            mime="text/csv",
+        )
 
-    # Render an expander for each of the top brands
-    for row in summary_df.head(100).itertuples():
-        label = f"#{row.Rank} \u2014 {row.display_name} ({row.complaint_count} complaints across {row.num_locations} locations)"
-        with st.expander(label):
-            st.markdown(f"**Primary Registry ID:** `{row.entity_id}` | **Confidence:** `{row.confidence}`")
-            
-            cluster_rows = result_df[result_df["brand_cluster"] == row.brand_cluster]
-            
-            # Group by sub-cluster to show individual locations
-            for sub_id, sub_group in cluster_rows.groupby("sub_cluster"):
-                sub_name = sub_group["suggested_name"].dropna().iloc[0] if not sub_group["suggested_name"].dropna().empty else row.display_name
-                sub_addr = sub_group["suggested_address"].dropna().iloc[0] if not sub_group["suggested_address"].dropna().empty else "(No standardized address)"
-                sub_eid = sub_group["entity_id"].dropna().iloc[0] if not sub_group["entity_id"].dropna().empty else "[Derived]"
-                
-                st.markdown(f"📍 **{sub_name}** &mdash; {sub_addr} `({sub_eid})` &mdash; {len(sub_group)} entries")
-                
-                detail_view = sub_group[["entered_business_name", "entered_address", "confidence"]].copy()
-                detail_view.columns = ["Typed Name", "Typed Address", "Confidence"]
-                st.dataframe(detail_view, hide_index=True, width="stretch")
-
-
-# --------------------------------------------------------------------------
+    st.caption(
+        "You can load the review queue file back into \"Review a batch\" to work "
+        "through it row by row."
+    )
 
 
 def main():
@@ -1566,7 +1424,7 @@ def main():
 
     mode = st.sidebar.radio(
         "What do you want to do?",
-        ["Entity Aggregation (Demo)", "Review a batch", "Look up one business", "Batch summary"],
+        ["Review a batch", "Look up one business", "Clean a large file"],
     )
     reviewer = st.sidebar.text_input("Your name", value="", placeholder="for the record")
 
@@ -1579,43 +1437,12 @@ def main():
     else:
         st.sidebar.caption("Residential property source loaded (reviewer leads only).")
 
-    st.sidebar.divider()
-    st.sidebar.markdown("**Extra searching** (off by default)")
-    use_embeddings = st.sidebar.checkbox(
-        "Also search by meaning",
-        help=(
-            "Finds registered businesses whose names mean something similar "
-            "rather than being spelled similarly. Free and runs on this "
-            "machine; the first run downloads a model and takes a minute. "
-            "Today this mostly adds suggestions for the reviewer rather than "
-            "resolving rows outright."
-        ),
-    )
-    has_key = bool(os.environ.get("FOURSQUARE_API_KEY"))
-    use_api = st.sidebar.checkbox(
-        "Also check an outside business directory",
-        disabled=not has_key,
-        help=(
-            "Looks unmatched businesses up in Foursquare, then confirms the "
-            "result against the DC registry before using it. Limited to 200 "
-            "lookups a day."
-        ),
-    )
-    if not has_key:
-        st.sidebar.caption(
-            "Outside directory unavailable: no API key found. Add "
-            "`FOURSQUARE_API_KEY=…` to the project's `.env` file and start the "
-            "app with `set -a && source .env && set +a` to enable it."
-        )
-
-    if mode == "Entity Aggregation (Demo)":
-        entity_aggregation_dashboard(reference_df)
-    elif mode == "Review a batch":
-        review_batch(reference_df, reviewer, use_embeddings, use_api)
+    if mode == "Review a batch":
+        review_batch(reference_df, reviewer)
     elif mode == "Look up one business":
         single_lookup(reference_df)
     else:
-        batch_summary(use_embeddings, use_api)
+        bulk_clean(reference_df)
 
 
 if __name__ == "__main__":

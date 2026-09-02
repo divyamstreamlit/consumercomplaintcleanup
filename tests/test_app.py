@@ -221,3 +221,76 @@ def test_single_lookup_shows_legacy_alternates_and_suggestions_in_order():
     assert any('class="alt-row"' in t for t in texts), (
         "the alt_* block must still render, only lower"
     )
+
+
+# --------------------------------------------------------------------------
+# Mode: clean a large file
+# --------------------------------------------------------------------------
+
+
+def test_bulk_progress_text_reports_plain_english_eta():
+    """The ETA branch a 2-row AppTest fixture can never reach (1 chunk, so
+    remaining_rows is always 0) -- pin the arithmetic and the wording here
+    instead. No "minute(s)" -- plain English for a non-developer reader."""
+    # 1000 of 30000 done in 30s -> 29000 remain at 30s/1000-rows -> 870s left = 14.5 -> round to 14 or 15
+    text = app.bulk_progress_text(done=1000, total=30000, elapsed=30.0)
+    assert text.startswith("1000 of 30000 rows done — about ")
+    assert text.endswith(" minutes left")
+    assert "minute(s)" not in text
+
+    # 1000 done of 2000 in 60s -> 0.06s/row -> 1000 remaining -> 60s = 1 minute left.
+    text_one_minute = app.bulk_progress_text(done=1000, total=2000, elapsed=60.0)
+    assert "about 1 minute left" in text_one_minute
+    assert "minutes" not in text_one_minute
+
+    text_almost_done = app.bulk_progress_text(done=29990, total=30000, elapsed=900.0)
+    assert "less than a minute left" in text_almost_done
+
+    text_done = app.bulk_progress_text(done=30000, total=30000, elapsed=900.0)
+    assert text_done == "30000 of 30000 rows done"
+
+
+def test_split_auto_review_keeps_only_auto_bucket_in_cleaned():
+    """The cleaned file must be exactly BUCKET_AUTO rows; every other bucket
+    -- verify, review, and discard -- must land in the queue. Discard is the
+    easy one to get wrong since it isn't "review" in the reviewer-facing
+    sense, but the spec is "everything but auto", not "everything but auto
+    and discard"."""
+    result_df = pd.DataFrame(
+        {
+            "complaint_id": ["C1", "C2", "C3", "C4"],
+            "review_bucket": [
+                app.BUCKET_AUTO,
+                app.BUCKET_VERIFY,
+                app.BUCKET_DISCARD,
+                "review",
+            ],
+        }
+    )
+
+    cleaned, queue = app.split_auto_review(result_df)
+
+    assert cleaned["complaint_id"].tolist() == ["C1"]
+    assert queue["complaint_id"].tolist() == ["C2", "C3", "C4"]
+
+
+def test_clean_a_large_file_mode_renders_without_exception():
+    """Selecting the third mode, uploading a file, and letting it run through
+    the chunk loop must not raise -- this is the test the split-only test
+    above cannot cover, since it never drives process_complaints(),
+    attach_residential_evidence(), or add_review_columns() through the UI."""
+    if AppTest is None:
+        pytest.skip("streamlit.testing.v1.AppTest is not available")
+    at = AppTest.from_file("app.py", default_timeout=180)
+    at.run()
+    at.sidebar.radio[0].set_value("Clean a large file")
+    at.run()
+    assert not at.exception, [str(e) for e in at.exception]
+
+    # The uploader lives in the main body for this mode, not the sidebar.
+    at.file_uploader[0].set_value(("fixture.csv", _FIXTURE_CSV, "text/csv"))
+    at.run()
+    assert not at.exception, [str(e) for e in at.exception]
+
+    assert at.success, "should report a done summary once the chunk loop finishes"
+    assert len(at.download_button) == 2

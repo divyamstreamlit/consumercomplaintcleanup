@@ -1,0 +1,373 @@
+"""Headless CLI for cleaning a large consumer-complaint export unattended.
+
+Measured throughput is ~63 ms/row, so a 30,000-row file takes roughly half an
+hour. The Streamlit app is built for a person clicking through a queue one
+file at a time; this script is built for a laptop left running overnight (or
+a cron job) over a much bigger export. It chunks the input so memory stays
+flat on a huge file, checkpoints progress to a partial file after every
+chunk so an interrupted 30k-row run does not have to restart from row 0, and
+produces the same two kinds of output a reviewer would get from the app: an
+auto-cleaned file and a review queue of only the rows a person still has to
+decide.
+
+Usage:
+    PYTHONPATH=. .venv/bin/python scripts/clean_batch.py \
+        --input data/raw/complaints_2026.csv \
+        --outdir outputs/
+
+Resuming an interrupted run: rerun the exact same command (same --input and
+--chunk-size). A `<stem>.partial.csv` / `<stem>.partial_state.json` pair
+written next to the outputs records which chunks already finished; if their
+fingerprint (input path, size, mtime, chunk size) matches this invocation,
+already-completed chunks are skipped instead of reprocessed. Point the
+command at a different input, or change --chunk-size, and the run starts
+over from scratch instead of guessing at an offset.
+"""
+
+import argparse
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+import pandas as pd
+
+sys.path.insert(0, ".")
+
+from src.clean_names import build_name_choices, token_document_frequency, token_name_index
+from src.disambiguate import (
+    build_address_index,
+    build_exact_token_entity_index,
+    build_overlap_index,
+    build_phrase_index,
+    build_registry_token_index,
+    build_street_suffix_index,
+)
+from src.entity_group_mapping import DEFAULT_MAPPING_PATH, load_approved_mapping
+from src.pipeline import process_complaints
+from src.residential import ResidentialIndex, candidates_to_json, is_residential_complaint
+from src.review import BUCKET_AUTO, ReviewContext, add_review_columns
+
+
+DEFAULT_OUTDIR = "outputs/"
+DEFAULT_CHUNK_SIZE = 1000
+DEFAULT_REFERENCE = "data/reference/dc_businesses.csv"
+# Same source app.py's attach_residential_evidence() reads. Not a CLI flag --
+# this is a fixed companion reference, not something a reviewer picks per run.
+RESIDENTIAL_REFERENCE_PATH = "data/reference/dc_residential_relationships.csv.gz"
+REQUIRED_COLUMNS = ("entered_business_name", "entered_address")
+
+
+def require_columns(columns) -> None:
+    """Exit with a clear message if the intake CSV is missing a required column.
+
+    Checked against the header alone (not a full read), so a malformed huge
+    file fails in milliseconds instead of after minutes of chunked processing.
+    """
+    missing = [c for c in REQUIRED_COLUMNS if c not in columns]
+    if missing:
+        sys.exit(
+            "Input CSV is missing required column(s): "
+            + ", ".join(missing)
+            + f". Found columns: {', '.join(columns)}"
+        )
+
+
+def build_reference_indexes(reference_df: pd.DataFrame, mapping_path: str = DEFAULT_MAPPING_PATH) -> dict:
+    """Once-per-run indexes threaded into every chunk's process_complaints() call.
+
+    Mirrors process_complaints_clustered()'s own once-per-run block in
+    src/pipeline.py: every index below is a pure function of reference_df
+    (and mapping_path). Without this, a chunked run would pay to rebuild all
+    of them -- including an 18,048-row registry scan -- once per chunk
+    instead of once per file.
+    """
+    reference_by_id = {row.entity_id: row for row in reference_df.itertuples(index=False)}
+    doc_freq = token_document_frequency(reference_df)
+    name_index = token_name_index(reference_df)
+    address_index = build_address_index(reference_df)
+    suffix_index = build_street_suffix_index(reference_df)
+    name_choices = build_name_choices(reference_df)
+    registry_tokens = build_registry_token_index(reference_df)
+    phrase_index = build_phrase_index(name_index)
+    overlap_index = build_overlap_index(reference_df, doc_freq, registry_tokens)
+    exact_token_entity_index = build_exact_token_entity_index(registry_tokens)
+    approved_mapping = load_approved_mapping(mapping_path, reference_df)
+    return dict(
+        reference_by_id=reference_by_id,
+        doc_freq=doc_freq,
+        name_index=name_index,
+        address_index=address_index,
+        suffix_index=suffix_index,
+        name_choices=name_choices,
+        registry_tokens=registry_tokens,
+        phrase_index=phrase_index,
+        overlap_index=overlap_index,
+        exact_token_entity_index=exact_token_entity_index,
+        approved_mapping=approved_mapping,
+    )
+
+
+def load_residential_index(path: str = RESIDENTIAL_REFERENCE_PATH):
+    """Build the residential lookup once, or return None if the source is absent.
+
+    Same behavior as app.py's residential_index(): an absent source is a
+    normal state (see data/reference/RESIDENTIAL_SOURCE.md), not an error --
+    residential enrichment is best-effort evidence for a human reviewer, never
+    something a machine decision depends on.
+    """
+    if not os.path.exists(path):
+        print(f"Note: residential reference not found at {path}; skipping residential enrichment.")
+        return None
+    return ResidentialIndex.from_csv(path)
+
+
+def attach_residential_evidence(result_df: pd.DataFrame, residential_idx) -> pd.DataFrame:
+    """Attach reviewer-only property leads. Mirrors app.py's attach_residential_evidence().
+
+    Reimplemented here instead of imported from app.py so this script never
+    pulls in Streamlit -- the logic is a thin loop over src/residential.py,
+    which both callers already share, so duplicating it is cheap and keeps
+    this CLI independent of the reviewer UI module.
+    """
+    out = result_df.copy()
+    routed, candidate_counts, candidate_payloads = [], [], []
+    for _, row in out.iterrows():
+        entity_id = row.get("entity_id")
+        has_resolved_entity = (
+            entity_id is not None and pd.notna(entity_id) and str(entity_id).strip() != ""
+        )
+        # Preserve the established exact-identity escape: this lane fills the
+        # registry-excluded gap, it does not replace a match the storefront
+        # pipeline has already made.
+        is_residential = is_residential_complaint(row) and not has_resolved_entity
+        candidates = (
+            residential_idx.lookup_complaint(row)
+            if is_residential and residential_idx is not None
+            else []
+        )
+        routed.append(is_residential)
+        candidate_counts.append(len(candidates))
+        candidate_payloads.append(candidates_to_json(candidates))
+    out["residential_routed"] = routed
+    out["residential_candidate_count"] = candidate_counts
+    out["residential_candidates"] = candidate_payloads
+    return out
+
+
+def _partial_paths(outdir: Path, input_path: Path) -> tuple[Path, Path]:
+    stem = input_path.stem
+    return outdir / f"{stem}.partial.csv", outdir / f"{stem}.partial_state.json"
+
+
+def _fingerprint(input_path: Path, chunk_size: int) -> dict:
+    stat = input_path.stat()
+    return {
+        "input_path": str(input_path.resolve()),
+        "input_size": stat.st_size,
+        "input_mtime_ns": stat.st_mtime_ns,
+        "chunk_size": chunk_size,
+    }
+
+
+def _load_resume_state(state_path: Path, fingerprint: dict) -> dict | None:
+    """Return the saved progress state only if it matches this exact input/chunk-size.
+
+    A mismatch (different file, different --chunk-size, or a corrupt/partial
+    write from a killed process) means the partial file's chunk boundaries
+    don't reliably line up with this run's, so it is safer to reprocess from
+    scratch than to guess an offset.
+    """
+    if not state_path.exists():
+        return None
+    try:
+        state = json.loads(state_path.read_text())
+    except (json.JSONDecodeError, OSError):
+        return None
+    if all(state.get(key) == value for key, value in fingerprint.items()):
+        return state
+    return None
+
+
+def _write_state(state_path: Path, state: dict) -> None:
+    tmp = state_path.with_suffix(state_path.suffix + ".tmp")
+    tmp.write_text(json.dumps(state))
+    os.replace(tmp, state_path)
+
+
+def _count_data_rows(path: Path) -> int:
+    """Fast line count for progress projection -- counts newlines, doesn't parse CSV."""
+    with open(path, "rb") as f:
+        return sum(1 for _ in f) - 1
+
+
+def run_clean_batch(
+    input_path: str,
+    outdir: str,
+    chunk_size: int = DEFAULT_CHUNK_SIZE,
+    reference_path: str = DEFAULT_REFERENCE,
+    residential_reference_path: str = RESIDENTIAL_REFERENCE_PATH,
+) -> dict:
+    """Clean one large complaints CSV end to end. Returns a summary dict.
+
+    Split from main() (same shape as build_residential_reference.py) so
+    tests -- and any future caller -- can drive this directly with small
+    fixtures instead of shelling out to the CLI.
+    """
+    input_path = Path(input_path)
+    outdir = Path(outdir)
+    outdir.mkdir(parents=True, exist_ok=True)
+
+    header_columns = list(pd.read_csv(input_path, nrows=0).columns)
+    require_columns(header_columns)
+
+    reference_df = pd.read_csv(reference_path)
+    indexes = build_reference_indexes(reference_df)
+    residential_idx = load_residential_index(residential_reference_path)
+
+    total_rows = _count_data_rows(input_path)
+    partial_path, state_path = _partial_paths(outdir, input_path)
+    fingerprint = _fingerprint(input_path, chunk_size)
+    state = _load_resume_state(state_path, fingerprint)
+
+    processed_chunks: list[pd.DataFrame] = []
+    resume_chunks_done = 0
+    resume_rows_done = 0
+    if state is not None and partial_path.exists():
+        resume_chunks_done = state.get("chunks_completed", 0)
+        resume_rows_done = state.get("rows_completed", 0)
+        if resume_chunks_done > 0:
+            processed_chunks.append(pd.read_csv(partial_path))
+            print(
+                f"Resuming {input_path.name}: found a matching partial run, "
+                f"skipping {resume_chunks_done} already-completed chunk(s) "
+                f"({resume_rows_done} rows already done)."
+            )
+    elif state is not None and not partial_path.exists():
+        print(
+            "Found a progress-state file but no matching partial CSV next to it; "
+            "starting this run from scratch."
+        )
+    elif partial_path.exists() or state_path.exists():
+        print(
+            "Found a partial file for a different input file or --chunk-size; "
+            "starting this run from scratch."
+        )
+
+    start = time.perf_counter()
+    rows_done_this_run = 0
+    partial_initialized = resume_chunks_done > 0
+
+    for chunk_number, chunk in enumerate(pd.read_csv(input_path, chunksize=chunk_size), start=1):
+        if chunk_number <= resume_chunks_done:
+            continue
+
+        chunk_result = process_complaints(chunk, reference_df, **indexes)
+        processed_chunks.append(chunk_result)
+
+        chunk_result.to_csv(
+            partial_path,
+            mode="a" if partial_initialized else "w",
+            header=not partial_initialized,
+            index=False,
+        )
+        partial_initialized = True
+
+        rows_done_this_run += len(chunk_result)
+        rows_done_total = resume_rows_done + rows_done_this_run
+        elapsed = time.perf_counter() - start
+        rate = rows_done_this_run / elapsed if elapsed > 0 else 0.0
+        remaining = max(total_rows - rows_done_total, 0)
+        eta = remaining / rate if rate > 0 else float("inf")
+        projected_total = elapsed + eta
+        pct = (rows_done_total / total_rows * 100) if total_rows else 100.0
+        print(
+            f"chunk {chunk_number}: {rows_done_total}/{total_rows} rows done "
+            f"({pct:.1f}%) | elapsed {elapsed:.1f}s | {rate:.1f} rows/sec | "
+            f"projected total {projected_total:.1f}s (~{projected_total / 60:.1f} min)",
+            flush=True,
+        )
+
+        _write_state(
+            state_path,
+            {**fingerprint, "chunks_completed": chunk_number, "rows_completed": rows_done_total},
+        )
+
+    if processed_chunks:
+        full_result = pd.concat(processed_chunks, ignore_index=True)
+    else:
+        # Zero-row input: still produce correctly-shaped, empty outputs.
+        full_result = process_complaints(pd.read_csv(input_path), reference_df, **indexes)
+
+    full_result = attach_residential_evidence(full_result, residential_idx)
+    context = ReviewContext.build(reference_df)
+    full_result = add_review_columns(full_result, context)
+
+    auto_mask = full_result["review_bucket"] == BUCKET_AUTO
+    cleaned_df = full_result[auto_mask]
+    queue_df = full_result[~auto_mask]
+
+    stem = input_path.stem
+    cleaned_path = outdir / f"{stem}_cleaned.csv"
+    queue_path = outdir / f"{stem}_review_queue.csv"
+    cleaned_df.to_csv(cleaned_path, index=False)
+    queue_df.to_csv(queue_path, index=False)
+
+    # Run completed successfully: the partial checkpoint has served its
+    # purpose and a stale one left behind would only confuse the next run.
+    partial_path.unlink(missing_ok=True)
+    state_path.unlink(missing_ok=True)
+
+    wall_time = time.perf_counter() - start
+    total = len(full_result)
+    auto_count = len(cleaned_df)
+    queue_count = len(queue_df)
+    pct_auto = (auto_count / total * 100) if total else 0.0
+    summary = {
+        "total_rows": total,
+        "auto_cleaned": auto_count,
+        "review_queue": queue_count,
+        "pct_auto": pct_auto,
+        "wall_time_sec": wall_time,
+        "cleaned_path": str(cleaned_path),
+        "queue_path": str(queue_path),
+    }
+    print("\nDone.")
+    print(f"  total rows:        {total}")
+    print(f"  auto-cleaned:      {auto_count} ({pct_auto:.1f}%)")
+    print(f"  sent to review:    {queue_count} ({100 - pct_auto:.1f}%)")
+    print(f"  wall time:         {wall_time:.1f}s")
+    print(f"  cleaned file:      {cleaned_path}")
+    print(f"  review queue file: {queue_path}")
+    return summary
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Clean a large complaints CSV unattended, in chunks, with resume support."
+    )
+    parser.add_argument("--input", required=True, help="Path to the complaints CSV to clean")
+    parser.add_argument(
+        "--outdir", default=DEFAULT_OUTDIR, help=f"Output directory (default: {DEFAULT_OUTDIR})"
+    )
+    parser.add_argument(
+        "--chunk-size", type=int, default=DEFAULT_CHUNK_SIZE,
+        help=f"Rows processed per chunk (default: {DEFAULT_CHUNK_SIZE})",
+    )
+    parser.add_argument(
+        "--reference", default=DEFAULT_REFERENCE,
+        help=f"DC business registry reference CSV (default: {DEFAULT_REFERENCE})",
+    )
+    args = parser.parse_args()
+
+    run_clean_batch(
+        input_path=args.input,
+        outdir=args.outdir,
+        chunk_size=args.chunk_size,
+        reference_path=args.reference,
+    )
+
+
+if __name__ == "__main__":
+    main()
