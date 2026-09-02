@@ -39,6 +39,12 @@ from src.pipeline import (
     process_complaints,
     process_complaints_clustered,
 )
+from src.residential import (
+    ResidentialIndex,
+    candidates_from_json,
+    candidates_to_json,
+    is_residential_complaint,
+)
 from src.review import (
     ACTION_ACCEPT,
     ACTION_CORRECT,
@@ -66,6 +72,7 @@ from src.review import (
 )
 
 REFERENCE_PATH = "data/reference/dc_businesses.csv"
+RESIDENTIAL_REFERENCE_PATH = "data/reference/dc_residential_relationships.csv.gz"
 DECISIONS_DIR = "output/review_decisions"
 SAMPLE_GLOB = "data/synthetic/*.csv"
 
@@ -351,8 +358,62 @@ def registry_choices(reference_path: str):
     }
 
 
+def residential_reference_version(path: str = RESIDENTIAL_REFERENCE_PATH) -> str:
+    """Cheap cache key that changes whenever the generated source is rebuilt."""
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return "missing"
+    return f"{stat.st_size}:{stat.st_mtime_ns}"
+
+
+@st.cache_resource
+def residential_index(reference_path: str, reference_version: str):
+    """Build the separate property/party indexes once per source snapshot."""
+    if reference_version == "missing":
+        return None
+    return ResidentialIndex.from_csv(reference_path)
+
+
+def attach_residential_evidence(result_df: pd.DataFrame) -> pd.DataFrame:
+    """Attach reviewer-only property leads without changing machine decisions."""
+    out = result_df.copy()
+    index = residential_index(
+        RESIDENTIAL_REFERENCE_PATH,
+        residential_reference_version(RESIDENTIAL_REFERENCE_PATH),
+    )
+    routed = []
+    candidate_counts = []
+    candidate_payloads = []
+    for _, row in out.iterrows():
+        entity_id = row.get("entity_id")
+        has_resolved_entity = (
+            entity_id is not None
+            and pd.notna(entity_id)
+            and str(entity_id).strip() != ""
+        )
+        # Preserve the established exact-identity escape: this lane fills the
+        # registry-excluded gap, it does not replace a match the storefront
+        # pipeline has already made.
+        is_residential = is_residential_complaint(row) and not has_resolved_entity
+        candidates = index.lookup_complaint(row) if is_residential and index is not None else []
+        routed.append(is_residential)
+        candidate_counts.append(len(candidates))
+        candidate_payloads.append(candidates_to_json(candidates))
+    out["residential_routed"] = routed
+    out["residential_candidate_count"] = candidate_counts
+    out["residential_candidates"] = candidate_payloads
+    return out
+
+
 @st.cache_data(show_spinner=False)
-def run_pipeline(payload: bytes, source_name: str, use_embeddings: bool, use_api: bool):
+def run_pipeline(
+    payload: bytes,
+    source_name: str,
+    use_embeddings: bool,
+    use_api: bool,
+    residential_version: str = "",
+):
     """Run the pipeline over an uploaded/selected CSV.
 
     Cached on the file's bytes plus the toggles, so re-running the same file
@@ -374,6 +435,7 @@ def run_pipeline(payload: bytes, source_name: str, use_embeddings: bool, use_api
         result = enhance_with_embeddings(result, reference_df)
     if use_api:
         result = enhance_with_api(result, reference_df, os.environ.get("FOURSQUARE_API_KEY"))
+    result = attach_residential_evidence(result)
     return add_review_columns(result, review_context(REFERENCE_PATH))
 
 
@@ -480,6 +542,15 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
     existing = store.get(key)
     context = review_context(REFERENCE_PATH)
     candidates = candidates_for_row(row, reference_df, context)
+    residential_routed = str(row.get("residential_routed", "")).lower() == "true"
+    try:
+        residential_candidates = candidates_from_json(row.get("residential_candidates", ""))
+    except (TypeError, ValueError):
+        residential_candidates = []
+    if residential_routed:
+        # Housing relationships never enter the storefront candidate space.
+        # A co-located shop cannot become the respondent to a tenant complaint.
+        candidates = []
 
     evidence, rail = st.columns([2, 1], gap="large")
 
@@ -540,7 +611,75 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
             if st.session_state.get(sugg_key) is not None:
                 st.session_state[name_key] = None
 
-        if suggestions:
+        residential_pick = None
+        residential_by_option = {}
+        if residential_routed:
+            chosen = None
+            sugg_pick = None
+            if residential_candidates:
+                residential_options = [
+                    f"residential-{position}"
+                    for position in range(len(residential_candidates))
+                ]
+                residential_by_option = dict(
+                    zip(residential_options, residential_candidates)
+                )
+
+                def residential_label(option):
+                    candidate = residential_by_option[option]
+                    role = candidate.party_role.replace("_", " ").title()
+                    return f"{candidate.party_name} — {role}"
+
+                def residential_caption(option):
+                    candidate = residential_by_option[option]
+                    validity = " to ".join(
+                        value or "open"
+                        for value in (candidate.valid_from, candidate.valid_to)
+                    )
+                    score = (
+                        f"; entered-name score {candidate.name_score:.0f}"
+                        if candidate.name_score is not None
+                        else ""
+                    )
+                    return (
+                        f"{candidate.source}; record {candidate.source_record_id}; "
+                        f"valid {validity}{score}"
+                    )
+
+                restored_option = next(
+                    (
+                        option
+                        for option, candidate in residential_by_option.items()
+                        if candidate.party_id == restored
+                        and candidate.party_role == getattr(existing, "party_role", "")
+                    ),
+                    None,
+                )
+                residential_pick = st.radio(
+                    "Residential property records",
+                    residential_options,
+                    index=(
+                        residential_options.index(restored_option)
+                        if restored_option is not None
+                        else None
+                    ),
+                    format_func=residential_label,
+                    captions=[
+                        residential_caption(option)
+                        for option in residential_options
+                    ],
+                    key=f"residential-pick-{key}",
+                )
+                st.caption(
+                    "These records are scoped to this property. Roles are kept "
+                    "separate, and nothing is selected automatically."
+                )
+            else:
+                st.warning(
+                    "This was routed as residential, but no party in the local "
+                    "residential source matched the complaint property."
+                )
+        elif suggestions:
             # Nothing is pre-selected while both groups are on screen: a default
             # pick in either one reads as an answer the tool already has, and the
             # reason this row is queued is that it does not. A pick the reviewer
@@ -631,9 +770,22 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
         with st.expander("What the tool wrote for this row"):
             st.dataframe(row.to_frame().T, hide_index=True, width="stretch")
 
-    # Three ways in, one answer out: the rail reads only these, so a suggestion
-    # commits by exactly the path a name match or a search hit commits by.
-    if sugg_pick is not None:
+    # Four ways in, one answer out. Residential parties retain their role and
+    # provenance rather than being flattened into a storefront registry row.
+    selected_role = ""
+    selected_source = ""
+    selected_source_record_id = ""
+    selected_control_group_id = ""
+    if residential_pick is not None:
+        picked_residential = residential_by_option[residential_pick]
+        selected_id = picked_residential.party_id
+        selected_name = picked_residential.party_name
+        selected_address = picked_residential.premise_address
+        selected_role = picked_residential.party_role
+        selected_source = picked_residential.source
+        selected_source_record_id = picked_residential.source_record_id
+        selected_control_group_id = picked_residential.control_group_id
+    elif sugg_pick is not None:
         picked_suggestion = sugg_by_option[sugg_pick]
         selected_id = picked_suggestion.entity_id
         selected_name = picked_suggestion.name
@@ -683,10 +835,16 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
         # rail is too narrow for a long name to survive that, so the card does
         # the same job with room to render the address as well.
         if selected_id:
+            role_line = (
+                f'<div class="rail-address">{_safe(selected_role.replace("_", " ").title())}</div>'
+                if selected_role
+                else ""
+            )
             st.markdown(
                 '<div class="rail-card rail-card--active">'
                 '<div class="rail-label">Will record</div>'
                 f'<div class="rail-name">{_safe(selected_name)}</div>'
+                f"{role_line}"
                 f'<div class="rail-address">{_safe(selected_address or "no address on file")}</div>'
                 "</div>",
                 unsafe_allow_html=True,
@@ -712,7 +870,7 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
         if st.button(label, type="primary", disabled=disabled, key=f"confirm-{key}", width="stretch"):
             # A branch pick is the reviewer supplying the answer on a row the
             # tool left blank -- same standing as a search hit, so: correct.
-            action = ACTION_CORRECT if sugg_pick is not None or chosen == "__none__" or (
+            action = ACTION_CORRECT if residential_pick is not None or sugg_pick is not None or chosen == "__none__" or (
                 candidates and by_id.get(chosen) and by_id[chosen].source not in ("withheld", "matched")
             ) else ACTION_ACCEPT
             store.record(
@@ -722,6 +880,10 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
                     entity_id=selected_id,
                     name=selected_name,
                     address=selected_address,
+                    party_role=selected_role,
+                    evidence_source=selected_source,
+                    source_record_id=selected_source_record_id,
+                    control_group_id=selected_control_group_id,
                     note=note,
                     reviewer=reviewer,
                 )
@@ -729,8 +891,19 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
             advance()
             st.rerun()
 
-        none_action = ACTION_DISCARD if row["review_bucket"] == BUCKET_DISCARD else ACTION_UNRESOLVED
-        none_label = "Dismiss — not a business" if none_action == ACTION_DISCARD else "No match in registry"
+        none_action = (
+            ACTION_UNRESOLVED
+            if residential_routed
+            else (
+                ACTION_DISCARD
+                if row["review_bucket"] == BUCKET_DISCARD
+                else ACTION_UNRESOLVED
+            )
+        )
+        if residential_routed:
+            none_label = "No responsible party found"
+        else:
+            none_label = "Dismiss — not a business" if none_action == ACTION_DISCARD else "No match in registry"
         if st.button(none_label, key=f"nomatch-{key}", width="stretch"):
             store.record(
                 Decision(row_key=key, action=none_action, note=note, reviewer=reviewer)
@@ -769,7 +942,13 @@ def review_batch(reference_df, reviewer, use_embeddings, use_api):
 
     try:
         with st.spinner("Matching complaints against the DC business registry…"):
-            result_df = run_pipeline(payload, source_name, use_embeddings, use_api)
+            result_df = run_pipeline(
+                payload,
+                source_name,
+                use_embeddings,
+                use_api,
+                residential_reference_version(),
+            )
     except ValueError as error:
         st.error(str(error))
         return
@@ -866,7 +1045,8 @@ def review_batch(reference_df, reviewer, use_embeddings, use_api):
         st.caption(
             "The cleaned file keeps every original column, adds what the tool "
             "suggested, and adds your decisions as `final_name`, `final_address`, "
-            "`final_entity_id` and `review_status`."
+            "`final_entity_id` and `review_status`. Residential selections also "
+            "retain the party role and evidence source in dedicated final columns."
         )
         st.download_button(
             "Download cleaned CSV",
@@ -979,6 +1159,42 @@ def render_address_leads(latest: dict):
     )
 
 
+def render_residential_records(latest: dict):
+    """Render property-scoped parties and their distinct legal roles."""
+    if str(latest.get("residential_routed", "")).lower() != "true":
+        return
+    try:
+        candidates = candidates_from_json(latest.get("residential_candidates", ""))
+    except (TypeError, ValueError):
+        candidates = []
+    st.markdown(
+        '<div class="field-label">Residential property records</div>',
+        unsafe_allow_html=True,
+    )
+    if not candidates:
+        st.caption(
+            "No party in the local residential source matched this property. "
+            "This remains a manual research item."
+        )
+        return
+    for candidate in candidates:
+        role = candidate.party_role.replace("_", " ").title()
+        score = (
+            f" · entered-name score {candidate.name_score:.0f}"
+            if candidate.name_score is not None
+            else ""
+        )
+        st.markdown(
+            f'<div class="sugg-row">{_safe(candidate.party_name)} — {_safe(role)}'
+            f'<br>{_safe(candidate.premise_address)}</div>',
+            unsafe_allow_html=True,
+        )
+        st.caption(
+            f"{candidate.source} · record {candidate.source_record_id} · "
+            f"{candidate.evidence_tier}{score}"
+        )
+
+
 def single_lookup(reference_df):
     st.caption(
         "Type one messy business name/address as a consumer might have entered it, "
@@ -1003,7 +1219,9 @@ def single_lookup(reference_df):
             complaint_df = pd.DataFrame(
                 [{"entered_business_name": name, "entered_address": address}]
             )
-            result = process_complaints(complaint_df, reference_df).iloc[0]
+            result = attach_residential_evidence(
+                process_complaints(complaint_df, reference_df)
+            ).iloc[0]
             st.session_state.history.insert(0, result.to_dict())
 
     if not st.session_state.history:
@@ -1039,9 +1257,12 @@ def single_lookup(reference_df):
     # the right branch top-1 on 22 of them against name-fuzzy's 7, and on the 29
     # rows where both fire it is right 22 times to name-fuzzy's 0. Reading order
     # is a claim about which source to trust; it now matches the measurement.
-    render_suggestions(latest)
-    render_address_leads(latest)
-    render_alternates(latest)
+    if str(latest.get("residential_routed", "")).lower() == "true":
+        render_residential_records(latest)
+    else:
+        render_suggestions(latest)
+        render_address_leads(latest)
+        render_alternates(latest)
 
     if latest["entity_id"]:
         matched_row = reference_df[reference_df["entity_id"] == latest["entity_id"]]
@@ -1080,7 +1301,13 @@ def batch_summary(use_embeddings, use_api):
         return
     try:
         with st.spinner("Matching complaints against the DC business registry…"):
-            result_df = run_pipeline(payload, source_name, use_embeddings, use_api)
+            result_df = run_pipeline(
+                payload,
+                source_name,
+                use_embeddings,
+                use_api,
+                residential_reference_version(),
+            )
     except ValueError as error:
         st.error(str(error))
         return
@@ -1344,6 +1571,15 @@ def main():
     reviewer = st.sidebar.text_input("Your name", value="", placeholder="for the record")
 
     st.sidebar.divider()
+    if residential_reference_version() == "missing":
+        st.sidebar.warning(
+            "Residential property source not built. Housing complaints can be "
+            "routed, but property-party leads will be empty."
+        )
+    else:
+        st.sidebar.caption("Residential property source loaded (reviewer leads only).")
+
+    st.sidebar.divider()
     st.sidebar.markdown("**Extra searching** (off by default)")
     use_embeddings = st.sidebar.checkbox(
         "Also search by meaning",
@@ -1384,4 +1620,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

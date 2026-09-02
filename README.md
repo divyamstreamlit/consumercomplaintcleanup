@@ -13,16 +13,22 @@ case data is consistent, searchable, and easier to act on.
 > — project sponsor, OAG Office of Consumer Protection
 
 **Scope clarification.** The sponsor's office name is Consumer *and Tenant*
-Response — but **residential rental housing is deliberately excluded** from
-the active reference registry. `scripts/build_reference_from_bbl.py` drops
+Response. Residential rental housing remains deliberately excluded from the
+18,048-row storefront registry: `scripts/build_reference_from_bbl.py` drops
 every `Housing: Residential` (31,820 rows) and `Housing: Transient` (5,179
-rows) license — 36,999 rows, more than half of DC's active business licenses
-— because a 2026-07-28 attempt to include them regressed Tier A matching
-broadly, not just on housing-shaped queries, and the item was dropped
-outright on 2026-08-15 (see `ROADMAP.md` item 3 and
-`data/reference/SOURCE.md`). The practical consequence: a tenant complaint
-against a residential landlord has no registry row to resolve against and
-falls back to `NO_MATCH`/`REVIEW`.
+rows) license — 36,999 rows, more than half of DC's active business licenses.
+Adding them to the storefront matcher regressed Tier A matching broadly in the
+2026-07-28 experiment, so that mixed-registry approach was dropped on
+2026-08-15 (see `ROADMAP.md` item 3 and `data/reference/SOURCE.md`).
+
+The reviewer app now has a separate, **lead-only residential property lane**
+when a locally built `data/reference/dc_residential_relationships.csv.gz` is
+present. It finds the complaint property first, then displays the BBL
+housing-licensee relationship(s) recorded at that property for an explicit
+reviewer choice. It does not add housing records to the storefront registry,
+search parties globally, or resolve a case automatically. BBL's named party
+and contact fields are license evidence — not a claim that the party is the
+OTR owner or property manager.
 
 ---
 
@@ -83,6 +89,23 @@ and a **confidence flag** telling you how sure the tool is.
    `FOURSQUARE_API_KEY=...`. (Ask [owner] for the office key; never share it.)
    Everything else runs without any key.
 
+### Optional residential reviewer source
+
+The residential lane is available only after building its separate local
+relationship export from office-approved DLCP downloads. Run:
+
+```
+PYTHONPATH=. .venv/bin/python scripts/build_residential_reference.py \
+    --input data/raw/DC_Basic_Business_Licenses.csv \
+    --corporate data/raw/DC_Corporate_Registration_Registry.csv
+```
+
+`--corporate` is optional; when supplied, it adds only unique exact legal-name
+crosswalks to DC corporate file numbers. The generated
+`data/reference/dc_residential_relationships.csv.gz` is intentionally ignored
+by Git and must be rebuilt from an approved source snapshot. See
+`data/reference/RESIDENTIAL_SOURCE.md` for the role and provenance limits.
+
 ## Running it
 
 ### The reviewer app (start here)
@@ -105,6 +128,11 @@ rest for a person, so the app is built around working that review queue:
 - **Batch summary** — how much of a file matched automatically, how big the
   review queue is, and how much of that queue arrives with something concrete
   to go on.
+
+For a residentially routed, unresolved case with a built local residential
+source, the review queue instead shows property-scoped party records. The
+reviewer explicitly selects a party; the export preserves the selected party
+role and source provenance beside the normal final fields.
 
 Your decisions are added to the cleaned file as `final_name`, `final_address`,
 `final_entity_id` and `review_status`. The tool's own columns are left

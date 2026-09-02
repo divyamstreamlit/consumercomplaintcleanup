@@ -215,6 +215,17 @@ from the project owner — and if it is reopened, reason 3 is the starting point
 not the data load. Full numbers for the attempt: `EVAL.md` scoreboard blocks
 3–4 and row 6.
 
+**Note, 2026-09-01 — separate residential lane.** This decision still stands:
+the storefront registry is not being rebuilt with rental licenses and the
+mixed-registry fuzzy matcher is not being revived. A separate, reviewer-only
+property-first lane now reads a locally generated BBL relationship export,
+then displays party records at the identified property for an explicit human
+selection. It preserves the party role, source, source record, validity fields,
+and retrieval time; it does not automatically resolve a complaint or collapse
+shell entities. This reopens residential *research support*, not item 3's
+dropped mixed-registry approach. See
+`docs/tasks/TASK_RESIDENTIAL1_property_first_research_card.md`.
+
 *One unrelated finding worth keeping from the revert:* it cleaned up ~16,033
 exact-duplicate rows caused by a real defect in `build_reference_from_bbl.py`'s
 incremental-merge design — it reads the *current* file as a base and only ever

@@ -1,6 +1,6 @@
 # CODEMAP
 
-The OAG Consumer Complaint Entity Cleaner standardizes messy consumer-typed business names and addresses against a DC business registry using fuzzy matching, address disambiguation, clustering, and fallback search nets. Newly arriving agents should start by reading `README.md` for tool capabilities and architecture, `ROADMAP.md` for active project scope, and `EVAL.md` for evaluation standards and status. The core cleaning and resolution logic lives in `src/`, while entry points and benchmark harnesses are located in `scripts/`.
+The OAG Consumer Complaint Entity Cleaner standardizes messy consumer-typed business names and addresses against a DC storefront registry using fuzzy matching, address disambiguation, clustering, and fallback search nets. A separate reviewer-only residential lane resolves a property first and then exposes dated, role-specific party relationships for human selection; it never mixes rental licenses into storefront fuzzy matching. Newly arriving agents should start by reading `README.md` for tool capabilities and architecture, `ROADMAP.md` for active project scope, and `EVAL.md` for evaluation standards and status. The core cleaning and resolution logic lives in `src/`, while entry points and benchmark harnesses are located in `scripts/`.
 
 **This file describes purpose, not status.** Progress, open work, and measured
 results live in `ROADMAP.md` and `EVAL.md`. If this file and one of those
@@ -19,6 +19,13 @@ it does not track that.
 | review architectural specs and task implementation briefs | `docs/tasks/` |
 | inspect reference business registries and source provenance | `data/reference/` |
 | check frozen benchmark labels or evaluate cluster scoring | `data/eval/` |
+
+**Residential data flow:** approved BBL (plus an optional exact corporate
+crosswalk) → `build_residential_reference.py` → ignored local
+`dc_residential_relationships.csv.gz` → cached `ResidentialIndex` in `app.py`
+→ property-scoped reviewer candidates → explicit selection with role and source
+provenance in the exported final fields. It never enters the storefront
+registry or automatic resolver.
 
 ## Folder reference
 
@@ -59,6 +66,7 @@ Holds the core entity resolution pipeline, normalization rules, clustering logic
 | `entity_group_mapping.py` | Loads the reviewer-approved entity-group mapping used as a last-resort tie-break for address-tied candidates. | Fails closed to an empty mapping on any validation error, missing column, or stale entity ID. |
 | `entity_ids.py` | Generates deterministic, content-derived hexadecimal entity identifiers from business names and addresses to maintain stable IDs across registry rebuilds. | Do not decrease the 12-digit hash length, sized to prevent collisions across large registry rebuilds. |
 | `pipeline.py` | Orchestrates complaint resolution across fuzzy matching, clustering, address disambiguation, fallback nets, and output generation. | Never overwrites original complaint name and address columns; suggestion columns must not be copied across sub-clusters. |
+| `residential.py` | Defines the separate residential relationship schema, one-time property indexes, residential routing, and property-first candidate lookup. | Never search party names globally or infer common control from shared agents, addresses, or fuzzy similarity. |
 | `review.py` | Implements review-queue logic, decision storage, candidate preparation, and English explanations for the reviewer application. | Contains queue business logic separate from Streamlit UI to enable headless unit testing under pytest. |
 | `suggestions.py` | Computes deterministic, display-only branch suggestions ranked by address proximity for human review of held-back complaints. | Strictly display-only; outputs must never feed back into automated resolver decisions or mutate resolver state. |
 
@@ -76,6 +84,7 @@ Contains standalone CLI scripts for benchmark evaluation, registry ingestion, pe
 | `build_cluster_labels.py` | Derives candidate brand roots from registry name prefixes for human adjudication and freezes reviewed cluster labels. | `PYTHONPATH=. .venv/bin/python scripts/build_cluster_labels.py --stage candidates` |
 | `build_entity_group_review_queue.py` | Generates a human-review queue CSV proposing same-premise duplicate entity groups from the business registry. | `PYTHONPATH=. .venv/bin/python scripts/build_entity_group_review_queue.py` |
 | `build_reference_from_bbl.py` | Filters raw BBL active storefront records and standardizes addresses to build or update reference registry rows. | `.venv/bin/python scripts/build_reference_from_bbl.py --input <path> --write` |
+| `build_residential_reference.py` | Builds the separate, property-to-party BBL rental-license relationship export, optionally adding unique exact corporate-file crosswalks. | Never append its output to `dc_businesses.csv`; BBL party/contact fields are not proof of OTR ownership or management. |
 | `build_reference_from_dslbd.py` | Parses certified business enterprise exports to build and update reference registry rows with content-derived IDs. | `.venv/bin/python scripts/build_reference_from_dslbd.py --input <path> --write` |
 | `diagnose_cvs_regression.py` | Traces pipeline scoring, candidate ranking, and guardrail decisions to diagnose specific regression test cases. | `.venv/bin/python scripts/diagnose_cvs_regression.py` |
 | `diagnose_generic_phrases.py` | Audits registry business names where the phrase rescue treats individually generic words as distinctive brand combinations. | `PYTHONPATH=. .venv/bin/python scripts/diagnose_generic_phrases.py` |
@@ -113,6 +122,8 @@ Contains automated pytest unit and regression test suites protecting the entity 
 | `test_merge_evidence.py` | Protects classifier predicates and structured log generation for Stage 0a merge evidence without altering cluster assignments. | — |
 | `test_merge_veto.py` | Protects Stage 0a narrow-margin merge veto behavior, approved decision overrides, and fail-closed decision loader handling. | — |
 | `test_pipeline.py` | Protects end-to-end pipeline execution, clustered member resolution, alternate column generation, and display-only suggestion isolation. | — |
+| `test_residential.py` | Protects property-first lookup, locator intersection, alias ranking, temporal fields, role preservation, and residential routing. | A party name alone must not retrieve an unrelated property. |
+| `test_build_residential_reference.py` | Protects BBL housing filtering, conservative party fallback, exact-only corporate linking, stable IDs, and no shell collapse. | BBL party/contact fields must not become ownership or control evidence. |
 | `test_review.py` | Protects review queue bucketing, decision persistence, export generation, candidate ordering, and jargon-free explanations. | — |
 | `test_suggestions.py` | Protects display-only brand branch suggestion ranking, direction conflict formatting, evidence serialization, and registry shuffle invariance. | — |
 
@@ -137,6 +148,7 @@ Holds individual task implementation briefs specifying feature architectures, bu
 | `TASK_RESOLVE2_ocr_ordinal_street_repair.md` | Specifies extending glyph-substitution OCR repair from house numbers to numbered ordinal street names under vocabulary checks. | Does not change `_STREET_NAME_MATCH_THRESHOLD`; depends on RESOLVE-1 landing first. |
 | `TASK_RESOLVE3_street_transposition_repair.md` | Specifies admitting single adjacent transpositions for unrecognized street names matching registry streets. | Reuses vocabulary guard from RESOLVE-2; does not lower `_STREET_NAME_MATCH_THRESHOLD`. |
 | `TASK_RESOLVE4_c028_label_question.md` | Documents evidence and owner authorization for correcting the benchmark label on test row C028. | Label changes require written owner decision and recording in EVAL.md under Rule 5. |
+| `TASK_RESIDENTIAL1_property_first_research_card.md` | Records the first residential increment: a separate, property-first reviewer research card backed by a locally generated relationship export. | It is lead-only, preserves distinct party roles and provenance, and has no residential accuracy evaluation yet. |
 
 ### `docs/tasks/closed/`
 
@@ -157,8 +169,10 @@ Contains reference business registries, approved entity-group mappings, and data
 |------|---------|--------|
 | `approved_entity_group_mapping.csv` | Maps reviewed source entity identifiers to canonical entity identifiers for approved same-premise business groups. | — |
 | `brand_merge_review_queue_20260816.csv` | Holds narrow-margin brand merge proposals declined by Stage 0a clustering for human review and adjudication. | Builder refuses to overwrite existing file to protect hand-entered review decisions. |
-| `dc_businesses.csv` | Serves as the primary reference registry of active District of Columbia storefronts and certified business enterprises. | Excludes residential rental housing licenses; residential rental complaints will not resolve against this registry. |
+| `dc_businesses.csv` | Serves as the primary reference registry of active District of Columbia storefronts and certified business enterprises. | Excludes residential rental housing licenses; those stay outside storefront resolution and use the separate reviewer lane when its local relationship export exists. |
+| `dc_residential_relationships.csv.gz` | Locally generated, property-to-party rental-license relationship export used only by the residential reviewer lane. | Gitignored; each BBL row identifies a housing licensee, not necessarily an OTR owner or a property manager. |
 | `entity_group_review_queue_20260728.csv` | Holds candidate same-premise duplicate license groups with a human reviewer's APPROVED/REJECTED decision and written reasoning in each row. | Carries hand-entered review decisions that exist nowhere else; regenerating it would discard them, so the builder refuses to overwrite it. |
+| `RESIDENTIAL_SOURCE.md` | Documents the residential relationship export's BBL provenance and the limits on party, ownership, management, and control claims. | Add future DHCD/OTR/corporate evidence as dated role-specific relationships; do not overwrite or collapse BBL evidence. |
 | `SOURCE.md` | Documents reference data provenance, license filtering rules, known multi-tenant limitations, and refresh procedures for the business registry. | — |
 
 ### `data/synthetic/`

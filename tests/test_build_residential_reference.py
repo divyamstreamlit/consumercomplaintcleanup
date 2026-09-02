@@ -1,0 +1,187 @@
+"""Tests for the bounded, non-resolver residential BBL builder."""
+
+import importlib.util
+import json
+from pathlib import Path
+
+import pandas as pd
+
+
+_ROOT = Path(__file__).resolve().parents[1]
+_SCRIPT = _ROOT / "scripts" / "build_residential_reference.py"
+_SPEC = importlib.util.spec_from_file_location("build_residential_reference", _SCRIPT)
+residential_builder = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(residential_builder)
+
+
+def _bbl_row(**overrides):
+    row = {
+        "CUSTOMERNUMBER": "CUST-1",
+        "GLOBALID": "{license-1}",
+        "LICENSESTATUS": "Active",
+        "LICENSETYPE": "Business License",
+        "LICENSESUBTYPE": "Housing: Residential",
+        "PREMISEADDRESS": "101 Main St NW, Apt 2, Washington, DC, 20001-1234",
+        "ENTITYNAME": "Acme Property LLC",
+        "ENTITYTRADENAME": "Acme Homes",
+        "ENTITYTYPE": "Limited Liability Company",
+        "BUSINESSOWNERFIRSTNAME": "Ada",
+        "BUSINESSOWNERMIDDLENAME": "M.",
+        "BUSINESSOWNERLASTNAME": "Owner",
+        "BUSINESSOWNERADDRESS": "PO Box 1, Washington, DC 20001",
+        "BILLINGENTITY": "Acme Billing LLC",
+        "BILLINGADDRESS": "PO Box 2, Washington, DC 20002",
+        "AGENTENTITY": "Registered Agent LLC",
+        "AGENTFIRSTNAME": "Ignored",
+        "AGENTLASTNAME": "Person",
+        "MAR_ID": "123456",
+        "SSL": "0001 0002 0003",
+        "LICENSESTARTDATE": "2025/01/01",
+        "LICENSEENDDATE": "2027/01/01",
+        "DATAREFRESHEDON": "2026/07/22",
+    }
+    row.update(overrides)
+    return row
+
+
+def _write_csv(path: Path, rows):
+    pd.DataFrame(rows).to_csv(path, index=False)
+    return path
+
+
+def test_filters_to_active_business_housing_licenses_and_parses_structured_premise(tmp_path):
+    bbl = _write_csv(
+        tmp_path / "bbl.csv",
+        [
+            _bbl_row(),
+            _bbl_row(GLOBALID="{inactive}", LICENSESTATUS="Inactive"),
+            _bbl_row(GLOBALID="{retail}", LICENSESUBTYPE="General Business"),
+            _bbl_row(GLOBALID="{personal}", LICENSETYPE="Individual License"),
+            _bbl_row(GLOBALID="{transient}", LICENSESUBTYPE="Housing: Transient"),
+        ],
+    )
+
+    built, stats = residential_builder.build_residential_reference(bbl)
+
+    assert list(built.columns) == residential_builder.OUTPUT_COLUMNS
+    assert len(built) == 2
+    first = built.iloc[0]
+    assert first["premise_address"] == "101 Main St NW, Apt 2"
+    assert first["city"] == "Washington"
+    assert first["state"] == "DC"
+    assert first["zip"] == "20001"
+    assert first["source_record_id"] == "{license-1}"
+    assert stats["active_housing_license_rows"] == 2
+
+
+def test_name_fallback_order_and_aliases_are_conservative_json(tmp_path):
+    bbl = _write_csv(
+        tmp_path / "bbl.csv",
+        [
+            _bbl_row(ENTITYNAME="", BILLINGENTITY="Billing First LLC"),
+            _bbl_row(
+                GLOBALID="{owner-fallback}",
+                ENTITYNAME="",
+                BILLINGENTITY="",
+                BUSINESSOWNERFIRSTNAME="Ada",
+                BUSINESSOWNERMIDDLENAME="M.",
+                BUSINESSOWNERLASTNAME="Owner",
+            ),
+            _bbl_row(
+                GLOBALID="{trade-fallback}",
+                ENTITYNAME="",
+                BILLINGENTITY="",
+                BUSINESSOWNERFIRSTNAME="",
+                BUSINESSOWNERMIDDLENAME="",
+                BUSINESSOWNERLASTNAME="",
+                ENTITYTRADENAME="Last Resort Trade Name",
+            ),
+            _bbl_row(
+                GLOBALID="{no-party}",
+                ENTITYNAME="",
+                BILLINGENTITY="",
+                BUSINESSOWNERFIRSTNAME="",
+                BUSINESSOWNERMIDDLENAME="",
+                BUSINESSOWNERLASTNAME="",
+                ENTITYTRADENAME="",
+            ),
+        ],
+    )
+
+    built, stats = residential_builder.build_residential_reference(bbl)
+
+    assert built["party_name"].tolist() == ["Billing First LLC", "Ada M. Owner", "Last Resort Trade Name"]
+    assert json.loads(built.iloc[0]["party_aliases"]) == ["Acme Homes", "Ada M. Owner"]
+    assert json.loads(built.iloc[1]["party_aliases"]) == ["Acme Homes"]
+    assert json.loads(built.iloc[2]["party_aliases"]) == []
+    assert stats["missing_published_party_names"] == 1
+
+
+def test_only_unique_exact_corporate_legal_name_match_sets_corporate_party_id(tmp_path):
+    bbl = _write_csv(
+        tmp_path / "bbl.csv",
+        [
+            _bbl_row(ENTITYNAME="Unique Company, LLC"),
+            _bbl_row(GLOBALID="{ambiguous}", ENTITYNAME="Ambiguous Company LLC"),
+            _bbl_row(GLOBALID="{no-fuzzy}", ENTITYNAME="Near Match Company LLC"),
+        ],
+    )
+    corporate = _write_csv(
+        tmp_path / "corporate.csv",
+        [
+            {"BUSINESS_NAME": "UNIQUE COMPANY LLC", "FILE_NUMBER": "C-1"},
+            {"BUSINESS_NAME": "Ambiguous Company LLC", "FILE_NUMBER": "C-2"},
+            {"BUSINESS_NAME": "Ambiguous Company LLC", "FILE_NUMBER": "C-3"},
+            {"BUSINESS_NAME": "Near Match Companies LLC", "FILE_NUMBER": "C-4"},
+        ],
+    )
+
+    built, _stats = residential_builder.build_residential_reference(bbl, corporate)
+
+    assert built["party_id"].tolist()[0] == "dc-corp:C-1"
+    assert built["corporate_file_number"].tolist()[0] == "C-1"
+    assert built["corporate_file_number"].tolist()[1:] == ["", ""]
+    assert all(value.startswith("bbl-party:") for value in built["party_id"].tolist()[1:])
+
+
+def test_ids_are_stable_and_no_registered_agent_or_address_shell_collapse(tmp_path):
+    first = _bbl_row(ENTITYNAME="First Shell LLC", MAR_ID="", SSL="", BILLINGADDRESS="Shared PO Box")
+    second = _bbl_row(
+        GLOBALID="{license-2}",
+        ENTITYNAME="Second Shell LLC",
+        PREMISEADDRESS="202 Other St SE, Washington, DC, 20002",
+        MAR_ID="",
+        SSL="",
+        BILLINGADDRESS="Shared PO Box",
+    )
+    bbl = _write_csv(tmp_path / "bbl.csv", [first, second])
+
+    one, _stats = residential_builder.build_residential_reference(bbl)
+    two, _stats = residential_builder.build_residential_reference(bbl)
+
+    assert one[["property_id", "party_id"]].equals(two[["property_id", "party_id"]])
+    assert one["property_id"].tolist()[0].startswith("address:")
+    assert one["party_id"].nunique() == 2
+    assert one["control_group_id"].tolist() == ["", ""]
+    assert one["registered_agent"].tolist() == ["Registered Agent LLC", "Registered Agent LLC"]
+    assert one["party_role"].tolist() == ["housing_licensee", "housing_licensee"]
+
+
+def test_property_id_prefers_mar_then_ssl_and_preserves_source_fields(tmp_path):
+    bbl = _write_csv(
+        tmp_path / "bbl.csv",
+        [
+            _bbl_row(MAR_ID="123", SSL="ssl-1"),
+            _bbl_row(GLOBALID="{ssl}", MAR_ID="", SSL="ssl-2"),
+        ],
+    )
+
+    built, _stats = residential_builder.build_residential_reference(bbl)
+
+    assert built["property_id"].tolist() == ["mar:123", "ssl:ssl-2"]
+    row = built.iloc[0]
+    assert row["valid_from"] == "2025/01/01"
+    assert row["valid_to"] == "2027/01/01"
+    assert row["retrieved_at"] == "2026/07/22"
+    assert row["evidence_tier"] == "strong"
+    assert row["mailing_address"] == "PO Box 2, Washington, DC 20002"

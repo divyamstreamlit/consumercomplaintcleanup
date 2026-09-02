@@ -1,0 +1,223 @@
+"""Focused tests for the isolated, reviewer-facing residential lookup lane."""
+
+import json
+
+import pandas as pd
+import pytest
+
+from src.residential import (
+    RELATIONSHIP_COLUMNS,
+    ResidentialIndex,
+    candidate_from_json,
+    candidate_to_json,
+    candidates_from_json,
+    candidates_to_json,
+    is_residential_complaint,
+    property_address_key,
+)
+
+
+def _relationship(**changes):
+    row = {
+        "property_id": "P-100",
+        "mar_id": "MAR-100",
+        "ssl": "0123 0800",
+        "premise_address": "1000 14th Street NW, Apartment 301",
+        "city": "Washington",
+        "state": "DC",
+        "zip": "20005",
+        "party_id": "PARTY-ONE",
+        "party_name": "Park View Owner LLC",
+        "party_role": "owner",
+        "party_aliases": "[\"Park View Apartments\", \"Park View\"]",
+        "control_group_id": "CONTROL-42",
+        "corporate_file_number": "C123456",
+        "source": "OTR",
+        "source_record_id": "OTR-100",
+        "valid_from": "2024-01-01",
+        "valid_to": "",
+        "retrieved_at": "2026-09-01T12:00:00Z",
+        "evidence_tier": "PRIMARY",
+        "entity_type": "LLC",
+        "registered_agent": "Agent Services Inc.",
+        "mailing_address": "PO Box 1, Washington, DC 20001",
+    }
+    row.update(changes)
+    return row
+
+
+def _index(*rows):
+    return ResidentialIndex(pd.DataFrame(rows, columns=RELATIONSHIP_COLUMNS))
+
+
+def test_property_address_key_ignores_unit_but_preserves_quadrant():
+    assert property_address_key("1000 14th Street NW, Apt 301") == "1000 14TH ST NW"
+    assert property_address_key("1000 14th St SE, Unit 9") == "1000 14TH ST SE"
+
+
+def test_lookup_by_address_is_unit_insensitive_and_rejects_quadrant_conflict():
+    index = _index(_relationship())
+
+    candidates = index.lookup(address="1000 14th St NW #9", name="Park View")
+
+    assert [candidate.party_id for candidate in candidates] == ["PARTY-ONE"]
+    assert candidates[0].name_score == 100.0
+    assert index.lookup(address="1000 14th St SE #9", name="Park View") == []
+
+
+def test_name_is_ranked_only_after_a_property_is_identified():
+    index = _index(
+        _relationship(),
+        _relationship(
+            property_id="P-200",
+            mar_id="MAR-200",
+            ssl="0123 0801",
+            premise_address="2000 14th Street NW",
+            party_id="PARTY-TWO",
+            party_name="Unrelated Management Company",
+            party_role="manager",
+            party_aliases="[]",
+            source_record_id="OTR-200",
+        ),
+    )
+
+    # The entered name exactly identifies the P-200 manager, but the property
+    # locator is P-100.  A global party-name search would return PARTY-TWO;
+    # property-first lookup exposes only the P-100 owner as a review lead.
+    candidates = index.lookup(address="1000 14th St NW", name="Unrelated Management Company")
+
+    assert [candidate.property_id for candidate in candidates] == ["P-100"]
+    assert [candidate.party_id for candidate in candidates] == ["PARTY-ONE"]
+    assert index.lookup(name="Unrelated Management Company") == []
+
+
+def test_mar_and_ssl_locators_work_without_a_street_address():
+    index = _index(_relationship())
+
+    assert [candidate.party_id for candidate in index.lookup(mar_id="mar-100")] == ["PARTY-ONE"]
+    assert [candidate.party_id for candidate in index.lookup(ssl="0123 0800")] == ["PARTY-ONE"]
+    # Conflicting stable locators do not broaden to a union of properties.
+    assert index.lookup(mar_id="MAR-100", ssl="not-this-property") == []
+
+
+def test_aliases_are_ranked_as_names_but_do_not_change_legal_party_identity():
+    index = _index(_relationship())
+
+    candidate = index.lookup(address="1000 14th St NW", name="Park View Apartments")[0]
+
+    assert candidate.party_id == "PARTY-ONE"
+    assert candidate.party_name == "Park View Owner LLC"
+    assert candidate.party_aliases == ("Park View Apartments", "Park View")
+    assert candidate.name_score == 100.0
+
+
+@pytest.mark.parametrize(
+    "entered_name",
+    [
+        "Greystar",
+        "Graystar",
+        "Grey Star",
+        "Greystar Property Management",
+        "Greystar Management Services LP",
+        "GREYSTAR MANAGEMENT SERVICES, L.P.",
+    ],
+)
+def test_greystar_variations_rank_the_manager_without_merging_property_owner(
+    entered_name,
+):
+    index = _index(
+        _relationship(
+            premise_address="300 Neal Place NE",
+            party_id="GREYSTAR-MANAGER",
+            party_name="Greystar Management Services, L.P.",
+            party_role="property_manager",
+            party_aliases='["Greystar", "Greystar Property Management", "Grey Star"]',
+            control_group_id="",
+            source="RentRegistry",
+            source_record_id="RR-THEORY-MANAGER",
+        ),
+        _relationship(
+            premise_address="300 Neal Place NE",
+            party_id="THEORY-PROPERTY-LLC",
+            party_name="350 Morse CPK Owner, LLC",
+            party_role="housing_licensee",
+            party_aliases='["Theory"]',
+            control_group_id="",
+            source="BBL",
+            source_record_id="BBL-THEORY-LICENSEE",
+        ),
+    )
+
+    candidates = index.lookup(address="300 Neal Pl NE", name=entered_name)
+
+    assert [candidate.party_id for candidate in candidates] == [
+        "GREYSTAR-MANAGER",
+        "THEORY-PROPERTY-LLC",
+    ]
+    assert candidates[0].party_role == "property_manager"
+    assert candidates[0].name_score >= 80.0
+    assert candidates[0].control_group_id == ""
+    assert candidates[1].control_group_id == ""
+
+
+def test_temporal_provenance_and_json_round_trip_are_reviewer_safe():
+    index = _index(_relationship(valid_to="2025-12-31", evidence_tier="OFFICIAL"))
+
+    candidate = index.lookup(
+        address="1000 14th St NW", name="Park View", as_of="2025-06-30"
+    )[0]
+
+    assert candidate.valid_from == "2024-01-01"
+    assert candidate.valid_to == "2025-12-31"
+    assert candidate.retrieved_at == "2026-09-01T12:00:00Z"
+    assert candidate.evidence_tier == "OFFICIAL"
+    assert candidate.source == "OTR"
+    assert candidate.source_record_id == "OTR-100"
+    assert candidate.as_of == "2025-06-30"
+    assert candidate_from_json(candidate_to_json(candidate)) == candidate
+    assert candidates_from_json(candidates_to_json([candidate])) == [candidate]
+    assert candidates_from_json("") == []
+    assert json.loads(candidate_to_json(candidate))["party_aliases"] == ["Park View Apartments", "Park View"]
+    assert index.lookup(address="1000 14th St NW", as_of="2026-01-01") == []
+
+
+def test_party_roles_are_preserved_and_same_party_role_property_is_deduplicated():
+    index = _index(
+        _relationship(evidence_tier="WEAK", source_record_id="weak-record"),
+        _relationship(evidence_tier="PRIMARY", source_record_id="primary-record"),
+        _relationship(
+            party_role="manager",
+            source="RentRegistry",
+            source_record_id="manager-record",
+            evidence_tier="PRIMARY",
+            # A shared agent/address are attributes only.  They must not merge
+            # the manager into the owner or derive a control-group value.
+            control_group_id="",
+        ),
+    )
+
+    candidates = index.lookup(address="1000 14th St NW")
+
+    assert index.relationship_count == 2
+    assert [(candidate.party_id, candidate.party_role) for candidate in candidates] == [
+        ("PARTY-ONE", "manager"),
+        ("PARTY-ONE", "owner"),
+    ]
+    owner = next(candidate for candidate in candidates if candidate.party_role == "owner")
+    manager = next(candidate for candidate in candidates if candidate.party_role == "manager")
+    assert owner.source_record_id == "primary-record"
+    assert owner.evidence_tier == "PRIMARY"
+    assert manager.control_group_id == ""
+    assert manager.registered_agent == owner.registered_agent
+
+
+def test_residential_routing_uses_declared_categories_then_existing_name_fallback():
+    assert is_residential_complaint({"complaint_category": "Residential tenancy"})
+    assert is_residential_complaint({"complaint_category": "Rent control"})
+    assert is_residential_complaint({"complaint_category": "Rental housing"})
+    assert is_residential_complaint({"entered_business_name": "Park View Apartments"})
+
+    assert not is_residential_complaint({"complaint_category": "Car rental"})
+    assert not is_residential_complaint({"complaint_category": "Housing advocacy"})
+    assert not is_residential_complaint({"entered_business_name": "Rita's Car Rentals"})
+    assert not is_residential_complaint({"entered_business_name": "National Fair Housing Alliance"})

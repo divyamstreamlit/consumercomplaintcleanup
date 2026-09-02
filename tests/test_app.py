@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 import app
+from src.residential import RELATIONSHIP_COLUMNS, ResidentialIndex, candidates_from_json
 
 
 def test_registry_choices_runs_without_nameerror():
@@ -25,6 +26,49 @@ def test_search_registry_runs_without_nameerror():
 
 def test_search_registry_blank_query_returns_empty():
     assert app.search_registry("") == []
+
+
+def test_attach_residential_evidence_is_property_first_and_reviewer_only(monkeypatch):
+    relationship = {column: "" for column in RELATIONSHIP_COLUMNS}
+    relationship.update(
+        {
+            "property_id": "MAR:123",
+            "mar_id": "123",
+            "premise_address": "1000 14TH ST NW",
+            "party_id": "dc-corp:C-123",
+            "party_name": "Park View Owner LLC",
+            "party_role": "housing_licensee",
+            "party_aliases": '["Park View Apartments"]',
+            "source": "DC Basic Business License (BBL)",
+            "source_record_id": "{license-1}",
+            "evidence_tier": "strong",
+        }
+    )
+    index = ResidentialIndex(pd.DataFrame([relationship]))
+    monkeypatch.setattr(app, "residential_index", lambda *_args: index)
+    result = pd.DataFrame([
+        {
+            "entered_business_name": "Park View Apartments",
+            "entered_address": "1000 14TH ST NW APT 4",
+            "entity_id": "",
+            "confidence": "NO_MATCH",
+        },
+        {
+            "entered_business_name": "Park View Apartments",
+            "entered_address": "1000 14TH ST NW",
+            "entity_id": "B1",
+            "confidence": "HIGH",
+        },
+    ])
+
+    enriched = app.attach_residential_evidence(result)
+
+    assert enriched["residential_routed"].tolist() == [True, False]
+    assert enriched["residential_candidate_count"].tolist() == [1, 0]
+    candidate = candidates_from_json(enriched.loc[0, "residential_candidates"])[0]
+    assert candidate.party_id == "dc-corp:C-123"
+    assert enriched.loc[0, "entity_id"] == ""
+    assert enriched.loc[0, "confidence"] == "NO_MATCH"
 
 
 # --------------------------------------------------------------------------

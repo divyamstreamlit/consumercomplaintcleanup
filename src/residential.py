@@ -1,0 +1,521 @@
+"""Property-first lookup support for DC residential complaints.
+
+This module intentionally does *not* add rental-housing records to the
+storefront registry.  Residential responsibility is a relationship between a
+property and parties in distinct roles (owner, housing provider, manager,
+etc.).  A lookup therefore establishes the property from a stable identifier
+or street address before it scores an entered name.  In particular, a party
+name can never retrieve a relationship at an unrelated property.
+
+The relationship source is expected to be a normalized, periodically
+refreshed export assembled from authoritative DC sources.  It is deliberately
+kept separate from the existing business registry so that this early lane can
+remain reviewer-facing until it has a residential evaluation set.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import asdict, dataclass
+from datetime import date, datetime
+from pathlib import Path
+from typing import Any, Mapping
+
+import pandas as pd
+from rapidfuzz import fuzz
+
+from src.clean_addresses import (
+    abbreviate_directional,
+    abbreviate_street_type,
+    canonicalize_street_name,
+    parse_address,
+)
+from src.clean_names import names_residential_rental, normalize_name
+
+
+# These are the contract for an assembled residential relationship export.  A
+# deliberately explicit schema avoids silently treating a one-off source field
+# as proof of ownership or common control.
+RELATIONSHIP_COLUMNS = (
+    "property_id",
+    "mar_id",
+    "ssl",
+    "premise_address",
+    "city",
+    "state",
+    "zip",
+    "party_id",
+    "party_name",
+    "party_role",
+    "party_aliases",
+    "control_group_id",
+    "corporate_file_number",
+    "source",
+    "source_record_id",
+    "valid_from",
+    "valid_to",
+    "retrieved_at",
+    "evidence_tier",
+    "entity_type",
+    "registered_agent",
+    "mailing_address",
+)
+
+# Kept finite and explicit: a narrative field mentioning a tenant should not
+# accidentally route a storefront complaint to this new lane.
+RESIDENTIAL_CATEGORY_FIELDS = (
+    "residential_category",
+    "complaint_category",
+    "category",
+    "complaint_type",
+    "issue_category",
+    "issue",
+    "product_category",
+    "service_category",
+    "business_category",
+)
+_COMPLAINT_NAME_FIELDS = (
+    "entered_business_name",
+    "business_name",
+    "respondent_name",
+    "company_name",
+    "name",
+)
+_RESIDENTIAL_CATEGORY_PHRASES = {
+    "RENT CONTROL",
+    "RENTAL HOUSING",
+    "HOUSING PROVIDER",
+    "RESIDENTIAL RENTAL",
+}
+
+_EVIDENCE_ORDER = {
+    "EXACT": 5,
+    "OFFICIAL": 5,
+    "PRIMARY": 5,
+    "STRONG": 4,
+    "SUPPORTED": 3,
+    "SUPPORTING": 3,
+    "LEAD": 2,
+    "WEAK": 1,
+}
+
+
+def _text(value: Any) -> str:
+    """Return a safe, trimmed string for values from pandas/CSV sources."""
+    if value is None:
+        return ""
+    if isinstance(value, float) and math.isnan(value):
+        return ""
+    return str(value).strip()
+
+
+def _id_key(value: Any) -> str:
+    return _text(value).upper()
+
+
+def _parse_aliases(value: Any) -> tuple[str, ...]:
+    """Parse a CSV/JSON alias field without treating commas in names as splits."""
+    if isinstance(value, (list, tuple, set)):
+        values = value
+    else:
+        text = _text(value)
+        if not text:
+            return ()
+        try:
+            parsed = json.loads(text)
+        except json.JSONDecodeError:
+            parsed = None
+        if isinstance(parsed, list):
+            values = parsed
+        elif isinstance(parsed, str):
+            values = [parsed]
+        else:
+            # Semicolon and pipe are conventional multi-value delimiters; a
+            # comma is legal inside a party name and intentionally untouched.
+            values = text.replace("|", ";").split(";")
+
+    aliases: list[str] = []
+    seen: set[str] = set()
+    for value in values:
+        alias = _text(value)
+        key = normalize_name(alias)
+        if alias and key and key not in seen:
+            aliases.append(alias)
+            seen.add(key)
+    return tuple(aliases)
+
+
+def property_address_key(address: Any) -> str:
+    """Return a unit-insensitive DC property key, or ``""`` when unparseable.
+
+    The key contains the house number, street name, street type, and quadrant.
+    It intentionally drops apartment/unit information, city, state, and ZIP;
+    those describe a location less precisely than the property street line.
+    A quadrant is never discarded, so an NW complaint cannot match a same-name
+    SE street by address alone.
+    """
+    parsed = parse_address(_text(address))
+    number = _text(parsed.get("AddressNumber"))
+    street = _text(parsed.get("StreetName"))
+    if not number or not street:
+        return ""
+
+    # ``parse_address`` supplies the same structured fields across its normal
+    # and recoverable paths.  Keep empty type/quadrant slots out of the text
+    # but never substitute a missing quadrant with another one.
+    street = canonicalize_street_name(street).upper()
+    street_type = abbreviate_street_type(_text(parsed.get("StreetNamePostType"))).upper()
+    quadrant = abbreviate_directional(
+        _text(parsed.get("StreetNamePostDirectional"))
+    ).upper()
+    return " ".join(part for part in (number.upper(), street, street_type, quadrant) if part)
+
+
+def _date_value(value: Any) -> date | None:
+    text = _text(value)
+    if not text:
+        return None
+    try:
+        return pd.Timestamp(text).date()
+    except (TypeError, ValueError):
+        return None
+
+
+def _as_of_text(value: Any) -> str | None:
+    if value is None or _text(value) == "":
+        return None
+    parsed = _date_value(value)
+    if parsed is None:
+        raise ValueError("as_of must be an ISO-like date")
+    return parsed.isoformat()
+
+
+@dataclass(frozen=True)
+class ResidentialCandidate:
+    """One relationship at the already-identified complaint property.
+
+    ``control_group_id`` is imported evidence, never inferred here.  In
+    particular, a common registered agent or mailing address does not create a
+    candidate, a merge, or a control group.
+    """
+
+    property_id: str
+    mar_id: str
+    ssl: str
+    premise_address: str
+    party_id: str
+    party_name: str
+    party_role: str
+    party_aliases: tuple[str, ...]
+    source: str
+    source_record_id: str
+    evidence_tier: str
+    valid_from: str
+    valid_to: str
+    retrieved_at: str
+    as_of: str | None
+    control_group_id: str
+    corporate_file_number: str
+    entity_type: str
+    registered_agent: str
+    mailing_address: str
+    name_score: float | None
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return JSON-ready data for a reviewer/API boundary."""
+        data = asdict(self)
+        data["party_aliases"] = list(self.party_aliases)
+        return data
+
+
+def candidate_to_json(candidate: ResidentialCandidate) -> str:
+    """Serialize a candidate without custom encoder state."""
+    return json.dumps(candidate.to_dict(), sort_keys=True)
+
+
+def candidate_from_dict(data: Mapping[str, Any]) -> ResidentialCandidate:
+    """Parse reviewer/API data into the frozen candidate contract."""
+    fields = {field: data.get(field) for field in ResidentialCandidate.__dataclass_fields__}
+    fields["party_aliases"] = _parse_aliases(fields.get("party_aliases"))
+    fields["name_score"] = (
+        None if fields.get("name_score") in (None, "") else float(fields["name_score"])
+    )
+    for field in fields:
+        if field not in ("party_aliases", "name_score", "as_of"):
+            fields[field] = _text(fields[field])
+    if fields["as_of"] is not None:
+        fields["as_of"] = _text(fields["as_of"]) or None
+    return ResidentialCandidate(**fields)
+
+
+def candidate_from_json(payload: str) -> ResidentialCandidate:
+    """Safely deserialize the candidate representation produced above."""
+    data = json.loads(payload)
+    if not isinstance(data, dict):
+        raise ValueError("residential candidate JSON must be an object")
+    return candidate_from_dict(data)
+
+
+def candidates_to_json(candidates: list[ResidentialCandidate]) -> str:
+    """Serialize an ordered property candidate list for a CSV/app boundary."""
+    return json.dumps([candidate.to_dict() for candidate in candidates], sort_keys=True)
+
+
+def candidates_from_json(payload: Any) -> list[ResidentialCandidate]:
+    """Parse a candidate list, treating a blank CSV cell as no evidence."""
+    text = _text(payload)
+    if not text:
+        return []
+    data = json.loads(text)
+    if not isinstance(data, list):
+        raise ValueError("residential candidates JSON must be an array")
+    if not all(isinstance(item, dict) for item in data):
+        raise ValueError("every residential candidate must be an object")
+    return [candidate_from_dict(item) for item in data]
+
+
+@dataclass(frozen=True)
+class _Relationship:
+    values: Mapping[str, str]
+    aliases: tuple[str, ...]
+
+
+class ResidentialIndex:
+    """A one-time set of property and relationship indexes.
+
+    Construct this once for an assembled DataFrame/export, then call
+    :meth:`lookup` for each complaint.  The method only scores party names
+    after exact MAR/SSL/address lookup selects a property, avoiding a global
+    search over all owners and management companies.
+    """
+
+    def __init__(self, source: pd.DataFrame | str | Path):
+        if isinstance(source, pd.DataFrame):
+            frame = source.copy(deep=False)
+        else:
+            frame = pd.read_csv(Path(source), dtype=str, keep_default_na=False)
+
+        missing = [column for column in RELATIONSHIP_COLUMNS if column not in frame.columns]
+        if missing:
+            raise ValueError(
+                "residential relationship source is missing required columns: "
+                + ", ".join(missing)
+            )
+
+        self._by_property: dict[str, tuple[_Relationship, ...]] = {}
+        self._by_mar: dict[str, frozenset[str]] = {}
+        self._by_ssl: dict[str, frozenset[str]] = {}
+        self._by_address: dict[str, frozenset[str]] = {}
+        self._build(frame)
+
+    @classmethod
+    def from_dataframe(cls, frame: pd.DataFrame) -> "ResidentialIndex":
+        return cls(frame)
+
+    @classmethod
+    def from_csv(cls, path: str | Path) -> "ResidentialIndex":
+        return cls(path)
+
+    @property
+    def property_count(self) -> int:
+        return len(self._by_property)
+
+    @property
+    def relationship_count(self) -> int:
+        return sum(len(relationships) for relationships in self._by_property.values())
+
+    def _build(self, frame: pd.DataFrame) -> None:
+        by_property: dict[str, list[_Relationship]] = {}
+        mar: dict[str, set[str]] = {}
+        ssl: dict[str, set[str]] = {}
+        address: dict[str, set[str]] = {}
+
+        # This is the only pass over the source.  Duplicate records describe
+        # the same property-party-role relationship and are collapsed here;
+        # rows sharing only a registered agent/address are never considered.
+        dedup: dict[tuple[str, str, str], _Relationship] = {}
+        for raw in frame.loc[:, RELATIONSHIP_COLUMNS].itertuples(index=False, name=None):
+            values = {column: _text(value) for column, value in zip(RELATIONSHIP_COLUMNS, raw)}
+            property_key = _id_key(values["property_id"])
+            party_key = _id_key(values["party_id"])
+            role_key = normalize_name(values["party_role"])
+            if not property_key or not party_key or not role_key:
+                raise ValueError("property_id, party_id, and party_role must be non-empty")
+
+            relationship = _Relationship(values=values, aliases=_parse_aliases(values["party_aliases"]))
+            key = (property_key, party_key, role_key)
+            prior = dedup.get(key)
+            if prior is None or self._prefer(relationship, prior):
+                dedup[key] = relationship
+
+        for (property_key, _party_key, _role_key), relationship in dedup.items():
+            by_property.setdefault(property_key, []).append(relationship)
+            values = relationship.values
+            if values["mar_id"]:
+                mar.setdefault(_id_key(values["mar_id"]), set()).add(property_key)
+            if values["ssl"]:
+                ssl.setdefault(_id_key(values["ssl"]), set()).add(property_key)
+            key = property_address_key(values["premise_address"])
+            if key:
+                address.setdefault(key, set()).add(property_key)
+
+        self._by_property = {key: tuple(value) for key, value in by_property.items()}
+        self._by_mar = {key: frozenset(value) for key, value in mar.items()}
+        self._by_ssl = {key: frozenset(value) for key, value in ssl.items()}
+        self._by_address = {key: frozenset(value) for key, value in address.items()}
+
+    @staticmethod
+    def _prefer(candidate: _Relationship, incumbent: _Relationship) -> bool:
+        """Pick the stronger duplicate without inventing a relationship merge."""
+        score = _EVIDENCE_ORDER.get(_id_key(candidate.values["evidence_tier"]), 0)
+        incumbent_score = _EVIDENCE_ORDER.get(_id_key(incumbent.values["evidence_tier"]), 0)
+        return score > incumbent_score
+
+    def property_ids(
+        self,
+        *,
+        mar_id: Any = None,
+        ssl: Any = None,
+        address: Any = None,
+    ) -> frozenset[str]:
+        """Return only properties satisfying every supplied stable locator.
+
+        Using an intersection is intentional: a conflicting quadrant/MAR/SSL
+        is evidence to review, not permission to fall back to an unrelated
+        property.  With no usable locator, this returns no properties rather
+        than searching party names globally.
+        """
+        matches: list[frozenset[str]] = []
+        if _text(mar_id):
+            matches.append(self._by_mar.get(_id_key(mar_id), frozenset()))
+        if _text(ssl):
+            matches.append(self._by_ssl.get(_id_key(ssl), frozenset()))
+        if _text(address):
+            key = property_address_key(address)
+            matches.append(self._by_address.get(key, frozenset()))
+        if not matches:
+            return frozenset()
+        return frozenset.intersection(*matches)
+
+    def lookup(
+        self,
+        complaint: Mapping[str, Any] | pd.Series | None = None,
+        *,
+        mar_id: Any = None,
+        ssl: Any = None,
+        address: Any = None,
+        name: Any = None,
+        as_of: Any = None,
+    ) -> list[ResidentialCandidate]:
+        """Look up a complaint's candidates, property first and name second.
+
+        ``complaint`` may be a mapping/Series with the conventional
+        ``mar_id``, ``ssl``, ``entered_address``/``premise_address`` and
+        ``entered_business_name`` fields.  Explicit keyword values override
+        it, which keeps this module independent from any one intake schema.
+        """
+        row = complaint if complaint is not None else {}
+        if not isinstance(row, Mapping):
+            row = row.to_dict()
+        mar_id = mar_id if mar_id is not None else row.get("mar_id", row.get("MAR_ID"))
+        ssl = ssl if ssl is not None else row.get("ssl", row.get("SSL"))
+        address = address if address is not None else row.get(
+            "entered_address", row.get("premise_address", row.get("address"))
+        )
+        name = name if name is not None else row.get(
+            "entered_business_name", row.get("business_name", row.get("respondent_name", ""))
+        )
+        as_of_text = _as_of_text(as_of)
+        as_of_date = _date_value(as_of_text)
+
+        property_ids = self.property_ids(mar_id=mar_id, ssl=ssl, address=address)
+        if not property_ids:
+            return []
+
+        normalized_name = normalize_name(_text(name))
+        candidates: list[ResidentialCandidate] = []
+        for property_id in sorted(property_ids):
+            for relationship in self._by_property[property_id]:
+                values = relationship.values
+                if not self._active_on(relationship, as_of_date):
+                    continue
+                names = (values["party_name"], *relationship.aliases)
+                score = (
+                    max(float(fuzz.WRatio(normalized_name, normalize_name(value))) for value in names if normalize_name(value))
+                    if normalized_name
+                    else None
+                )
+                candidates.append(
+                    ResidentialCandidate(
+                        property_id=values["property_id"],
+                        mar_id=values["mar_id"],
+                        ssl=values["ssl"],
+                        premise_address=values["premise_address"],
+                        party_id=values["party_id"],
+                        party_name=values["party_name"],
+                        party_role=values["party_role"],
+                        party_aliases=relationship.aliases,
+                        source=values["source"],
+                        source_record_id=values["source_record_id"],
+                        evidence_tier=values["evidence_tier"],
+                        valid_from=values["valid_from"],
+                        valid_to=values["valid_to"],
+                        retrieved_at=values["retrieved_at"],
+                        as_of=as_of_text,
+                        control_group_id=values["control_group_id"],
+                        corporate_file_number=values["corporate_file_number"],
+                        entity_type=values["entity_type"],
+                        registered_agent=values["registered_agent"],
+                        mailing_address=values["mailing_address"],
+                        name_score=score,
+                    )
+                )
+        return sorted(
+            candidates,
+            key=lambda candidate: (
+                -(candidate.name_score if candidate.name_score is not None else -1),
+                candidate.party_name.upper(),
+                candidate.party_role.upper(),
+                candidate.source_record_id,
+            ),
+        )
+
+    @staticmethod
+    def _active_on(relationship: _Relationship, as_of: date | None) -> bool:
+        if as_of is None:
+            return True
+        valid_from = _date_value(relationship.values["valid_from"])
+        valid_to = _date_value(relationship.values["valid_to"])
+        return (valid_from is None or valid_from <= as_of) and (valid_to is None or as_of <= valid_to)
+
+    def lookup_complaint(
+        self, complaint: Mapping[str, Any] | pd.Series, *, as_of: Any = None
+    ) -> list[ResidentialCandidate]:
+        """Named convenience wrapper for reviewers processing intake rows."""
+        return self.lookup(complaint, as_of=as_of)
+
+
+def is_residential_complaint(row: Mapping[str, Any] | pd.Series) -> bool:
+    """Route declared residential categories, with the existing name fallback.
+
+    ``HOUSING`` and ``RENTAL`` alone deliberately do not route: that would
+    sweep in housing advocates and car/party rentals.  The fallback delegates
+    to the existing declared residential-premises vocabulary, preserving the
+    project-wide boundary rather than creating a second, broader classifier.
+    """
+    if not isinstance(row, Mapping):
+        row = row.to_dict()
+    for field in RESIDENTIAL_CATEGORY_FIELDS:
+        category = _text(row.get(field))
+        normalized_category = normalize_name(category)
+        if (
+            names_residential_rental(category)
+            or normalized_category in _RESIDENTIAL_CATEGORY_PHRASES
+        ):
+            return True
+    for field in _COMPLAINT_NAME_FIELDS:
+        value = row.get(field)
+        if _text(value):
+            return names_residential_rental(_text(value))
+    return False

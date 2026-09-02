@@ -796,6 +796,18 @@ def test_classify_row_unaffected_by_sugg_columns():
         assert classify_row(populated) == expected_bucket
 
 
+def test_residential_property_evidence_turns_no_match_into_a_lead():
+    row = make_row(
+        confidence="NO_MATCH",
+        residential_routed=True,
+        residential_candidate_count=2,
+        residential_candidates="[]",
+    )
+
+    assert classify_row(row) == BUCKET_LEAD
+    assert "property-linked government records" in explain_row(row)
+
+
 def test_candidates_for_row_unaffected_by_sugg_columns():
     """A suggestion's entity_id must never leak into the selectable list,
     even when it names the same business as the withheld candidate."""
@@ -846,6 +858,41 @@ def test_apply_decisions_unaffected_by_sugg_columns_and_export_keeps_them(tmp_pa
     for n in (1, 2, 3):
         for field in ("entity_id", "name", "address", "reason", "rank_evidence"):
             assert f"sugg_{n}_{field}" in exported_with.columns
+
+
+def test_residential_decision_exports_role_and_source_provenance(tmp_path):
+    frame = add_review_columns(
+        pd.DataFrame([
+            make_row(
+                complaint_id="R1",
+                confidence="NO_MATCH",
+                residential_routed=True,
+                residential_candidate_count=1,
+            )
+        ])
+    )
+    store = DecisionStore(str(tmp_path / "residential.json"))
+    store.record(
+        Decision(
+            row_key="R1",
+            action=ACTION_ACCEPT,
+            entity_id="dc-corp:C-123",
+            name="Park View Owner LLC",
+            address="1000 14TH ST NW",
+            party_role="housing_licensee",
+            evidence_source="DC Basic Business License (BBL)",
+            source_record_id="{license-1}",
+            control_group_id="",
+        )
+    )
+
+    exported = apply_decisions(frame, store, REFERENCE)
+
+    assert exported.loc[0, "final_entity_id"] == "dc-corp:C-123"
+    assert exported.loc[0, "final_party_role"] == "housing_licensee"
+    assert exported.loc[0, "final_evidence_source"] == "DC Basic Business License (BBL)"
+    assert exported.loc[0, "final_source_record_id"] == "{license-1}"
+    assert exported.loc[0, "final_control_group_id"] == ""
 
 
 def test_suggestion_sharing_an_id_with_a_candidate_does_not_affect_candidates():

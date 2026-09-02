@@ -82,8 +82,8 @@ BUCKET_BLURBS = {
         "and the building number isn't."
     ),
     BUCKET_LEAD: (
-        "No name match, but there is something registered at that address — "
-        "often the parent business a shop is licensed under."
+        "The tool found source-backed information worth checking — either a "
+        "business at the address or a residential party linked to the property."
     ),
     BUCKET_SEARCH: (
         "The tool found nothing usable. Search the registry by hand, or mark "
@@ -191,6 +191,10 @@ class Decision:
     entity_id: str = ""
     name: str = ""
     address: str = ""
+    party_role: str = ""
+    evidence_source: str = ""
+    source_record_id: str = ""
+    control_group_id: str = ""
     note: str = ""
     reviewer: str = ""
     decided_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat(timespec="seconds"))
@@ -335,6 +339,17 @@ def classify_row(row, context: "ReviewContext" = None) -> str:
         return BUCKET_VERIFY
 
     # Everything below is unresolved (REVIEW / NO_MATCH).
+    # Residential evidence is produced by a separate, property-first index in
+    # the app. It never enters the storefront fuzzy-search space, but it does
+    # turn an otherwise empty residential NO_MATCH into a useful human-review
+    # lead. Keep this as an explicit count rather than testing the serialized
+    # JSON column: the valid empty payload [] is a non-empty string.
+    try:
+        residential_candidate_count = int(float(row.get("residential_candidate_count", 0) or 0))
+    except (TypeError, ValueError):
+        residential_candidate_count = 0
+    if residential_candidate_count > 0:
+        return BUCKET_LEAD
     if _text(row.get("suggested_entity_id")):
         # The pipeline named an entity and a guardrail vetoed it. The reason
         # is in resolution_notes, so this is a yes/no with the answer and the
@@ -601,6 +616,17 @@ def explain_row(row, context: "ReviewContext" = None) -> str:
         return NOTE_EXPLANATIONS[note]
 
     bucket = classify_row(row, context)
+    try:
+        residential_candidate_count = int(float(row.get("residential_candidate_count", 0) or 0))
+    except (TypeError, ValueError):
+        residential_candidate_count = 0
+    if residential_candidate_count > 0:
+        return (
+            "This appears to concern residential housing. The storefront "
+            "matcher did not resolve it, but property-linked government "
+            "records identify one or more parties for a reviewer to check. "
+            "Their roles remain separate and no party is selected automatically."
+        )
     if bucket == BUCKET_CHOOSE:
         return (
             "More than one registered business fits this name and nothing in "
@@ -762,6 +788,10 @@ EXPORT_COLUMNS = [
     "final_entity_id",
     "final_name",
     "final_address",
+    "final_party_role",
+    "final_evidence_source",
+    "final_source_record_id",
+    "final_control_group_id",
     "review_status",
     "review_note",
     "reviewed_by",
@@ -793,6 +823,10 @@ def apply_decisions(
             finals["final_entity_id"].append(resolved)
             finals["final_name"].append(_text(row.get("suggested_name")))
             finals["final_address"].append(_text(row.get("suggested_address")))
+            finals["final_party_role"].append("")
+            finals["final_evidence_source"].append("")
+            finals["final_source_record_id"].append("")
+            finals["final_control_group_id"].append("")
             finals["review_status"].append("auto" if resolved else "pending")
             finals["review_note"].append("")
             finals["reviewed_by"].append("")
@@ -810,6 +844,10 @@ def apply_decisions(
         finals["final_entity_id"].append(entity_id)
         finals["final_name"].append(name)
         finals["final_address"].append(address)
+        finals["final_party_role"].append(_text(decision.party_role))
+        finals["final_evidence_source"].append(_text(decision.evidence_source))
+        finals["final_source_record_id"].append(_text(decision.source_record_id))
+        finals["final_control_group_id"].append(_text(decision.control_group_id))
         finals["review_status"].append(decision.action)
         finals["review_note"].append(decision.note)
         finals["reviewed_by"].append(decision.reviewer)
