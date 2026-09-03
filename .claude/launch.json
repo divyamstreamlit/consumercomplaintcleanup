@@ -1,0 +1,15 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "reviewer",
+      "runtimeExecutable": "/bin/sh",
+      "runtimeArgs": [
+        "-c",
+        "exec env PYTHONPATH=. .venv/bin/python -u .claude/run_reviewer.py"
+      ],
+      "port": 8501,
+      "autoPort": false
+    }
+  ]
+}
