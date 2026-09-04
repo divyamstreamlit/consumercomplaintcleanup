@@ -39,11 +39,13 @@ from src.pipeline import (
     process_complaints,
 )
 from src.residential import (
-    ResidentialIndex,
     candidates_from_json,
     candidates_to_json,
     is_residential_complaint,
 )
+from src.residential_sources import RESIDENTIAL_SOURCE_PATHS
+from src.residential_sources import build_index as build_residential_index
+from src.residential_sources import sources_version as residential_sources_version
 from src.review import (
     ACTION_ACCEPT,
     ACTION_CORRECT,
@@ -72,7 +74,9 @@ from src.review import (
 )
 
 REFERENCE_PATH = "data/reference/dc_businesses.csv"
-RESIDENTIAL_REFERENCE_PATH = "data/reference/dc_residential_relationships.csv.gz"
+# Kept for back-compat/display; the sources actually loaded live in
+# src/residential_sources.RESIDENTIAL_SOURCE_PATHS.
+RESIDENTIAL_REFERENCE_PATH = RESIDENTIAL_SOURCE_PATHS[0]
 DECISIONS_DIR = "output/review_decisions"
 SAMPLE_GLOB = "data/synthetic/*.csv"
 
@@ -358,30 +362,32 @@ def registry_choices(reference_path: str):
     }
 
 
-def residential_reference_version(path: str = RESIDENTIAL_REFERENCE_PATH) -> str:
-    """Cheap cache key that changes whenever the generated source is rebuilt."""
-    try:
-        stat = os.stat(path)
-    except OSError:
-        return "missing"
-    return f"{stat.st_size}:{stat.st_mtime_ns}"
+def residential_reference_version(paths: tuple[str, ...] = RESIDENTIAL_SOURCE_PATHS) -> str:
+    """Cheap cache key that changes whenever ANY residential source is rebuilt.
+
+    Delegates to src/residential_sources.py so the app and the CLI can never
+    diverge on which sources they load or when their caches invalidate.
+    """
+    return residential_sources_version(paths)
 
 
 @st.cache_resource
-def residential_index(reference_path: str, reference_version: str):
-    """Build the separate property/party indexes once per source snapshot."""
+def residential_index(reference_version: str):
+    """Build the combined property/party index once per source snapshot.
+
+    Still takes the version string as a parameter (not just the paths) so
+    Streamlit's cache_resource invalidates when either source's stat changes,
+    even though the paths themselves are fixed by RESIDENTIAL_SOURCE_PATHS.
+    """
     if reference_version == "missing":
         return None
-    return ResidentialIndex.from_csv(reference_path)
+    return build_residential_index(RESIDENTIAL_SOURCE_PATHS)
 
 
 def attach_residential_evidence(result_df: pd.DataFrame) -> pd.DataFrame:
     """Attach reviewer-only property leads without changing machine decisions."""
     out = result_df.copy()
-    index = residential_index(
-        RESIDENTIAL_REFERENCE_PATH,
-        residential_reference_version(RESIDENTIAL_REFERENCE_PATH),
-    )
+    index = residential_index(residential_reference_version())
     routed = []
     candidate_counts = []
     candidate_payloads = []

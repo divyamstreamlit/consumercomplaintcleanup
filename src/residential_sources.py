@@ -1,0 +1,80 @@
+"""Shared source list for the residential relationship reference.
+
+Both the Streamlit app (app.py) and the headless CLI (scripts/clean_batch.py)
+need to load the *same* set of residential relationship files and invalidate
+their caches on the *same* condition. Before this module existed, each caller
+built its own single-path cache key, so adding a second source (the DHCD Rent
+Registry adapter alongside the existing DC Basic Business License extract)
+risked one caller noticing a rebuilt file and the other silently serving a
+stale cached index. Centralizing the path list, the cache-key function, and
+the loader here means there is exactly one place that can get this wrong.
+
+Kept dependency-light (pandas only, no Streamlit) so scripts/clean_batch.py
+can import it without pulling in the reviewer UI stack.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pandas as pd
+
+from src.residential import ResidentialIndex
+
+# BBL first, RentRegistry second. Both share the identical 22-column schema
+# and the identical `mar:<MAR ID>` property_id key space (see
+# data/reference/RESIDENTIAL_SOURCE.md), so they concatenate cleanly and
+# ResidentialIndex's own (property_id, party_id, party_role) dedup handles
+# any overlap. The RentRegistry file may not exist on disk yet -- an absent
+# path is a normal state here, never an error.
+RESIDENTIAL_SOURCE_PATHS: tuple[str, ...] = (
+    "data/reference/dc_residential_relationships.csv.gz",
+    "data/reference/dc_rentregistry_relationships.csv.gz",
+)
+
+
+def sources_version(paths: tuple[str, ...] = RESIDENTIAL_SOURCE_PATHS) -> str:
+    """Cheap cache key that changes whenever ANY source is rebuilt or appears.
+
+    Each path contributes its own `size:mtime_ns` (or the literal "missing"
+    when absent) so a rebuild of either file -- not just the first one --
+    invalidates a cache keyed on this string. Only when every path is absent
+    does this return the bare "missing" marker, which callers use to detect
+    the nothing-to-load case.
+    """
+    contributions = []
+    any_present = False
+    for path in paths:
+        try:
+            stat = os.stat(path)
+        except OSError:
+            contributions.append(f"{path}=missing")
+            continue
+        any_present = True
+        contributions.append(f"{path}={stat.st_size}:{stat.st_mtime_ns}")
+    if not any_present:
+        return "missing"
+    return "|".join(contributions)
+
+
+def build_index(paths: tuple[str, ...] = RESIDENTIAL_SOURCE_PATHS) -> ResidentialIndex | None:
+    """Load and concatenate every existing source, or return None if none exist.
+
+    An absent path is skipped silently -- both sources are independently
+    optional. Reading with dtype=str/keep_default_na=False matches
+    ResidentialIndex's own CSV loading so an empty cell reads as "" rather
+    than NaN in either source.
+    """
+    frames = []
+    for path in paths:
+        if not os.path.exists(path):
+            continue
+        frame = pd.read_csv(Path(path), dtype=str, keep_default_na=False)
+        frames.append(frame)
+
+    if not frames:
+        return None
+
+    combined = frames[0] if len(frames) == 1 else pd.concat(frames, ignore_index=True)
+    return ResidentialIndex(combined)

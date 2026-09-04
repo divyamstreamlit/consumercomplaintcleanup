@@ -160,6 +160,66 @@ def test_auto_review_split(tmp_path, reference_df, monkeypatch):
     assert cleaned["entity_id"].notna().all()
 
 
+def test_explicit_residential_override_is_the_only_source(tmp_path, reference_df, monkeypatch):
+    """An explicit residential_reference_path must not be silently topped up
+    with RESIDENTIAL_SOURCE_PATHS[1:].
+
+    Regression test: once scripts/build_rentregistry_reference.py produces
+    the real RentRegistry file at RESIDENTIAL_SOURCE_PATHS[1], a caller that
+    points residential_reference_path at an absent fixture path (as
+    test_auto_review_split and friends do, to disable residential
+    enrichment) must still see *only* that path -- not that path plus the
+    now-real RentRegistry file appended behind it.
+    """
+    seen = {}
+
+    def _fake_load_residential_index(paths):
+        seen["paths"] = paths
+        return None
+
+    monkeypatch.setattr(clean_batch, "load_residential_index", _fake_load_residential_index)
+
+    reference_path = _write_reference(tmp_path, reference_df)
+    input_path = _write_complaints(tmp_path, _complaint_rows(n_auto=1, n_unresolved=0))
+    override_path = str(tmp_path / "no_such_residential.csv.gz")
+
+    clean_batch.run_clean_batch(
+        input_path=str(input_path),
+        outdir=str(tmp_path / "out"),
+        chunk_size=10,
+        reference_path=str(reference_path),
+        residential_reference_path=override_path,
+    )
+
+    assert seen["paths"] == (override_path,)
+
+
+def test_default_residential_paths_are_the_full_shared_source_list(tmp_path, reference_df, monkeypatch):
+    """Leaving residential_reference_path at its default (None) -- what the
+    real CLI's main() does, since it never passes this kwarg -- must load
+    the full shared RESIDENTIAL_SOURCE_PATHS list, not just the first entry.
+    """
+    seen = {}
+
+    def _fake_load_residential_index(paths):
+        seen["paths"] = paths
+        return None
+
+    monkeypatch.setattr(clean_batch, "load_residential_index", _fake_load_residential_index)
+
+    reference_path = _write_reference(tmp_path, reference_df)
+    input_path = _write_complaints(tmp_path, _complaint_rows(n_auto=1, n_unresolved=0))
+
+    clean_batch.run_clean_batch(
+        input_path=str(input_path),
+        outdir=str(tmp_path / "out"),
+        chunk_size=10,
+        reference_path=str(reference_path),
+    )
+
+    assert seen["paths"] == clean_batch.RESIDENTIAL_SOURCE_PATHS
+
+
 # ---------------------------------------------------------------------------
 # Chunking parity with a single pass
 # ---------------------------------------------------------------------------

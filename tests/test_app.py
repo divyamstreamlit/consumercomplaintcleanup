@@ -8,6 +8,7 @@ import pytest
 
 import app
 from src.residential import RELATIONSHIP_COLUMNS, ResidentialIndex, candidates_from_json
+from src.residential_sources import sources_version
 
 
 def test_registry_choices_runs_without_nameerror():
@@ -26,6 +27,27 @@ def test_search_registry_runs_without_nameerror():
 
 def test_search_registry_blank_query_returns_empty():
     assert app.search_registry("") == []
+
+
+def test_residential_reference_version_delegates_to_shared_module(tmp_path):
+    """app.py must never build its own cache key -- it has to go through
+    src/residential_sources.py so it can never diverge from the CLI on which
+    sources it loads or when the cache invalidates."""
+    first = tmp_path / "first.csv.gz"
+    second = tmp_path / "second.csv.gz"
+    first.write_bytes(b"")
+    second.write_bytes(b"")
+    paths = (str(first), str(second))
+    assert app.residential_reference_version(paths) == sources_version(paths)
+
+
+def test_residential_reference_version_missing_only_when_all_sources_absent(tmp_path):
+    absent_paths = (str(tmp_path / "no_such_a.csv.gz"), str(tmp_path / "no_such_b.csv.gz"))
+    assert app.residential_reference_version(absent_paths) == "missing"
+
+
+def test_residential_index_returns_none_for_missing_version():
+    assert app.residential_index("missing") is None
 
 
 def test_attach_residential_evidence_is_property_first_and_reviewer_only(monkeypatch):

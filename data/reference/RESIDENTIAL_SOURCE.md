@@ -39,3 +39,48 @@ the relationship file: a license at a property is not enough to mint a
 selectable anonymous responsible party. The generated file is gitignored
 because it contains refreshable public-source contact fields and should be
 rebuilt from the office's approved source snapshots.
+
+## DHCD Rent Registry adapter
+
+`dc_rentregistry_relationships.csv.gz` is a second, independently generated
+relationship file, built from a public DHCD Rent Registry export:
+`registrations_2026-09-01T18-00-00-473Z.csv` (19,936 rows, 15,035,564 bytes),
+downloaded from the public portal https://rentregistry.dc.gov/data-exports/
+("registrations" export). This is **not** an office-sanctioned or
+authenticated snapshot -- it is a self-service download from a public portal,
+carrying whatever the portal happened to have live at download time, and it
+ships no accompanying data dictionary.
+
+It emits three roles: `property_owner`, `property_manager`, and
+`registered_agent` -- `property_manager` and `registered_agent` only when the
+export's own PMC/Agent entity-name field is non-empty for that row. The
+portal's separate "Populate Owner in Property Manager/Agent" flag is not used
+to infer a role: it is set on 7,382 rows, and of those, `PMC Entity Name` is
+blank on 5,503 -- the flag mostly means "copy the owner's own name into the
+manager field" for an individual owner, not "a manager exists," so a role is
+emitted only when the entity-name field itself is actually populated. As with
+the BBL source above, `control_group_id` stays blank here too: a shared
+agent, manager, or mailing address never implies a corporate family.
+
+This file is **additive** evidence, joined on the same shared `mar:<MAR ID>`
+property key the BBL file uses (falling back to a stable address hash for the
+small share of rows with no MAR ID). It does not overwrite or collapse the
+BBL rows above -- both sources concatenate into the same relationship table,
+and `ResidentialIndex`'s existing `(property_id, party_id, party_role)` dedup
+is what reconciles any overlap between them, exactly as it already does
+within a single source.
+
+**Privacy note.** Roughly 95.4% of `property_owner` parties in this source are
+natural persons -- individual DC landlords, not companies -- covering about
+14,271 distinct normalized names tied to addresses. Unlike BBL (where a person
+name is only a fallback *display* name, never labelled as ownership), the
+Rent Registry filer is affirmatively declaring ownership, so this file
+attaches real names to real addresses at meaningful scale. The generated file
+is gitignored, must stay local, and must not be redistributed.
+
+Registration `Status` is not used as a filter: the public export ships no
+data dictionary, so any status-based filter would be a guess rather than a
+documented rule. Staleness is instead handled the same way the schema already
+handles it elsewhere -- the export's registration expiry date is carried in
+`valid_to`, and `ResidentialIndex._active_on` drops an expired row whenever a
+caller supplies `as_of`.

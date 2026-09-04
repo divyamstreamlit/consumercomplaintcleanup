@@ -46,16 +46,22 @@ from src.disambiguate import (
 )
 from src.entity_group_mapping import DEFAULT_MAPPING_PATH, load_approved_mapping
 from src.pipeline import process_complaints
-from src.residential import ResidentialIndex, candidates_to_json, is_residential_complaint
+from src.residential import candidates_to_json, is_residential_complaint
+from src.residential_sources import RESIDENTIAL_SOURCE_PATHS
+from src.residential_sources import build_index as build_residential_index
 from src.review import BUCKET_AUTO, ReviewContext, add_review_columns
 
 
 DEFAULT_OUTDIR = "outputs/"
 DEFAULT_CHUNK_SIZE = 1000
 DEFAULT_REFERENCE = "data/reference/dc_businesses.csv"
-# Same source app.py's attach_residential_evidence() reads. Not a CLI flag --
-# this is a fixed companion reference, not something a reviewer picks per run.
-RESIDENTIAL_REFERENCE_PATH = "data/reference/dc_residential_relationships.csv.gz"
+# Same sources app.py's attach_residential_evidence() reads (BBL, then the
+# RentRegistry adapter). Not a CLI flag -- these are fixed companion
+# references, not something a reviewer picks per run. Kept only for
+# back-compat with a pre-existing test fixture that patches this name; it is
+# not read by run_clean_batch() any more -- pass residential_reference_path
+# to that function directly to override.
+RESIDENTIAL_REFERENCE_PATH = RESIDENTIAL_SOURCE_PATHS[0]
 REQUIRED_COLUMNS = ("entered_business_name", "entered_address")
 
 
@@ -109,18 +115,24 @@ def build_reference_indexes(reference_df: pd.DataFrame, mapping_path: str = DEFA
     )
 
 
-def load_residential_index(path: str = RESIDENTIAL_REFERENCE_PATH):
-    """Build the residential lookup once, or return None if the source is absent.
+def load_residential_index(paths: tuple[str, ...] = RESIDENTIAL_SOURCE_PATHS):
+    """Build the residential lookup once, or return None if every source is absent.
 
-    Same behavior as app.py's residential_index(): an absent source is a
-    normal state (see data/reference/RESIDENTIAL_SOURCE.md), not an error --
-    residential enrichment is best-effort evidence for a human reviewer, never
-    something a machine decision depends on.
+    Delegates to src/residential_sources.py -- the same shared module app.py
+    uses -- so this headless CLI attaches exactly the same residential
+    evidence the reviewer app would. An absent source is a normal state (see
+    data/reference/RESIDENTIAL_SOURCE.md), not an error: residential
+    enrichment is best-effort evidence for a human reviewer, never something
+    a machine decision depends on.
     """
-    if not os.path.exists(path):
-        print(f"Note: residential reference not found at {path}; skipping residential enrichment.")
-        return None
-    return ResidentialIndex.from_csv(path)
+    index = build_residential_index(paths)
+    if index is None:
+        print(
+            "Note: no residential reference found at "
+            + ", ".join(paths)
+            + "; skipping residential enrichment."
+        )
+    return index
 
 
 def attach_residential_evidence(result_df: pd.DataFrame, residential_idx) -> pd.DataFrame:
@@ -207,7 +219,7 @@ def run_clean_batch(
     outdir: str,
     chunk_size: int = DEFAULT_CHUNK_SIZE,
     reference_path: str = DEFAULT_REFERENCE,
-    residential_reference_path: str = RESIDENTIAL_REFERENCE_PATH,
+    residential_reference_path: str | None = None,
 ) -> dict:
     """Clean one large complaints CSV end to end. Returns a summary dict.
 
@@ -224,7 +236,20 @@ def run_clean_batch(
 
     reference_df = pd.read_csv(reference_path)
     indexes = build_reference_indexes(reference_df)
-    residential_idx = load_residential_index(residential_reference_path)
+    # An explicit residential_reference_path means "this is the only
+    # residential source" -- that is how a caller/test disables residential
+    # enrichment, by pointing it at a fixture or a deliberately absent path.
+    # It must NOT be silently topped up with RESIDENTIAL_SOURCE_PATHS[1:]:
+    # once scripts/build_rentregistry_reference.py produces the real
+    # RentRegistry file, that would make a caller's "no residential source"
+    # override silently load it anyway. Leaving residential_reference_path
+    # at its default (None) is how a real run gets both shared sources.
+    residential_paths = (
+        RESIDENTIAL_SOURCE_PATHS
+        if residential_reference_path is None
+        else (residential_reference_path,)
+    )
+    residential_idx = load_residential_index(residential_paths)
 
     total_rows = _count_data_rows(input_path)
     partial_path, state_path = _partial_paths(outdir, input_path)
