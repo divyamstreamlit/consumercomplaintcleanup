@@ -15,6 +15,7 @@ brief in `docs/tasks/`.
 | `TASK_RESOLVE5_wrong_quadrant_house_number.md` | closed 2026-08-24, negative result. Reverted, not shipped; code preserved unmerged on branch `archive/resolve-5-colocation` |
 | `TASK_RESOLVE6_ordinal_street_collision.md` | closed 2026-08-24, negative result. No `src/` change |
 | `TASK_RESOLVE6_ordinal_collision_MEASUREMENT.md` | the independent measurement behind RESOLVE-6's closure; travels with it |
+| `TASK_RESOLVE6_ordinal_collision_REMEASUREMENT_2026-09-04.md` | RESOLVE-6 re-run on current code for the landlord lane; closure confirmed, control added. No `src/` change |
 
 `ROADMAP.md` cites RESOLVE-5 and RESOLVE-6 at these paths.
 
