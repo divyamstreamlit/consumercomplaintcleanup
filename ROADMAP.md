@@ -566,7 +566,7 @@ whose own notes carry the correction).*
   would have bought one row in three hundred at the cost of one frozen Tier A
   row and one frozen regression test.
 
-  The code is preserved unmerged on branch `resolve-5-colocation`. `src/` was
+  The code is preserved unmerged on branch `archive/resolve-5-colocation`. `src/` was
   never modified on the working branch and Tier A is verified at **251/251**.
   Full measurement, both refuted discriminators and the C122 analysis are in
   `docs/tasks/closed/TASK_RESOLVE5_wrong_quadrant_house_number.md`.

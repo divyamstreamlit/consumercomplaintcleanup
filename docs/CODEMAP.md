@@ -157,7 +157,7 @@ Holds briefs whose work is finished — adopted, or closed as a negative result.
 | File | Purpose | Gotcha |
 |------|---------|--------|
 | `TASK_EVAL1_api_test_cases_adoption.md` | Evaluates whether to adopt legacy API test cases into Tier A and analyzes confidence model divergence. | Adopting test cases changes metric definitions and requires explicit repository owner authorization. |
-| `TASK_RESOLVE5_wrong_quadrant_house_number.md` | Analyzes whether wrong address quadrants permit unintended cross-quadrant business matches. | Closed with negative result; code preserved unmerged on branch `resolve-5-colocation`. |
+| `TASK_RESOLVE5_wrong_quadrant_house_number.md` | Analyzes whether wrong address quadrants permit unintended cross-quadrant business matches. | Closed with negative result; code preserved unmerged on branch `archive/resolve-5-colocation`. |
 | `TASK_RESOLVE6_ordinal_collision_MEASUREMENT.md` | Measures blast radius and error exposure of proposed ordinal-street collision fixes across the registry. | Independent measurement note providing evidence that supersedes the original task proposal. |
 | `TASK_RESOLVE6_ordinal_street_collision.md` | Investigates ordinal street fuzzy matching collisions at the 85-point threshold and evaluates potential fixes. | Closed with negative result; probe showed fix causes false review demotions. |
 

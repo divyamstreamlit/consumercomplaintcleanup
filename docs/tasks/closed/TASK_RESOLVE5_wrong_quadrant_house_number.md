@@ -4,7 +4,7 @@
 Implemented twice, measured, and reverted both times; the owner declined the
 Rule 2 decision the second attempt required. `src/` was never modified on the
 working branch; the code is preserved unmerged on branch
-`resolve-5-colocation`. Tier A verified at **251/251**. See "Attempt 1" at the
+`archive/resolve-5-colocation`. Tier A verified at **251/251**. See "Attempt 1" at the
 end of this file, and the ROADMAP `Closed` entry.
 
 **The headline rate below is superseded.** The original probe was lost; the
@@ -150,7 +150,7 @@ eval CSV, a scorer, or a metric definition. Re-derivable from this brief.
 ## Attempt 1 — 2026-08-24. **Stopped at a Rule 2 boundary. Not shipped.**
 
 Implemented, measured, and **held back**. The code is preserved on branch
-`resolve-5-colocation` (nothing merged, `src/` on the working branch is
+`archive/resolve-5-colocation` (nothing merged, `src/` on the working branch is
 untouched). The probe was rebuilt and **is** committed:
 `scripts/diagnose_quadrant_flip.py`.
 
