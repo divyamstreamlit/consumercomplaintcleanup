@@ -48,9 +48,9 @@ thresholds** that are still marked "placeholders pending empirical tuning".
 does exist: `.github/workflows/eval.yml` (added 2026-08-24) defines a CI job
 over the four counted Tier A suites. It never fires, though — this repo has
 no git remote — so the gate that actually enforces Rule 1 is the local
-`.githooks/pre-push`, which reproduces `533 passed` and enforces the Tier A
+`.githooks/pre-push`, which reproduces `595 passed` and enforces the Tier A
 target of `201/201` before allowing a push (`docs/CODEMAP.md`, `AGENTS.md`).
-The current tree reproduces `533 passed`; scoreboard row 41's indexed
+The current tree reproduces `595 passed`; scoreboard row 41's indexed
 challenger gate earned C122 under its corrected blank/`REVIEW` target, so the
 implementation is again **201/201** and the hook passes. On the second item,
 `src/config.py`'s docstring (STATUS 2026-08-15) already retired the

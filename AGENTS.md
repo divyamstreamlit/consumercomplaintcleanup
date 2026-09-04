@@ -105,8 +105,12 @@ reproduce it. It verifies only — it cannot edit an eval file.
 .venv/bin/python -m pytest -q
 ```
 
-Baseline **533 passed**. One pre-existing `ApprovedMappingLoadWarning` is
+Baseline **595 passed**. One pre-existing `ApprovedMappingLoadWarning` is
 expected and is not your fault.
+
+That number is a floor the `pre-push` hook enforces, not a decoration: a change
+that removes tests fails the gate even when what remains is green. Moving it down
+deliberately takes `OAG_EVAL_BASELINE_MOVED=1` and a scoreboard row saying why.
 
 Then append a scoreboard row to `EVAL.md` (Rule 1) recording which rows changed
 decision and in which direction.
@@ -127,7 +131,13 @@ decision and in which direction.
   space-free and re-run the shebang rewrite.
 - Anything importing `pandas` or `src/` needs `.venv/bin/python` **and**
   `PYTHONPATH=.`.
-- The full Tier B run over 1,605 rows takes ~128s. Tier A is fast.
+- The full Tier B run over 1,605 rows takes **~62s** (MEASURED 2026-09-04 via
+  `scripts/bench_pipeline.py`: 62.4s, 39 ms/row). This line said ~128s until
+  then, which was true at scoreboard row 12 and went stale when rows 13, 39 and
+  41 landed. `fuzzy_match` is 74% of that run and `disambiguate_by_address` 20%;
+  everything else, index builds included, is under 3%. Tier A is fast.
+- `pytest` takes **~53s** (was 113s until 2026-09-04). `tests/conftest.py` now
+  builds one set of registry indexes per session instead of ~2.1s per test.
 
 ## Reference schema
 

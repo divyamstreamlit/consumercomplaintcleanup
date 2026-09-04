@@ -313,10 +313,6 @@ class ResidentialIndex:
     def from_dataframe(cls, frame: pd.DataFrame) -> "ResidentialIndex":
         return cls(frame)
 
-    @classmethod
-    def from_csv(cls, path: str | Path) -> "ResidentialIndex":
-        return cls(path)
-
     @property
     def property_count(self) -> int:
         return len(self._by_property)

@@ -99,7 +99,7 @@ def test_alternate_columns_present_for_every_row(reference_df):
     assert pd.isna(blank_row["alt_name_3"])
 
 
-def test_dense_premise_rescue_requires_a_name_that_leads_the_tenant():
+def test_dense_premise_rescue_requires_a_name_that_leads_the_tenant(registry_indexes):
     """A shared tower's house number identifies the building, not a tenant.
 
     The six P1 rows used to resolve HIGH from one shared distinctive token plus
@@ -121,7 +121,7 @@ def test_dense_premise_rescue_requires_a_name_that_leads_the_tenant():
 
     result = process_complaints(
         selected[["complaint_id", "entered_business_name", "entered_address"]],
-        reference,
+        reference, **registry_indexes,
     ).set_index("complaint_id")
 
     assert set(result.loc[sorted(p1_ids), "confidence"]) == {"REVIEW"}
@@ -1001,7 +1001,7 @@ def test_process_complaints_falls_closed_when_mapping_file_absent(tied_no_name_l
     assert result["confidence"] == "REVIEW"
 
 
-def test_process_complaints_default_mapping_path_resolves_real_cvs_case():
+def test_process_complaints_default_mapping_path_resolves_real_cvs_case(registry_indexes):
     """End-to-end sanity check against the real tracked registry and mapping
     file (read-only), with no mapping_path override -- proves the default
     parameter is what scripts/eval_against_labels.py's unmodified call to
@@ -1016,7 +1016,7 @@ def test_process_complaints_default_mapping_path_resolves_real_cvs_case():
     )
     with warnings.catch_warnings():
         warnings.simplefilter("error", ApprovedMappingLoadWarning)
-        result = process_complaints(complaints, reference_df).iloc[0]
+        result = process_complaints(complaints, reference_df, **registry_indexes).iloc[0]
 
     assert result["entity_id"] == "Bd2eda04e9525"
     assert result["confidence"] == "HIGH"
@@ -1089,7 +1089,7 @@ def test_process_complaints_clustered_propagates_approved_mapping_through_subclu
 # disambiguate_by_address; the entered address is what narrows it down.
 
 
-def test_tatte_vaker_wisconsin_avenue_resolves_via_exact_overlap_tie_break():
+def test_tatte_vaker_wisconsin_avenue_resolves_via_exact_overlap_tie_break(registry_indexes):
     """"Wisconsin Avenue" (no house number) ties on address between the real
     Tatte Bakery & Cafe location (exact TATTE token overlap) and an unrelated
     "Magic Maker Solutions, Inc" row admitted as a brand candidate only via
@@ -1107,7 +1107,7 @@ def test_tatte_vaker_wisconsin_avenue_resolves_via_exact_overlap_tie_break():
             }
         ]
     )
-    result = process_complaints(complaints, reference_df).iloc[0]
+    result = process_complaints(complaints, reference_df, **registry_indexes).iloc[0]
     assert result["entity_id"] == "B84ed11084607"
     assert result["confidence"] == "MEDIUM"
     assert result["resolution_notes"] == ""
@@ -1140,7 +1140,7 @@ def test_tatte_vaker_wisconsin_avenue_clustered_path_no_subcluster_disagreement(
     assert not (result["resolution_notes"] == "subcluster_disagreement").any()
 
 
-def test_tatte_vaker_wrong_house_number_never_resolves_to_tatte():
+def test_tatte_vaker_wrong_house_number_never_resolves_to_tatte(registry_indexes):
     """Inverse guard (unaccounted-known-distinctive-token, Design A): entering
     the fuzzy candidate's OWN house number (3601, Magic Maker Solutions' real
     address) must never resolve to Tatte, AND must not resolve to Magic Maker
@@ -1158,13 +1158,13 @@ def test_tatte_vaker_wrong_house_number_never_resolves_to_tatte():
             }
         ]
     )
-    result = process_complaints(complaints, reference_df).iloc[0]
+    result = process_complaints(complaints, reference_df, **registry_indexes).iloc[0]
     assert result["entity_id"] != "B84ed11084607"
     assert pd.isna(result["entity_id"]) or result["entity_id"] is None
     assert result["confidence"] == "REVIEW"
 
 
-def test_tatte_vaker_house_number_no_street_type_stays_review():
+def test_tatte_vaker_house_number_no_street_type_stays_review(registry_indexes):
     """Same false positive with a bare street number and no street-type
     suffix ("3601 Wisconsin", no "Ave NW") -- confirms the guard fires
     regardless of how fully the entered address is spelled out."""
@@ -1178,12 +1178,12 @@ def test_tatte_vaker_house_number_no_street_type_stays_review():
             }
         ]
     )
-    result = process_complaints(complaints, reference_df).iloc[0]
+    result = process_complaints(complaints, reference_df, **registry_indexes).iloc[0]
     assert pd.isna(result["entity_id"]) or result["entity_id"] is None
     assert result["confidence"] == "REVIEW"
 
 
-def test_tatte_vaker_own_exact_house_number_still_resolves_high():
+def test_tatte_vaker_own_exact_house_number_still_resolves_high(registry_indexes):
     """Positive control: at Tatte's OWN address (1545 Wisconsin Ave NW), the
     exact TATTE token overlap makes top_is_exact True, so the new guard's
     precondition never applies and the match still resolves HIGH."""
@@ -1197,7 +1197,7 @@ def test_tatte_vaker_own_exact_house_number_still_resolves_high():
             }
         ]
     )
-    result = process_complaints(complaints, reference_df).iloc[0]
+    result = process_complaints(complaints, reference_df, **registry_indexes).iloc[0]
     assert result["entity_id"] == "B84ed11084607"
     assert result["confidence"] == "HIGH"
 
@@ -1212,7 +1212,7 @@ def test_tatte_vaker_own_exact_house_number_still_resolves_high():
     ],
 )
 def test_legitimate_fuzzy_matches_unaffected_by_unaccounted_token_guard(
-    name, address, expected_entity_id, expected_confidence
+    name, address, expected_entity_id, expected_confidence, registry_indexes
 ):
     """Legitimate fuzzy/typo-tolerant matches (single-typo brand names whose
     candidate fully accounts for every known entered token, per the guard's
@@ -1227,12 +1227,12 @@ def test_legitimate_fuzzy_matches_unaffected_by_unaccounted_token_guard(
             }
         ]
     )
-    result = process_complaints(complaints, reference_df).iloc[0]
+    result = process_complaints(complaints, reference_df, **registry_indexes).iloc[0]
     assert result["entity_id"] == expected_entity_id
     assert result["confidence"] == expected_confidence
 
 
-def test_c122_demotes_wrong_cross_ordinal_assignment_for_exact_challenger():
+def test_c122_demotes_wrong_cross_ordinal_assignment_for_exact_challenger(registry_indexes):
     """C122 is REVIEW because both sides of the safety test are present.
 
     The selected landlord has typo-only name support plus mismatching house
@@ -1250,7 +1250,7 @@ def test_c122_demotes_wrong_cross_ordinal_assignment_for_exact_challenger():
             }
         ]
     )
-    result = process_complaints(complaints, reference_df).iloc[0]
+    result = process_complaints(complaints, reference_df, **registry_indexes).iloc[0]
     assert pd.isna(result["entity_id"]) or result["entity_id"] is None
     assert result["confidence"] == "REVIEW"
     assert result["suggested_entity_id"] == "B251170df4f17"
@@ -1258,7 +1258,7 @@ def test_c122_demotes_wrong_cross_ordinal_assignment_for_exact_challenger():
     assert result["sugg_1_entity_id"] == "B304c8dad0426"
 
 
-def test_tatte_vaker_wrong_quadrant_stays_review():
+def test_tatte_vaker_wrong_quadrant_stays_review(registry_indexes):
     """Quadrant guard: "Wisconsin Ave SE" conflicts with every real Tatte/
     Magic-Maker candidate (all filed NW), so both are dropped by the
     existing _directional_conflict filter before the tie branch is ever
@@ -1273,7 +1273,7 @@ def test_tatte_vaker_wrong_quadrant_stays_review():
             }
         ]
     )
-    result = process_complaints(complaints, reference_df).iloc[0]
+    result = process_complaints(complaints, reference_df, **registry_indexes).iloc[0]
     assert result["confidence"] == "REVIEW"
     assert result["entity_id"] != "B84ed11084607"
 
@@ -1311,7 +1311,7 @@ def test_compass_coffee_review_row_gets_address_aware_branch_without_rebuilding_
     assert "555 13TH ST" in result["sugg_1_address"]
 
 
-def test_trader_joes_disjunctive_review_row_gets_both_address_aware_branches():
+def test_trader_joes_disjunctive_review_row_gets_both_address_aware_branches(registry_indexes):
     """C317 remains REVIEW but serializes both locations it explicitly names."""
     reference_df = pd.read_csv("data/reference/dc_businesses.csv")
     complaints = pd.DataFrame(
@@ -1321,7 +1321,7 @@ def test_trader_joes_disjunctive_review_row_gets_both_address_aware_branches():
             "entered_address": "701 Monroe St or 1914 14th St NW",
         }]
     )
-    result = process_complaints(complaints, reference_df).iloc[0]
+    result = process_complaints(complaints, reference_df, **registry_indexes).iloc[0]
 
     assert pd.isna(result["entity_id"]) or not result["entity_id"]
     assert result["confidence"] == "REVIEW"
@@ -1334,7 +1334,7 @@ def test_trader_joes_disjunctive_review_row_gets_both_address_aware_branches():
 _SUGG_COLS = [f"sugg_{n}_{field}" for n in (1, 2, 3) for field in ("entity_id", "name", "address", "reason", "rank_evidence")]
 
 
-def test_sugg_columns_populated_only_for_review(reference_df, subtenant_reference_df):
+def test_sugg_columns_populated_only_for_review(reference_df, subtenant_reference_df, registry_indexes):
     # HIGH: Starbucks Coffee @ its own address.
     high = process_complaints(
         pd.DataFrame([{"entered_business_name": "Starbucks Coffee", "entered_address": "1801 Connecticut Ave NW"}]),
@@ -1373,7 +1373,7 @@ def test_sugg_columns_populated_only_for_review(reference_df, subtenant_referenc
     review_ref = pd.read_csv("data/reference/dc_businesses.csv")
     review = process_complaints(
         pd.DataFrame([{"entered_business_name": "Tatte Bakery", "entered_address": "Wisconsin Ave SE"}]),
-        review_ref,
+        review_ref, **registry_indexes,
     ).iloc[0]
     assert review["confidence"] == "REVIEW"
     assert review["sugg_1_entity_id"] == "B84ed11084607"
@@ -1403,12 +1403,12 @@ def test_suggestion_wiring_leaves_automatic_fields_and_legacy_alt_unchanged(refe
         assert pd.isna(result[col]) or result[col] is None
 
 
-def test_tatte_bakery_wisconsin_ave_se_top_suggestion_is_pinned():
+def test_tatte_bakery_wisconsin_ave_se_top_suggestion_is_pinned(registry_indexes):
     reference_df = pd.read_csv("data/reference/dc_businesses.csv")
     complaints = pd.DataFrame(
         [{"complaint_id": "SUGG1", "entered_business_name": "Tatte Bakery", "entered_address": "Wisconsin Ave SE"}]
     )
-    result = process_complaints(complaints, reference_df).iloc[0]
+    result = process_complaints(complaints, reference_df, **registry_indexes).iloc[0]
 
     assert result["confidence"] == "REVIEW"
     assert pd.isna(result["entity_id"]) or result["entity_id"] is None
@@ -1420,12 +1420,12 @@ def test_tatte_bakery_wisconsin_ave_se_top_suggestion_is_pinned():
     assert "registry NW" in result["sugg_1_reason"]
 
 
-def test_tatte_vaker_3601_wisconsin_never_lists_magic_maker_in_any_slot():
+def test_tatte_vaker_3601_wisconsin_never_lists_magic_maker_in_any_slot(registry_indexes):
     reference_df = pd.read_csv("data/reference/dc_businesses.csv")
     complaints = pd.DataFrame(
         [{"complaint_id": "SUGG3", "entered_business_name": "Tatte Vaker", "entered_address": "3601 Wisconsin"}]
     )
-    result = process_complaints(complaints, reference_df).iloc[0]
+    result = process_complaints(complaints, reference_df, **registry_indexes).iloc[0]
 
     assert result["confidence"] == "REVIEW"
     assert pd.isna(result["entity_id"]) or result["entity_id"] is None
@@ -1433,12 +1433,12 @@ def test_tatte_vaker_3601_wisconsin_never_lists_magic_maker_in_any_slot():
     assert "Be9dcf4e1d10c" not in slot_ids
 
 
-def test_tatte_vaker_georgetown_has_null_suggestions():
+def test_tatte_vaker_georgetown_has_null_suggestions(registry_indexes):
     reference_df = pd.read_csv("data/reference/dc_businesses.csv")
     complaints = pd.DataFrame(
         [{"complaint_id": "SUGG2", "entered_business_name": "Tatte Vaker", "entered_address": "Georgetown"}]
     )
-    result = process_complaints(complaints, reference_df).iloc[0]
+    result = process_complaints(complaints, reference_df, **registry_indexes).iloc[0]
 
     assert result["confidence"] == "REVIEW"
     assert pd.isna(result["entity_id"]) or result["entity_id"] is None
@@ -1855,7 +1855,7 @@ def test_out_of_district_no_match_is_not_promoted_by_a_colocated_lead():
     assert not result["address_registered_businesses"]
 
 
-def test_junk_floor_fires_on_a_complete_address_the_registry_has_nothing_at():
+def test_junk_floor_fires_on_a_complete_address_the_registry_has_nothing_at(registry_indexes):
     # The floor's gate used to be "no street at all", which let through every
     # row carrying a full address the registry simply has no row at. Those are
     # not ambiguous: the reverse-address lookup ran, found nothing, and the name
@@ -1873,7 +1873,7 @@ def test_junk_floor_fires_on_a_complete_address_the_registry_has_nothing_at():
             },
         ]
     )
-    result = process_complaints(complaints, reference_df)
+    result = process_complaints(complaints, reference_df, **registry_indexes)
 
     assert list(result["confidence"]) == ["NO_MATCH", "NO_MATCH"]
     # Both entity fields empty on both rows, and no lead: the floor's whole
@@ -1884,7 +1884,7 @@ def test_junk_floor_fires_on_a_complete_address_the_registry_has_nothing_at():
     assert not result["address_registered_businesses"].any()
 
 
-def test_junk_floor_clears_the_vetoed_candidate_and_its_note():
+def test_junk_floor_clears_the_vetoed_candidate_and_its_note(registry_indexes):
     # S135 arrives at the floor already carrying a quadrant_conflict veto and
     # the entity it vetoed. Left attached, review.classify_row reads the named
     # entity and files the row under "confirm" -- the cheapest, most actionable
@@ -1901,7 +1901,7 @@ def test_junk_floor_clears_the_vetoed_candidate_and_its_note():
             }
         ]
     )
-    result = process_complaints(complaints, reference_df).iloc[0]
+    result = process_complaints(complaints, reference_df, **registry_indexes).iloc[0]
 
     assert result["confidence"] == "NO_MATCH"
     assert not result["suggested_entity_id"]
@@ -1909,7 +1909,7 @@ def test_junk_floor_clears_the_vetoed_candidate_and_its_note():
     assert classify_row(result, ReviewContext.build(reference_df)) == BUCKET_DISCARD
 
 
-def test_junk_floor_leaves_a_partial_address_at_review():
+def test_junk_floor_leaves_a_partial_address_at_review(registry_indexes):
     # The regression the widened gate would otherwise cause, and the reason the
     # gate is "partial address" rather than "any address". A street with no
     # house number was never checkable -- find_colocated_businesses refuses it
@@ -1922,12 +1922,12 @@ def test_junk_floor_leaves_a_partial_address_at_review():
             {"entered_business_name": "Cafe Riggs", "entered_address": "F St NW"},
         ]
     )
-    result = process_complaints(complaints, reference_df)
+    result = process_complaints(complaints, reference_df, **registry_indexes)
 
     assert list(result["confidence"]) == ["REVIEW", "REVIEW"]
 
 
-def test_junk_floor_never_contradicts_an_exact_registry_name_identity():
+def test_junk_floor_never_contradicts_an_exact_registry_name_identity(registry_indexes):
     # The other half of the regression guard. These two carry complete
     # addresses, so the widened gate admits them, and RIGGS/WASHINGTON/DC are
     # all generic tokens, so the brand gate does not save them either. What
@@ -1945,7 +1945,7 @@ def test_junk_floor_never_contradicts_an_exact_registry_name_identity():
             },
         ]
     )
-    result = process_complaints(complaints, reference_df)
+    result = process_complaints(complaints, reference_df, **registry_indexes)
 
     assert list(result["confidence"]) == ["REVIEW", "REVIEW"]
     # Not a vacuous pass: the guard only means anything if the brand gate is
@@ -1959,7 +1959,7 @@ def test_junk_floor_never_contradicts_an_exact_registry_name_identity():
     assert _is_exact_name_identity("Riggs Washington DC", "RIGGS WASHINGTON DC")
 
 
-def test_junk_floor_fires_on_a_residential_rental_complaint():
+def test_junk_floor_fires_on_a_residential_rental_complaint(registry_indexes):
     # Scoreboard row 27. These three carry a complete DC address the registry
     # has no row at, and reach the floor holding only "brand" evidence that is
     # category vocabulary -- APARTMENTS (8 registry names), LEASING (5),
@@ -1984,14 +1984,14 @@ def test_junk_floor_fires_on_a_residential_rental_complaint():
             },
         ]
     )
-    result = process_complaints(complaints, reference_df)
+    result = process_complaints(complaints, reference_df, **registry_indexes)
 
     assert list(result["confidence"]) == ["NO_MATCH", "NO_MATCH", "NO_MATCH"]
     assert not result["entity_id"].any()
     assert not result["suggested_entity_id"].any()
 
 
-def test_residential_rental_scope_does_not_reach_a_row_that_resolved():
+def test_residential_rental_scope_does_not_reach_a_row_that_resolved(registry_indexes):
     # The guard that makes the vocabulary usable as a signal at all, and the
     # row that refuted it as route (e) in scoreboard row 26. "Woodner
     # Apartments Tenant Mgmt" carries two of the trigger words and is labelled
@@ -2008,13 +2008,13 @@ def test_residential_rental_scope_does_not_reach_a_row_that_resolved():
             }
         ]
     )
-    result = process_complaints(complaints, reference_df).iloc[0]
+    result = process_complaints(complaints, reference_df, **registry_indexes).iloc[0]
 
     assert result["confidence"] == "MEDIUM"
     assert result["entity_id"] == "Bef91ed1ab626"
 
 
-def test_residential_rental_scope_does_not_override_an_exact_registry_identity():
+def test_residential_rental_scope_does_not_override_an_exact_registry_identity(registry_indexes):
     # A registered business whose own name contains the vocabulary is still a
     # registered business. GWC DISTRICT RESIDENTIAL LLC is a real registry row
     # whose recorded address is the unusable string "0 NW", so it lands at
@@ -2040,7 +2040,7 @@ def test_residential_rental_scope_does_not_override_an_exact_registry_identity()
             },
         ]
     )
-    results = process_complaints(complaints, reference_df)
+    results = process_complaints(complaints, reference_df, **registry_indexes)
 
     verbatim = results.iloc[0]
     assert verbatim["confidence"] == "REVIEW"
@@ -2052,7 +2052,7 @@ def test_residential_rental_scope_does_not_override_an_exact_registry_identity()
     assert pd.isna(degraded["suggested_entity_id"])
 
 
-def test_residential_rental_scope_reaches_a_row_with_a_colocated_lead():
+def test_residential_rental_scope_reaches_a_row_with_a_colocated_lead(registry_indexes):
     # ASSERTION INVERTED at scoreboard row 28, deliberately. Until row 28 this
     # was test_residential_rental_scope_does_not_reach_a_row_with_a_colocated_lead
     # and asserted REVIEW on these rows, with its own comment saying why:
@@ -2088,13 +2088,13 @@ def test_residential_rental_scope_reaches_a_row_with_a_colocated_lead():
             },
         ]
     )
-    result = process_complaints(complaints, reference_df)
+    result = process_complaints(complaints, reference_df, **registry_indexes)
 
     assert list(result["confidence"]) == ["NO_MATCH", "NO_MATCH", "NO_MATCH"]
     assert result["address_registered_businesses"].all()
 
 
-def test_a_non_residential_colocated_lead_still_holds_the_junk_floor_off():
+def test_a_non_residential_colocated_lead_still_holds_the_junk_floor_off(registry_indexes):
     # The replacement for the ablation evidence the inversion above destroys.
     # Before row 28, the test above was row 27's third guard ablation: drop the
     # floor's `not address_lead` conjunct and it, and only it, failed. Row 28
@@ -2120,13 +2120,13 @@ def test_a_non_residential_colocated_lead_still_holds_the_junk_floor_off():
             },
         ]
     )
-    result = process_complaints(complaints, reference_df)
+    result = process_complaints(complaints, reference_df, **registry_indexes)
 
     assert result.iloc[0]["confidence"] == "REVIEW"
     assert "LINCOLN HOUSE RESTAURANT" in result.iloc[0]["address_registered_businesses"]
 
 
-def test_a_real_registered_apartment_building_still_resolves():
+def test_a_real_registered_apartment_building_still_resolves(registry_indexes):
     # The false-negative direction, pinned. The registry holds 80 rows carrying
     # this vocabulary; a complaint naming one of them must resolve rather than
     # be floored by the category it belongs to. Run verbatim and with the last
@@ -2139,7 +2139,7 @@ def test_a_real_registered_apartment_building_still_resolves():
             {"entered_business_name": "Casa Iris Apartments", "entered_address": "2201 12TH ST NW"},
         ]
     )
-    result = process_complaints(complaints, reference_df)
+    result = process_complaints(complaints, reference_df, **registry_indexes)
 
     assert not (result["confidence"] == "NO_MATCH").any()
     assert result["entity_id"].all()

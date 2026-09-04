@@ -111,6 +111,15 @@ def _role_records(row: pd.Series, row_number: int, retrieved_at: str) -> list[di
     # therefore offered as an alias candidate on the owner row only.
     registration_trade_name = _text(row.get("Trade name of busines"))
 
+    # Fall back to the agent's trade name when no entity name is filed. MEASURED
+    # on the 19,936-row export: `Agent Entity Name` carries 9,017 rows and this
+    # fallback carries 6,278 more, which together are exactly the 15,295 emitted
+    # `registered_agent` rows -- dropping the fallback would cost 41.0% of the
+    # role. Where both fields are present and differ (2,017 rows) the trade name
+    # becomes an alias on the agent row, never a second party.
+    # See docs/tasks/TASK_RR1_rentregistry_adapter.md decision 4, which this
+    # comment exists to keep honest: the brief described the entity-name test
+    # alone until 2026-09-04 and did not mention this fallback at all.
     agent_entity_name = _text(row.get("Agent Entity Name"))
     agent_trade_name = _text(row.get("Agent Trade Name of Business"))
     agent_name = agent_entity_name or agent_trade_name

@@ -8,9 +8,15 @@
 #
 # It blocks a push whose working tree does not meet the governed target:
 #
-#     pytest            533 passed
+#     pytest            595 passed, enforced as a FLOOR
 #     Tier A target     201/201  across four suites (45, 45, 21, 90)
 #     current code      201/201  (C122 earned by challenger demotion)
+#
+# The pytest count is a floor, not a note. Until 2026-09-04 this hook printed a
+# baseline beside the live count and compared nothing, so a change that deleted
+# 60 tests printed "535 passed (baseline 533 passed)" and passed the gate -- and
+# the baseline it printed had been stale by 62 tests since row 41. Green is not
+# the same as complete, and only the count can tell the two apart.
 #
 # adversarial_cases_codex_4 is deliberately not scored -- all 50 of its rows are
 # exact content duplicates of codex_3 rows (EVAL.md Block 5, and
@@ -28,6 +34,10 @@
 # it to get past a regression you have not explained.
 
 set -e
+
+# The governed pytest floor. Raise it when a session adds tests; lower it only
+# with a scoreboard row explaining what was removed and why.
+PYTEST_BASELINE=595
 
 if [ "$OAG_EVAL_BASELINE_MOVED" = "1" ]; then
     echo "pre-push: baseline gate SKIPPED by OAG_EVAL_BASELINE_MOVED=1"
@@ -53,11 +63,32 @@ if ! "$PY" -m pytest -q >/tmp/oag_pre_push_pytest.log 2>&1; then
     echo "  BLOCKED -- pytest is not green."
     tail -15 /tmp/oag_pre_push_pytest.log | sed 's/^/    /'
     echo
-    echo "  Baseline is 533 passed. Full log: /tmp/oag_pre_push_pytest.log"
+    echo "  Baseline is $PYTEST_BASELINE passed. Full log: /tmp/oag_pre_push_pytest.log"
     exit 1
 fi
 tests=$(grep -Eo '[0-9]+ passed' /tmp/oag_pre_push_pytest.log | tail -1)
-echo "pre-push: pytest $tests (baseline 533 passed)"
+count=$(printf '%s' "$tests" | grep -Eo '^[0-9]+')
+
+if [ -z "$count" ]; then
+    echo
+    echo "  BLOCKED -- pytest was green but its pass count could not be parsed."
+    echo "  Refusing to treat an unreadable count as meeting the floor."
+    exit 1
+fi
+
+if [ "$count" -lt "$PYTEST_BASELINE" ]; then
+    echo
+    echo "  BLOCKED -- pytest is green but has LOST tests: $count passed,"
+    echo "  baseline floor is $PYTEST_BASELINE."
+    echo
+    echo "  Green is not complete. Deleting a test is not a way past a failure;"
+    echo "  see AGENTS.md, 'Do not delete or rewrite a test to make a change pass'."
+    echo "  If tests were removed on purpose, lower PYTEST_BASELINE in this hook"
+    echo "  in the same commit and say why in the scoreboard row, or push with:"
+    echo "      OAG_EVAL_BASELINE_MOVED=1 git push ..."
+    exit 1
+fi
+echo "pre-push: pytest $tests (floor $PYTEST_BASELINE passed)"
 
 PYTHONPATH=. "$PY" - <<'SCRIPT'
 import re
@@ -108,6 +139,6 @@ if failed or total != 201:
     sys.exit(1)
 SCRIPT
 
-echo "pre-push: gate passed -- $tests, Tier A 201/201."
+echo "pre-push: gate passed -- $tests (floor $PYTEST_BASELINE), Tier A 201/201."
 echo "pre-push: Rule 1 still needs a scoreboard row appended to EVAL.md if this"
 echo "          push carries a build session's work."

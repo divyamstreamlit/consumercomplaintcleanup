@@ -97,11 +97,23 @@ def test_attach_residential_evidence_is_property_first_and_reviewer_only(monkeyp
 # Reviewer-suggestion UI smoke tests (AppTest)
 #
 # Optional per the reviewer-suggestions-ui task: these boot the real
-# 18,048-row registry and the pipeline, which is slow (~35-40s per AppTest
-# session — the app's own default view, "Entity Aggregation (Demo)", runs a
-# clustering pass over the bundled 40-row sample on its very first render,
-# before any test gets to steer it elsewhere). Session-scoped so the whole
-# file pays that cost once rather than once per test.
+# 18,048-row registry and the pipeline. Module-scoped so the file pays the
+# first boot once rather than once per test.
+#
+# CORRECTED 2026-09-04, MEASURED with `pytest --durations=0`. This comment used
+# to claim "~35-40s per AppTest session" and blamed the app's default view,
+# "Entity Aggregation (Demo)", for running a clustering pass on first render.
+# Both halves are now wrong:
+#   * That mode no longer exists. Scoreboard row 51 removed it on 2026-09-01;
+#     app.py:1431 now offers only Review a batch / Look up one business /
+#     Clean a large file.
+#   * The real cost is 7.4s for the first boot's setup and ~2.4s for each of
+#     the other two, not 35-40s. Streamlit's @st.cache_resource is
+#     process-global, so the second and third AppTest boots reuse the registry,
+#     the review context and the residential index rather than rebuilding them.
+# The whole file measures 15.3s of a 53s suite. Consolidating the three boots
+# was considered and dropped: it would save a few seconds and risk state
+# bleeding between tests, which is a bad trade at this size.
 #
 # "Tatte Vaker" @ "Wisconsin Ave SE" is the same real-registry diagnostic
 # used across tests/test_suggestions.py and tests/test_disambiguate.py: an
