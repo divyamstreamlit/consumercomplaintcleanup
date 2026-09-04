@@ -108,23 +108,50 @@ append scoreboard row 52.
 
 ---
 
-## PAUSE POINT — 2026-09-01, uncommitted, all green
+## Session record — built 2026-09-01, measured and committed 2026-09-04
 
-Working tree holds the finished adapter. Nothing is committed; no scoreboard row
-appended yet. Resume by appending **row 52** and committing.
+This section records what was measured and when. It does not record status:
+per `AGENTS.md`, **`EVAL.md` is the single source of truth for that**, and this
+work's status lives in **scoreboard row 52**. Read that row before trusting any
+number below.
 
-### Verified this session (MEASURED)
+The work reached the tree on 2026-09-01 and sat uncommitted until 2026-09-04,
+when every figure was re-measured rather than carried and the row was appended
+under the owner's explicit authorisation. Four commits carry it:
+
+| commit | contents |
+|---|---|
+| `cbd20ef` | the adapter, `src/residential_sources.py`, tests, wiring |
+| `d43a753` | `api_smoke.csv`, the single-row smoke input |
+| `daf65ae` | scoreboard row 52 |
+| `258e20c` | decision 4 corrected (see below) |
+
+### Measured (2026-09-04 unless noted)
 
 | check | result |
 |---|---|
 | Tier A | **201/201** (45 / 45 / 21 / 90) |
-| full pytest | **595 passed**, 58 warnings, 115.61s |
+| full pytest | **595 passed**, 58 warnings |
+| Tier B | 0.47% wrong-merge · 0.98% missed-merge · 98.03% count-exact · max overcount 9 · location 90.97% of 1,594 |
 | Rule 4 per-row diff | **empty** across `src/`, `data/synthetic/`, `data/eval/`, all three scorers |
-| builder determinism | two runs -> md5 `788da8da6c46957ad4dbcc7e19621623` |
+| builder determinism | two builds to one path are byte-identical |
 | `source_record_id` | unique across all 45,831 rows |
 | generated file gitignored | `.gitignore:11` resolves |
 
 Test baseline moved 572 -> 595 (+23: 13 adapter, the rest wiring/loader tests).
+
+Tier A cannot move here, and that is structural rather than lucky:
+`src/pipeline.py` has no commit since row 49, and `src/residential_sources.py`
+— the only `src/` file this work adds — is imported by neither `src/pipeline.py`
+nor `scripts/eval_against_labels.py`. Tier B's location figure reads against
+row 49's carried 90.72%; the delta was not bisected.
+
+**Determinism trap, recorded because it cost a false failure.** An earlier check
+built twice to two different filenames and reported DIFFERS. gzip stores the
+source filename in its header, so that comparison can never pass. Built twice to
+one output path, the file is byte-identical. The md5 this section once quoted
+(`788da8da6c46957ad4dbcc7e19621623`) is therefore path-dependent and has been
+dropped; compare at a fixed path instead.
 
 ### Build result (MEASURED)
 
@@ -157,15 +184,29 @@ Modified: `app.py`, `scripts/clean_batch.py`, `tests/test_app.py`,
    drops fully-identical rows. Left as is; noted so nobody reads that 0 as
    "no overlap".
 
-### Open question for the owner (does NOT block the commit)
+### Open question for the owner (did not block the commit; still unanswered)
 
 95.4% of `property_owner` parties are natural persons. They are emitted. If the
 owner prefers entity-shaped owners only, that is a one-line filter in
-`_records_for_row` plus a rebuild — no schema or wiring change.
+`_role_records` plus a rebuild — no schema or wiring change.
 
-### Not done
+### Correction applied 2026-09-04
 
-- scoreboard row 52 (Rule 1) — **required before this counts as finished**
-- commit
-- Tier B not run; row 52 must tag its Tier B cells INFERRED
-- the live `AppTest` picker check against the *combined* index was not run
+Decision 4 above was rewritten in `258e20c`. It had claimed one emission rule
+for both `property_manager` and `registered_agent`; the builder falls back to
+`Agent Trade Name of Business` for the agent role, which is 6,278 rows, 41.0%
+of that role. Reconciling 9,017 + 6,278 = 15,295 against the emitted agent
+count also closed the ~20-row emitted-vs-raw gap that row 52 flagged as
+unexplained — the gap was an artefact of superseded figures, not a defect.
+Row 52 itself is unchanged, since editing a row above the last one is a
+stop-and-ask.
+
+### Still open
+
+- the live `AppTest` picker check against the *combined* index has not been
+  run; `tests/test_app.py` exercises the picker against a monkeypatched index,
+  never against both real reference files at once
+- whether `registered_agent` should be emitted when the declared agent is the
+  owner (675 rows) — decision 4 records the measurement, not a ruling
+- whether `property_owner` should be filtered to entity-shaped owners, per the
+  open question above
