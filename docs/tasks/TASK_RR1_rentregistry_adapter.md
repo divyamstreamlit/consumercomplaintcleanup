@@ -46,14 +46,38 @@ PMC 2,648 -> 2,395 · Agent 2,220 -> 2,004 · Owner 14,837 -> 14,271.
    the index's `(property_id, party_id, party_role)` dedup is left to do only
    what it should.
 
-4. **`property_manager` is emitted only when `PMC Entity Name` is non-empty —
-   the `Populate Owner in Property Manager` flag is ignored.** MEASURED: the
-   flag is set on 7,382 rows; of those `PMC Entity Name` is *blank* on 5,503 and
-   equals the owner string on only 30. So it does not mean "the owner was copied
-   into the manager field". Flagged rows are individual owners, and where PMC is
-   populated it holds a genuinely different entity (often the owner's own LLC or
-   trust). Keying off a non-empty PMC field asserts only what the filing
-   affirmatively declares. Same rule for `Populate Owner in Agent`.
+4. **Each role is emitted from the name fields the filing populates, and the
+   two `Populate Owner in ...` flags are ignored.** The two roles do not share
+   one rule, and an earlier draft of this decision described only the manager
+   half. All counts below were MEASURED on the 19,936-row export, 2026-09-04.
+
+   `property_manager` is emitted only when `PMC Entity Name` is non-empty —
+   10,771 rows. No fallback field is consulted.
+
+   `registered_agent` is emitted when `Agent Entity Name` is non-empty and
+   **falls back to `Agent Trade Name of Business` when it is not**
+   (`build_rentregistry_reference.py:114-116`). Entity name carries 9,017 rows
+   and the trade-name fallback carries 6,278 more; together they account for all
+   15,295 emitted agent rows, leaving nothing unexplained. Where both fields are
+   present and differ — 2,017 rows — the trade name becomes an alias on the
+   agent row, not a second party. Dropping the fallback would cost 6,278 agent
+   relationships, 41.0% of the role.
+
+   Both flags are ignored because neither means "the owner was copied into this
+   field". `Populate Owner in Property Manager` is set on 7,382 rows; of those,
+   `PMC Entity Name` is blank on 5,503 and equals the owner on 26 by exact
+   string or 61 after `normalize_name`. (An earlier draft of this decision said
+   30, which reproduces under neither comparison.) Flagged rows are individual
+   owners, and where PMC is populated it holds a genuinely different entity,
+   often the owner's own LLC or trust.
+
+   `Populate Owner in Agent` behaves differently and is worth stating apart
+   rather than folding into the manager rule. It is set on 4,061 rows; the agent
+   name is blank on 1,543 of them and matches the owner on 675 of the remaining
+   2,518 — 26.8% normalized, against the PMC flag's 3.2%. A minority is still a
+   minority, so the flag is ignored here too, but the correlation is real.
+   **Open, not settled by this brief:** whether those 675 rows should emit a
+   `registered_agent` party at all when the declared agent is the owner.
 
 5. **Registration status is not used as a filter.** `Status` takes values
    3/2/1/blank/4 (13,638 / 3,424 / 2,793 / 75 / 6) and the public export ships
