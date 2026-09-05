@@ -40,8 +40,8 @@ from src.clean_names import (
 )
 from src.disambiguate import (
     _distinctive_overlap, _significant_tokens, _strip_trailing_possessive,
-    build_address_index, build_phrase_index, build_registry_token_index,
-    disambiguate_by_address,
+    build_address_index, build_overlap_index, build_phrase_index,
+    build_registry_token_index, disambiguate_by_address,
 )
 
 CACHE = os.path.join(os.path.dirname(__file__), ".disambig_calls.json")
@@ -81,14 +81,47 @@ def capture():
 
 
 def indexes(ref):
+    """The registry-derived indexes the live clustered call passes.
+
+    Must stay in step with src/pipeline.py's disambiguate_by_address call. It
+    drifted once, and the drift is dated precisely because it decides which of
+    this script's own recorded numbers are still good. This script landed in
+    `67d88a9` at 06:56 on 2026-08-15; PERF-5 (`fcddfea`, 07:38 the same day)
+    added overlap_index and reference_by_id to disambiguate_by_address and did
+    not update this function. Because both kwargs have build-if-None fallbacks
+    (src/disambiguate.py:1356-1360), their absence was silent -- every replayed
+    call rebuilt both over all 18,048 registry rows instead of reusing one
+    build.
+
+    MEASURED 2026-09-05 over the 701 cached calls, replayed both ways: the
+    five-index shape took 92.4s (131.8 ms/call) against 13.4s (19.2 ms/call)
+    with these two supplied -- the profiler was over-reporting its own subject
+    by 6.9x, paying 79.0s to rebuild indexes that cost 0.108s once. Decisions
+    were identical 701/701, so this is a measurement fix and not a behaviour
+    change.
+
+    Which numbers this invalidates: only profile()'s, and only those taken
+    between `fcddfea` and 2026-09-05. The 2026-08-15 findings in this module's
+    docstring and in EVAL.md predate PERF-5, so the five-index shape *was* the
+    live shape when they were taken and they stand. ablate() is unaffected in
+    either period -- it reads four keys from this dict and never calls
+    disambiguate_by_address.
+
+    `mapping` is the one kwarg the live call passes that is deliberately left
+    out: it is the approved entity-group mapping, a decision input rather than
+    a registry index, and Step 1's cost does not depend on it.
+    """
     doc_freq = token_document_frequency(ref)
     name_index = token_name_index(ref)
+    registry_tokens = build_registry_token_index(ref)
     return dict(
         doc_freq=doc_freq,
         name_index=name_index,
         address_index=build_address_index(ref),
-        registry_tokens=build_registry_token_index(ref),
+        registry_tokens=registry_tokens,
         phrase_index=build_phrase_index(name_index),
+        overlap_index=build_overlap_index(ref, doc_freq, registry_tokens),
+        reference_by_id={row.entity_id: row for row in ref.itertuples(index=False)},
     )
 
 

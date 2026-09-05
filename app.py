@@ -351,9 +351,15 @@ def review_context(reference_path: str) -> ReviewContext:
 def registry_choices(reference_path: str):
     """Normalized name index for the reviewer's manual registry search.
 
-    Built once and held: fuzzy_match() rebuilds this dict on every call,
-    which is fine for a batch run but not for a search box a reviewer types
-    into.
+    Built once and held: it is a full pass over all 18,048 registry rows, and
+    the search box below would otherwise rebuild it on every keystroke.
+
+    This docstring used to justify the cache by saying fuzzy_match() rebuilds
+    the dict on every call. That was wrong on both counts, corrected 2026-09-05.
+    Since the PERF-1 hoist fuzzy_match() takes `name_choices` and rebuilds only
+    when it is omitted; and this dict never reaches fuzzy_match() anyway --
+    search_registry() hands it straight to process.extract(). The cache is
+    still right, for the reason stated above.
     """
     reference_df = load_reference()
     return {
