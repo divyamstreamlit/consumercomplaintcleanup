@@ -8,7 +8,7 @@ measurement and an implementation boundary; it does not declare itself done.
 same upstream `data/raw/DC_Basic_Business_Licenses.csv` column:
 
 - `scripts/build_residential_reference.py:89` → `dc_residential_relationships.csv.gz`
-- `scripts/build_reference_from_bbl.py:105` → `dc_businesses_proposed.csv`
+- `scripts/build_reference_from_bbl.py:119` → `dc_businesses_proposed.csv`
 
 The two disagree. **Most of that disagreement has no outcome, and this brief
 exists mainly to record which part does.**
@@ -71,9 +71,9 @@ idiom; the original reading is left visible rather than overwritten.
 
 | claim as first written | status | what is actually true |
 |---|---|---|
-| "bbl joins the pre-city parts with a space" | **false** | Both join with `", "` (residential `:106`, bbl `:124`). The comma is removed one line later by `normalize_whitespace_punctuation` (bbl `:125`), whose `re.sub(r"[.,]+(?=\s|$)", "", text)` at `src/clean_addresses.py:554` strips any comma followed by whitespace or end-of-string. Residential never calls it. **This one call explains 48,831 of the 48,837 differences.** |
-| "bbl blanks nothing" | **false** | bbl blanks `NONE` (`:123`); residential blanks the wider `_MISSING_VALUES` set (`:62`). The effect of that gap is exactly **6 strings**, all of them an `N/A` unit part that residential drops and bbl keeps. |
-| "residential validates zip by fullmatch, bbl by match" | **true** | `^(\d{5})(?:-\d{4})?$` fullmatch (`:61`, `:103`) against `^\d{5}` match (`:71`, `:117`). This explains **82 of the 83** drop divergences — e.g. `1001 CONNECTICUT AVE NW, WASHINGTON, DC, 20036-`, whose trailing hyphen fails fullmatch. |
+| "bbl joins the pre-city parts with a space" | **false** | Both join with `", "` (residential `:106`, bbl `:138`). The comma is removed one line later by `normalize_whitespace_punctuation` (bbl `:139`), whose `re.sub(r"[.,]+(?=\s|$)", "", text)` at `src/clean_addresses.py:554` strips any comma followed by whitespace or end-of-string. Residential never calls it. **This one call explains 48,831 of the 48,837 differences.** |
+| "bbl blanks nothing" | **false** | bbl blanks `NONE` (`:137`, and since row 56 `:136` too); residential blanks the wider `_MISSING_VALUES` set (`:62`). The effect of that gap is exactly **6 strings**, all of them an `N/A` unit part that residential drops and bbl keeps. |
+| "residential validates zip by fullmatch, bbl by match" | **true** | `^(\d{5})(?:-\d{4})?$` fullmatch (`:61`, `:103`) against `^\d{5}` match (`:71`, `:131`). This explains **82 of the 83** drop divergences — e.g. `1001 CONNECTICUT AVE NW, WASHINGTON, DC, 20036-`, whose trailing hyphen fails fullmatch. |
 
 ### The 83rd drop is a defect, not a divergence
 
@@ -83,14 +83,25 @@ res : None                       (city blanked by _text, row dropped)
 bbl : ('1413 Morris RD SE', 'NONE', 'DC', '20020')
 ```
 
-bbl emits a **literal city of `NONE`** because it applies its `NONE` filter only
-to street parts (`:123`) and takes `city = parts[-3]` raw (`:122`). Residential's
+bbl emitted a **literal city of `NONE`** because it applied its `NONE` filter
+only to street parts and took `city = parts[-3]` raw. (Line numbers as they
+stood before row 56: `:123` and `:122`.) Residential's
 `_text()` blanks it and drops the row.
 
 **Latent, not live.** `data/reference/dc_businesses.csv` has **0 rows with city
 `NONE`** across all 18,048 — MEASURED, not assumed. The shipped registry is a
 reviewed artifact and this row did not reach it. The defect is in the builder,
 so a refresh could surface it.
+
+**Built 2026-09-05, scoreboard row 56.** `city` now goes through the same
+placeholder rule as the street parts, hoisted into `_PLACEHOLDER_PARTS`; a
+blanked city falls into the function's existing `if not street_line or not city`
+and the row drops, as residential's `_text()` already made it. Re-measured over
+the whole export before building: that Morris Rd string is the **only** one of
+the 163,623 distinct strings that reaches a placeholder city, and the wider
+`_MISSING_VALUES` set fires on the same one string, so the narrow rule and the
+wide one are indistinguishable on this data. Product diff: **18,048 rows either
+way, byte-identical, 0 rows differing.**
 
 ---
 
@@ -104,7 +115,9 @@ Only the part with an outcome:
    not. 82 addresses present in the storefront lane are absent from the
    residential lane for this reason alone.
 2. **The literal `NONE` city.** Route bbl's city through the same placeholder
-   blanking its street parts already get.
+   blanking its street parts already get. **Built 2026-09-05, row 56** — see
+   the note above; the product is byte-identical, so this closes a latent
+   builder defect and moves nothing shipped.
 
 Explicitly **out of scope**: unifying the street-line rendering. It is measured
 to change nothing, and touching it would rewrite 48,837 cells in a gitignored
@@ -151,10 +164,20 @@ and belongs to the owner.
 
 ## Not done here
 
+- **Scope item 1's residential half (row 55) and scope item 2 (row 56) are
+  built.** What remains open is scope item 1's *storefront* half — the
+  unanchored `^\d{5}` in `scripts/build_reference_from_bbl.py`, which is an
+  owner call about a shipped registry row, not a fix a session may take — and
+  the street-line rendering, which is measured to change nothing. A **fourth**
+  divergence is recorded but not fixed: residential blanks the wider
+  `_MISSING_VALUES` set where bbl blanks only `NONE`. Its measured effect is
+  **6 strings, all `N/A` unit parts of a street line** — so closing it is the
+  rendering item, not a correctness fix.
 - The two definitions were **not** merged into a shared helper. That is the
   obvious refactor and it is deliberately not briefed: the functions differ in
-  three ways, two of which are defects, and merging before deciding the correct
-  behaviour would freeze the wrong one.
+  three ways, two of which are defects — and as of row 56 one of those two is
+  fixed on one side only, so merging now would still freeze an undecided rule
+  (bbl's unanchored zip) rather than the correct one.
 - **No complaint corpus exercises either product's `premise_address` text.**
   Tier A holds no residential row; Tier B is ~93% `registry_derived`. A flat
   eval after any fix here is zero *observed*, not zero *exposure* — the same

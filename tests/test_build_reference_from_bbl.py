@@ -1,6 +1,9 @@
 """Regression tests for scripts/build_reference_from_bbl.py.
 
-Covers the 2026-09-05 defect: incoming BBL rows were deduped against existing
+Covers two 2026-09-05 defects.  The second, at the bottom of the file, is
+PARSE-1 scope item 2: a placeholder city was stored as data.
+
+The first: incoming BBL rows were deduped against existing
 D##### (DSLBD) rows only, never against the B##### rows a prior run already
 merged in. Because `entity_id` is content-derived (src/entity_ids.py), a
 re-run didn't renumber anything -- it silently re-added every storefront
@@ -157,3 +160,49 @@ def test_dslbd_and_existing_b_skips_are_counted_separately_and_not_double_counte
     assert second_stats["skipped_existing_b_duplicates"] == 1
     assert second_stats["new_b_rows"] == 0
     assert len(second_merged) == len(merged)
+
+
+def test_a_placeholder_city_drops_the_row_rather_than_storing_the_placeholder(tmp_path):
+    """"NONE" in the city slot is a missing value, not a city.
+
+    BBL writes a missing address component as the literal string "NONE".  The
+    filter for it was applied to the street parts only, so this row parsed to
+    a city of "NONE".  MEASURED 2026-09-05 over all 268,400 raw rows: the
+    address below is the only string in the export that reaches this, and it
+    is a housing row excluded from this builder's slice, so no shipped row
+    moves -- the defect is latent in the builder, and this pins it shut
+    against a refresh.
+    """
+    bbl_path = _write_csv(
+        tmp_path / "bbl.csv",
+        [
+            _bbl_row(PREMISEADDRESS="1413 Morris RD SE, NONE, DC, 20020"),
+            _bbl_row(ENTITYTRADENAME="Lowercase None", PREMISEADDRESS="1413 Morris RD SE, none, DC, 20020"),
+            _bbl_row(ENTITYTRADENAME="Real City", PREMISEADDRESS="900 F ST NW, Washington, DC, 20004"),
+        ],
+    )
+
+    assert bbl_builder.parse_premise_address("1413 Morris RD SE, NONE, DC, 20020") is None
+
+    storefronts = bbl_builder.load_bbl_storefronts(str(bbl_path))
+
+    assert storefronts["registered_name"].tolist() == ["Real City"]
+    assert storefronts["city"].tolist() == ["Washington"]
+
+
+def test_a_placeholder_unit_part_still_only_drops_that_part_of_the_street_line(tmp_path):
+    """The street-part filter must keep behaving as it did.
+
+    Blanking the city reuses the street parts' own placeholder rule, so this
+    pins that reuse did not change the street side: a "NONE" unit segment is
+    dropped from the street line and the row is kept.
+    """
+    bbl_path = _write_csv(
+        tmp_path / "bbl.csv",
+        [_bbl_row(PREMISEADDRESS="3235 M ST NW, NONE, Washington, DC, 20007")],
+    )
+
+    storefronts = bbl_builder.load_bbl_storefronts(str(bbl_path))
+
+    assert storefronts["address_line1"].tolist() == ["3235 M ST NW"]
+    assert storefronts["city"].tolist() == ["Washington"]

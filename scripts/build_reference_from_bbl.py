@@ -70,6 +70,20 @@ PROPOSED_PATH = "data/reference/dc_businesses_proposed.csv"
 EXCLUDED_SUBTYPES = {"Housing: Residential", "Housing: Transient"}
 _ZIP_RE = re.compile(r"^\d{5}")
 
+# BBL writes a missing address component as the literal string "NONE".  The
+# filter below used to be applied to the street parts only, so
+# `1413 Morris RD SE, NONE, DC, 20020` was emitted with a city of "NONE" -- a
+# placeholder stored as data.  MEASURED 2026-09-05 over all 268,400 raw rows:
+# that is the only string in the export where a placeholder reaches the city
+# slot, it is a housing row this builder's slice excludes, and the shipped
+# registry carries 0 placeholder cities across 18,048.  So this is latent, not
+# live; it is fixed here so a refresh cannot surface it.  The residential
+# builder blanks a wider set (`_MISSING_VALUES` there); that remaining
+# divergence affects 6 strings, all of them unit parts of a street line, and is
+# not addressed here.  See
+# docs/tasks/TASK_PARSE1_premise_address_divergence.md.
+_PLACEHOLDER_PARTS = {"NONE"}
+
 # Stripped when building a dedup key so "Annie's Hardware, LLC" (DSLBD) and
 # "ANNIE'S HARDWARE" (BBL) are recognized as the same business — these are
 # near-universal legal-entity suffixes, not part of a business's identity.
@@ -105,9 +119,9 @@ def _address_dedup_key(address_line1: str) -> str:
 def parse_premise_address(raw: str):
     """Split a BBL PREMISEADDRESS string into (street_line, city, state, zip).
 
-    Returns None if the address doesn't have enough comma-separated parts
-    or the trailing zip isn't a valid 5-digit code — those rows are dropped
-    rather than guessed at.
+    Returns None if the address doesn't have enough comma-separated parts,
+    the trailing zip isn't a valid 5-digit code, or the city is a placeholder
+    — those rows are dropped rather than guessed at.
     """
     if not isinstance(raw, str):
         return None
@@ -119,8 +133,8 @@ def parse_premise_address(raw: str):
         return None
     zip_code = zip_match.group(0)
     state = parts[-2]
-    city = parts[-3]
-    street_parts = [p for p in parts[:-3] if p and p.upper() != "NONE"]
+    city = "" if parts[-3].upper() in _PLACEHOLDER_PARTS else parts[-3]
+    street_parts = [p for p in parts[:-3] if p and p.upper() not in _PLACEHOLDER_PARTS]
     street_line = ", ".join(street_parts)
     street_line = normalize_whitespace_punctuation(street_line)
     if not street_line or not city or state.upper() != "DC":
