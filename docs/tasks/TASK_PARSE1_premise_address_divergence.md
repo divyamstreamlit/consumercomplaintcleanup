@@ -111,6 +111,44 @@ to change nothing, and touching it would rewrite 48,837 cells in a gitignored
 product for no decision gain. If it is ever done, the reason must be display
 consistency for reviewers, stated as such — not match quality.
 
+## Re-measured at row granularity, 2026-09-05
+
+Everything above counts **distinct strings over all 268,400 raw rows**. The
+builders each read a filtered slice, so the population that decides scope is the
+slice, not the export. Re-measured there:
+
+| | rows |
+|---|---:|
+| residential lane (active `Business License`, housing subtypes) | 36,999 |
+| dropped by residential, kept by bbl | 16 |
+| — zip `fullmatch` vs `match` | 15 |
+| — literal `NONE` city | 1 |
+| of those 15, recoverable by a punctuation-tolerant zip | **14** |
+| of those 15, malformed (`20152 349`) and correctly still dropped | 1 |
+| storefront lane rows bbl emits with a placeholder city | **0** |
+
+The 14 are the whole of scope item 1's live outcome, and they are worth more
+than their count: **all 14 carry properties absent from the built index**, 13
+distinct properties, **8 of them the Columbia Heights Village Apartments
+buildings at 1300-1311 Columbia Rd NW** — one apartment complex missing from
+the tenant-facing lane because its zip is written `20009-`.
+
+### A third defect, found here and not fixed here
+
+bbl's `^\d{5}` is unanchored, so it does not merely tolerate trailing
+punctuation — **it truncates**. On the storefront population, 31 kept rows fail
+a strict zip check: 30 are punctuation, and one is
+`3728 FRANKLIN D ROOSEVELT PL NE, WASHINGTON, DC, 200019`, read as `20001`.
+That contradicts the function's own docstring ("dropped rather than guessed
+at"), and the row is in the shipped registry as `Baf709fd2eee3`
+(`MURPHY CONTRACTORS SERVICES LLC.`, zip `20001`).
+
+**So the tolerant rule must not simply be copied into bbl.** Applying it there
+drops that row on rebuild, 18,048 -> 18,047, which breaks the exact
+row-count reproduction scoreboard row 54 established. Whether the registry
+should lose a row whose zip was guessed is a question about a shipped artifact
+and belongs to the owner.
+
 ## Not done here
 
 - The two definitions were **not** merged into a shared helper. That is the

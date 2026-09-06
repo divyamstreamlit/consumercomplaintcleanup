@@ -58,7 +58,19 @@ OUTPUT_COLUMNS = [
     "mailing_address",
 ]
 
-_ZIP_RE = re.compile(r"^(\d{5})(?:-\d{4})?$")
+# Trailing punctuation is tolerated; a second number is not.  MEASURED
+# 2026-09-05 over the 36,999 active housing rows: the strict form
+# `^(\d{5})(?:-\d{4})?$` dropped 15 rows on a zip it could not read, and 14
+# of those are rows to keep -- a bare trailing hyphen (`20009-` x8, `20007-`
+# x3, `20001-`, `20003-`, `20020-`).  They carry 13 properties that were
+# absent from the built index entirely, 8 of them the Columbia Heights
+# Village Apartments buildings at 1300-1311 Columbia Rd NW.  The 15th,
+# `20152 349`, is malformed and still drops: `[\s.,-]*` admits punctuation
+# and never a digit, so a 6-digit `200019` is refused rather than truncated
+# to `20001` -- which is what the storefront builder's looser `^\d{5}` match
+# does to that same string.  See
+# docs/tasks/TASK_PARSE1_premise_address_divergence.md.
+_ZIP_RE = re.compile(r"^(\d{5})(?:-\d{4})?[\s.,-]*$")
 _MISSING_VALUES = {"", "*", "-", "N/A", "NA", "NONE", "NULL", "NAN"}
 
 

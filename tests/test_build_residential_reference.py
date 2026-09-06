@@ -185,3 +185,59 @@ def test_property_id_prefers_mar_then_ssl_and_preserves_source_fields(tmp_path):
     assert row["retrieved_at"] == "2026/07/22"
     assert row["evidence_tier"] == "strong"
     assert row["mailing_address"] == "PO Box 2, Washington, DC 20002"
+
+
+def test_trailing_punctuation_after_a_zip_keeps_the_row(tmp_path):
+    """A bare trailing hyphen is punctuation, not a malformed zip.
+
+    MEASURED 2026-09-05: the previous strict `^(\\d{5})(?:-\\d{4})?$` dropped 14
+    active housing rows on this shape alone, taking 13 properties out of the
+    built index -- 8 of them the Columbia Heights Village Apartments buildings
+    at 1300-1311 Columbia Rd NW.
+
+    Only the first row is behaviour this change adds. The trailing space is
+    stripped before the zip is read and the `-1234` is the rule's own optional
+    plus-four, so rows two and three parsed before it too; they are pinned here
+    to say that widening the rule did not disturb them.
+    """
+    bbl = _write_csv(
+        tmp_path / "bbl.csv",
+        [
+            _bbl_row(PREMISEADDRESS="1311 COLUMBIA RD NW, WASHINGTON, DC, 20009-"),
+            _bbl_row(GLOBALID="{spaced}", PREMISEADDRESS="66 Q ST NW, WASHINGTON, DC, 20009 "),
+            _bbl_row(GLOBALID="{plus-four}", PREMISEADDRESS="2802 OLIVE ST NW, WASHINGTON, DC, 20007-1234"),
+        ],
+    )
+
+    built, stats = residential_builder.build_residential_reference(bbl)
+
+    assert built["zip"].tolist() == ["20009", "20009", "20007"]
+    assert built["premise_address"].tolist() == [
+        "1311 COLUMBIA RD NW",
+        "66 Q ST NW",
+        "2802 OLIVE ST NW",
+    ]
+    assert stats["unparseable_premise_addresses"] == 0
+
+
+def test_a_zip_that_is_not_five_digits_is_still_dropped_not_truncated(tmp_path):
+    """Tolerating punctuation must not become tolerating a wrong zip.
+
+    `scripts/build_reference_from_bbl.py` matches `^\\d{5}` unanchored and so
+    reads `200019` as `20001`, which is a guess. This builder refuses both that
+    string and a second number after the zip (`20152 349`, one real row).
+    """
+    bbl = _write_csv(
+        tmp_path / "bbl.csv",
+        [
+            _bbl_row(PREMISEADDRESS="3728 FRANKLIN D ROOSEVELT PL NE, WASHINGTON, DC, 200019"),
+            _bbl_row(GLOBALID="{second-number}", PREMISEADDRESS="101 Main St NW, Washington, DC, 20152 349"),
+            _bbl_row(GLOBALID="{short}", PREMISEADDRESS="101 Main St NW, Washington, DC, 200"),
+            _bbl_row(GLOBALID="{empty}", PREMISEADDRESS="101 Main St NW, Washington, DC, "),
+        ],
+    )
+
+    built, stats = residential_builder.build_residential_reference(bbl)
+
+    assert built.empty
+    assert stats["unparseable_premise_addresses"] == 4
