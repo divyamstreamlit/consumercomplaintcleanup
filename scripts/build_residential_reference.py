@@ -68,7 +68,8 @@ OUTPUT_COLUMNS = [
 # `20152 349`, is malformed and still drops: `[\s.,-]*` admits punctuation
 # and never a digit, so a 6-digit `200019` is refused rather than truncated
 # to `20001` -- which is what the storefront builder's looser `^\d{5}` match
-# does to that same string.  See
+# used to do to that same string (**closed 2026-09-05, scoreboard row 57**:
+# `scripts/build_reference_from_bbl.py:85` now compiles this same pattern).  See
 # docs/tasks/TASK_PARSE1_premise_address_divergence.md.
 _ZIP_RE = re.compile(r"^(\d{5})(?:-\d{4})?[\s.,-]*$")
 _MISSING_VALUES = {"", "*", "-", "N/A", "NA", "NONE", "NULL", "NAN"}

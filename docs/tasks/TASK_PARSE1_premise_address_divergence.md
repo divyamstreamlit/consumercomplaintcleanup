@@ -7,8 +7,10 @@ measurement and an implementation boundary; it does not declare itself done.
 `parse_premise_address` is defined twice, in two builder scripts, against the
 same upstream `data/raw/DC_Basic_Business_Licenses.csv` column:
 
-- `scripts/build_residential_reference.py:89` → `dc_residential_relationships.csv.gz`
-- `scripts/build_reference_from_bbl.py:119` → `dc_businesses_proposed.csv`
+- `scripts/build_residential_reference.py:103` → `dc_residential_relationships.csv.gz`
+- `scripts/build_reference_from_bbl.py:133` → `dc_businesses_proposed.csv`
+
+(Line numbers refreshed 2026-09-05 after rows 56 and 57.)
 
 The two disagree. **Most of that disagreement has no outcome, and this brief
 exists mainly to record which part does.**
@@ -71,9 +73,9 @@ idiom; the original reading is left visible rather than overwritten.
 
 | claim as first written | status | what is actually true |
 |---|---|---|
-| "bbl joins the pre-city parts with a space" | **false** | Both join with `", "` (residential `:106`, bbl `:138`). The comma is removed one line later by `normalize_whitespace_punctuation` (bbl `:139`), whose `re.sub(r"[.,]+(?=\s|$)", "", text)` at `src/clean_addresses.py:554` strips any comma followed by whitespace or end-of-string. Residential never calls it. **This one call explains 48,831 of the 48,837 differences.** |
-| "bbl blanks nothing" | **false** | bbl blanks `NONE` (`:137`, and since row 56 `:136` too); residential blanks the wider `_MISSING_VALUES` set (`:62`). The effect of that gap is exactly **6 strings**, all of them an `N/A` unit part that residential drops and bbl keeps. |
-| "residential validates zip by fullmatch, bbl by match" | **true** | `^(\d{5})(?:-\d{4})?$` fullmatch (`:61`, `:103`) against `^\d{5}` match (`:71`, `:131`). This explains **82 of the 83** drop divergences — e.g. `1001 CONNECTICUT AVE NW, WASHINGTON, DC, 20036-`, whose trailing hyphen fails fullmatch. |
+| "bbl joins the pre-city parts with a space" | **false** | Both join with `", "` (residential `:119`, bbl `:155`). The comma is removed one line later by `normalize_whitespace_punctuation` (bbl `:156`), whose `re.sub(r"[.,]+(?=\s|$)", "", text)` at `src/clean_addresses.py:554` strips any comma followed by whitespace or end-of-string. Residential never calls it. **This one call explains 48,831 of the 48,837 differences.** |
+| "bbl blanks nothing" | **false** | bbl blanks `NONE` (`:154`, and since row 56 `:153` too); residential blanks the wider `_MISSING_VALUES` set (`:75`). The effect of that gap is exactly **6 strings**, all of them an `N/A` unit part that residential drops and bbl keeps. |
+| "residential validates zip by fullmatch, bbl by match" | **true when written; closed 2026-09-05 by row 57** | `^(\d{5})(?:-\d{4})?$` fullmatch against `^\d{5}` match. Both definitions now compile the same anchored, punctuation-tolerant `^(\d{5})(?:-\d{4})?[\s.,-]*$` and call `fullmatch` (residential `:74`/`:116`, bbl `:85`/`:148`). This explained **82 of the 83** drop divergences — e.g. `1001 CONNECTICUT AVE NW, WASHINGTON, DC, 20036-`, whose trailing hyphen fails fullmatch. |
 
 ### The 83rd drop is a defect, not a divergence
 
@@ -113,7 +115,10 @@ Only the part with an outcome:
    of them to both definitions. `20036-` is a well-formed 5-digit zip with
    trailing punctuation; bbl's `match` keeps it, residential's `fullmatch` does
    not. 82 addresses present in the storefront lane are absent from the
-   residential lane for this reason alone.
+   residential lane for this reason alone. **Both halves built: residential
+   2026-09-05, row 55; storefront 2026-09-05, row 57.** The rule chosen for both
+   is the tolerant one, anchored — it keeps the punctuation and refuses the
+   truncation, which neither original rule did on its own.
 2. **The literal `NONE` city.** Route bbl's city through the same placeholder
    blanking its street parts already get. **Built 2026-09-05, row 56** — see
    the note above; the product is byte-identical, so this closes a latent
@@ -146,7 +151,7 @@ distinct properties, **8 of them the Columbia Heights Village Apartments
 buildings at 1300-1311 Columbia Rd NW** — one apartment complex missing from
 the tenant-facing lane because its zip is written `20009-`.
 
-### A third defect, found here and not fixed here
+### A third defect — built 2026-09-05, scoreboard row 57
 
 bbl's `^\d{5}` is unanchored, so it does not merely tolerate trailing
 punctuation — **it truncates**. On the storefront population, 31 kept rows fail
@@ -156,28 +161,61 @@ That contradicts the function's own docstring ("dropped rather than guessed
 at"), and the row is in the shipped registry as `Baf709fd2eee3`
 (`MURPHY CONTRACTORS SERVICES LLC.`, zip `20001`).
 
-**So the tolerant rule must not simply be copied into bbl.** Applying it there
-drops that row on rebuild, 18,048 -> 18,047, which breaks the exact
-row-count reproduction scoreboard row 54 established. Whether the registry
-should lose a row whose zip was guessed is a question about a shipped artifact
-and belongs to the owner.
+Both counts above were reproduced 2026-09-05 before building: the 31 are the
+30 bare-hyphen forms (`20036-` ×8, `20003-` ×5, `20001-` ×4, and 13 more) plus
+`200019`, and the "strict check" they fail is residential's pre-row-55
+`^(\d{5})(?:-\d{4})?$`.
+
+**Correction — the paragraph that followed here was false.** It read:
+
+> **So the tolerant rule must not simply be copied into bbl.** Applying it there
+> drops that row on rebuild, 18,048 -> 18,047, which breaks the exact
+> row-count reproduction scoreboard row 54 established.
+
+That was reasoned from the parse, never run. It ignores what row 54 itself
+built: `build_reference()` carries every existing `B` row through `kept` and
+only *adds* what is new, and the shipped registry is already fully merged
+(`new_b_rows` 0). Dropping the row at parse time therefore moves it out of
+`skipped_existing_b_duplicates` (16,077 → 16,076) and changes nothing else.
+MEASURED by running `build_reference()` against the real export both ways:
+**18,048 rows either way, the two CSVs byte-identical, 0 rows differing**, and
+the rebuilt frame equals the shipped `dc_businesses.csv` cell for cell. Row 54's
+reproduction holds *because of* this fix's shape, not despite it.
+
+The 27 other strings the anchored rule newly refuses — `122002` Gurgaon,
+`201301` Noida, `020774` Upper Marlboro, and so on — are non-DC addresses the
+existing `state != "DC"` check already dropped, so they never reached the
+product either.
+
+**What is genuinely still the owner's call is narrower than this brief first
+said.** The builder no longer *creates* the guessed row: it emits 0 rows for
+`3728 FRANKLIN D ROOSEVELT PL NE` where it used to emit one. But the row that
+was already written is still in `data/reference/dc_businesses.csv` carrying zip
+`20001`, and no rebuild will remove it, because the builder never deletes. Its
+true zip is unrecoverable from the source — `200019` is equally consistent with
+`20001` and `20019`, both real DC codes — so the choices are to drop the row or
+to leave a guessed zip in a shipped artifact. That edit is to a file under
+`data/` and was not made here.
 
 ## Not done here
 
-- **Scope item 1's residential half (row 55) and scope item 2 (row 56) are
-  built.** What remains open is scope item 1's *storefront* half — the
-  unanchored `^\d{5}` in `scripts/build_reference_from_bbl.py`, which is an
-  owner call about a shipped registry row, not a fix a session may take — and
-  the street-line rendering, which is measured to change nothing. A **fourth**
-  divergence is recorded but not fixed: residential blanks the wider
-  `_MISSING_VALUES` set where bbl blanks only `NONE`. Its measured effect is
-  **6 strings, all `N/A` unit parts of a street line** — so closing it is the
-  rendering item, not a correctness fix.
+- **Both scope items are built** — item 1's residential half at row 55, item 2
+  at row 56, item 1's storefront half at row 57. What remains open is the
+  street-line rendering, which is measured to change nothing, and one owner
+  call that row 57 narrowed rather than closed: `data/reference/dc_businesses.csv`
+  still carries `Baf709fd2eee3` with the guessed zip `20001`, and no rebuild
+  removes it, because the builder only ever adds. A **fourth** divergence is
+  recorded but not fixed: residential blanks the wider `_MISSING_VALUES` set
+  where bbl blanks only `NONE`. Its measured effect is **6 strings, all `N/A`
+  unit parts of a street line** — so closing it is the rendering item, not a
+  correctness fix.
 - The two definitions were **not** merged into a shared helper. That is the
-  obvious refactor and it is deliberately not briefed: the functions differ in
-  three ways, two of which are defects — and as of row 56 one of those two is
-  fixed on one side only, so merging now would still freeze an undecided rule
-  (bbl's unanchored zip) rather than the correct one.
+  obvious refactor and it is still deliberately not briefed, though the reason
+  has changed: as of row 57 the zip rules agree and only the street-line
+  rendering and the placeholder set differ, so a merge would now freeze a rule
+  both sides already share plus one measured-inert difference. It is a
+  refactor with no defect behind it, which is a weaker case for spending a
+  build cycle than the one row 56 recorded, not a stronger one.
 - **No complaint corpus exercises either product's `premise_address` text.**
   Tier A holds no residential row; Tier B is ~93% `registry_derived`. A flat
   eval after any fix here is zero *observed*, not zero *exposure* — the same

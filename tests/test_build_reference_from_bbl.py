@@ -206,3 +206,60 @@ def test_a_placeholder_unit_part_still_only_drops_that_part_of_the_street_line(t
 
     assert storefronts["address_line1"].tolist() == ["3235 M ST NW"]
     assert storefronts["city"].tolist() == ["Washington"]
+
+
+def test_a_six_digit_zip_drops_the_row_rather_than_being_truncated(tmp_path):
+    """`200019` is unreadable, not `20001` with a stray digit.
+
+    The zip rule was `^\\d{5}` applied with `.match`, so it did not merely
+    tolerate trailing text -- it truncated, and the truncation reached the
+    shipped registry as `Baf709fd2eee3` (`MURPHY CONTRACTORS SERVICES LLC.`,
+    zip `20001`).  MEASURED 2026-09-05 over the 31,054-row storefront slice:
+    28 distinct strings parse differently under the anchored rule, 27 of them
+    non-DC addresses the `state != "DC"` check already drops, leaving this one.
+    """
+    bbl_path = _write_csv(
+        tmp_path / "bbl.csv",
+        [
+            _bbl_row(PREMISEADDRESS="3728 FRANKLIN D ROOSEVELT PL NE, WASHINGTON, DC, 200019"),
+            _bbl_row(ENTITYTRADENAME="Readable Zip", PREMISEADDRESS="900 F ST NW, Washington, DC, 20004"),
+        ],
+    )
+
+    assert bbl_builder.parse_premise_address("3728 FRANKLIN D ROOSEVELT PL NE, WASHINGTON, DC, 200019") is None
+
+    storefronts = bbl_builder.load_bbl_storefronts(str(bbl_path))
+
+    assert storefronts["registered_name"].tolist() == ["Readable Zip"]
+    assert storefronts["zip"].tolist() == ["20004"]
+
+
+def test_trailing_punctuation_and_plus_four_still_read_as_the_five_digit_zip(tmp_path):
+    """A pin, not a demonstration: these already worked and must keep working.
+
+    Anchoring the rule is only safe if it stays tolerant of the punctuation the
+    export actually carries -- `20036-` (30 rows in the storefront slice) and
+    ZIP+4.  Both parsed to the bare 5-digit code under the old unanchored
+    `^\\d{5}` too; this asserts the anchored form did not narrow them away.
+    """
+    assert bbl_builder.parse_premise_address("1001 CONNECTICUT AVE NW, Washington, DC, 20036-") == (
+        "1001 CONNECTICUT AVE NW",
+        "Washington",
+        "DC",
+        "20036",
+    )
+    assert bbl_builder.parse_premise_address("900 F ST NW, Washington, DC, 20004-2807") == (
+        "900 F ST NW",
+        "Washington",
+        "DC",
+        "20004",
+    )
+
+    bbl_path = _write_csv(
+        tmp_path / "bbl.csv",
+        [_bbl_row(PREMISEADDRESS="1001 CONNECTICUT AVE NW, Washington, DC, 20036-")],
+    )
+
+    storefronts = bbl_builder.load_bbl_storefronts(str(bbl_path))
+
+    assert storefronts["zip"].tolist() == ["20036"]

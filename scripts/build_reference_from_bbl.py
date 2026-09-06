@@ -68,7 +68,21 @@ REFERENCE_PATH = "data/reference/dc_businesses.csv"
 PROPOSED_PATH = "data/reference/dc_businesses_proposed.csv"
 
 EXCLUDED_SUBTYPES = {"Housing: Residential", "Housing: Transient"}
-_ZIP_RE = re.compile(r"^\d{5}")
+
+# Anchored, and punctuation-tolerant.  The previous `^\d{5}` was matched with
+# `.match`, so it did not merely tolerate trailing text -- it truncated:
+# `3728 FRANKLIN D ROOSEVELT PL NE, WASHINGTON, DC, 200019` was read as zip
+# `20001`, a guess, which the function's own docstring says it does not make.
+# This is now the rule `scripts/build_residential_reference.py:73` already
+# uses, so both definitions read a BBL zip the same way: `[\s.,-]*` admits
+# trailing punctuation (`20036-`, of which the storefront slice has 30) and
+# never a digit, so a 6-digit zip is dropped rather than guessed at.
+# MEASURED 2026-09-05 over the 31,054-row storefront slice: 28 distinct
+# strings parse differently under the two rules, 27 of them non-DC addresses
+# (India, Colombia, MD, FL, IL) that the `state != "DC"` check already drops,
+# leaving exactly one row -- the Franklin D Roosevelt Pl one above.  See
+# docs/tasks/TASK_PARSE1_premise_address_divergence.md.
+_ZIP_RE = re.compile(r"^(\d{5})(?:-\d{4})?[\s.,-]*$")
 
 # BBL writes a missing address component as the literal string "NONE".  The
 # filter below used to be applied to the street parts only, so
@@ -120,18 +134,21 @@ def parse_premise_address(raw: str):
     """Split a BBL PREMISEADDRESS string into (street_line, city, state, zip).
 
     Returns None if the address doesn't have enough comma-separated parts,
-    the trailing zip isn't a valid 5-digit code, or the city is a placeholder
-    — those rows are dropped rather than guessed at.
+    the trailing zip isn't a valid 5-digit code (with optional +4 and trailing
+    punctuation), or the city is a placeholder — those rows are dropped rather
+    than guessed at.  A longer run of digits is not a zip with something after
+    it; it is unreadable, and truncating it to its first five is the guess this
+    docstring rules out.
     """
     if not isinstance(raw, str):
         return None
     parts = [p.strip() for p in raw.split(",")]
     if len(parts) < 4:
         return None
-    zip_match = _ZIP_RE.match(parts[-1])
+    zip_match = _ZIP_RE.fullmatch(parts[-1])
     if not zip_match:
         return None
-    zip_code = zip_match.group(0)
+    zip_code = zip_match.group(1)
     state = parts[-2]
     city = "" if parts[-3].upper() in _PLACEHOLDER_PARTS else parts[-3]
     street_parts = [p for p in parts[:-3] if p and p.upper() not in _PLACEHOLDER_PARTS]

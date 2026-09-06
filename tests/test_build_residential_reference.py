@@ -223,9 +223,12 @@ def test_trailing_punctuation_after_a_zip_keeps_the_row(tmp_path):
 def test_a_zip_that_is_not_five_digits_is_still_dropped_not_truncated(tmp_path):
     """Tolerating punctuation must not become tolerating a wrong zip.
 
-    `scripts/build_reference_from_bbl.py` matches `^\\d{5}` unanchored and so
-    reads `200019` as `20001`, which is a guess. This builder refuses both that
-    string and a second number after the zip (`20152 349`, one real row).
+    `scripts/build_reference_from_bbl.py` used to match `^\\d{5}` unanchored and
+    so read `200019` as `20001`, which is a guess. **Superseded 2026-09-05,
+    scoreboard row 57:** that builder now uses this same anchored rule, so the
+    divergence this docstring described is closed and the sentence is kept only
+    to say what it was. This builder refuses both that string and a second
+    number after the zip (`20152 349`, one real row).
     """
     bbl = _write_csv(
         tmp_path / "bbl.csv",
