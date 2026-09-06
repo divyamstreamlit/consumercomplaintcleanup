@@ -180,8 +180,26 @@ def build_reference(bbl_path: str) -> tuple[pd.DataFrame, dict]:
     d_keys = set(
         d_rows["registered_name"].apply(_name_dedup_key) + "|" + d_rows["address_line1"].apply(_address_dedup_key)
     )
-    bbl_new = bbl[~bbl["_dedupe_key"].isin(d_keys)].drop(columns="_dedupe_key")
-    stats["skipped_dslbd_duplicates"] = len(bbl) - len(bbl_new)
+    # BUG (found 2026-09-05): this used to dedupe incoming BBL rows against
+    # d_keys only, never against the B##### rows already merged in on a prior
+    # run. Because entity_id is content-derived (src/entity_ids.py), a re-run
+    # doesn't renumber anything -- it just re-adds every storefront already
+    # added, as an exact clone sharing the earlier row's id. MEASURED against
+    # the real 2026-07-28 registry + BBL export before this fix:
+    # final_row_count 34,125, distinct entity_id 18,048, 16,077 exact full-row
+    # duplicates. Also dedupe against the B rows already in `kept` so a second
+    # run is idempotent; keep this skip count separate from
+    # skipped_dslbd_duplicates (see stats["skipped_existing_b_duplicates"]
+    # below) and don't double-count a row that matches both.
+    b_rows = kept[kept["entity_id"].str.startswith("B")]
+    b_keys = set(
+        b_rows["registered_name"].apply(_name_dedup_key) + "|" + b_rows["address_line1"].apply(_address_dedup_key)
+    )
+    is_dslbd_dup = bbl["_dedupe_key"].isin(d_keys)
+    is_existing_b_dup = bbl["_dedupe_key"].isin(b_keys) & ~is_dslbd_dup
+    bbl_new = bbl[~(is_dslbd_dup | is_existing_b_dup)].drop(columns="_dedupe_key")
+    stats["skipped_dslbd_duplicates"] = int(is_dslbd_dup.sum())
+    stats["skipped_existing_b_duplicates"] = int(is_existing_b_dup.sum())
 
     bbl_new = bbl_new.reset_index(drop=True)
     # Content-derived, not positional: adding rows must not renumber the rows
