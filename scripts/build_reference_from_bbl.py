@@ -77,6 +77,12 @@ EXCLUDED_SUBTYPES = {"Housing: Residential", "Housing: Transient"}
 # uses, so both definitions read a BBL zip the same way: `[\s.,-]*` admits
 # trailing punctuation (`20036-`, of which the storefront slice has 30) and
 # never a digit, so a 6-digit zip is dropped rather than guessed at.
+# Dropping is right *for the parser* even though the true zip is now known to
+# be `20019`: the export's other ten Franklin D Roosevelt Pl NE addresses all
+# read `20019`, so `200019` is an inserted digit and the old rule took the
+# wrong five.  That is a fact about the block, not about the string this
+# function is handed, so it belongs in the registry (corrected there 2026-09-05,
+# scoreboard row 58) and not in this rule.
 # MEASURED 2026-09-05 over the 31,054-row storefront slice: 28 distinct
 # strings parse differently under the two rules, 27 of them non-DC addresses
 # (India, Colombia, MD, FL, IL) that the `state != "DC"` check already drops,

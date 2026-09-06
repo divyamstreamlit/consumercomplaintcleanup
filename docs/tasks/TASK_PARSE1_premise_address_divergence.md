@@ -187,24 +187,38 @@ The 27 other strings the anchored rule newly refuses — `122002` Gurgaon,
 existing `state != "DC"` check already dropped, so they never reached the
 product either.
 
-**What is genuinely still the owner's call is narrower than this brief first
-said.** The builder no longer *creates* the guessed row: it emits 0 rows for
-`3728 FRANKLIN D ROOSEVELT PL NE` where it used to emit one. But the row that
-was already written is still in `data/reference/dc_businesses.csv` carrying zip
-`20001`, and no rebuild will remove it, because the builder never deletes. Its
-true zip is unrecoverable from the source — `200019` is equally consistent with
-`20001` and `20019`, both real DC codes — so the choices are to drop the row or
-to leave a guessed zip in a shipped artifact. That edit is to a file under
-`data/` and was not made here.
+**The owner call this left open is now closed — row 58, 2026-09-05.** The
+builder no longer *creates* the guessed row: it emits 0 rows for
+`3728 FRANKLIN D ROOSEVELT PL NE` where it used to emit one. The row already
+written stayed in `data/reference/dc_businesses.csv` carrying zip `20001`, and
+no rebuild removes it, because the builder never deletes.
+
+This brief said the true zip was "unrecoverable from the source", equally
+consistent with `20001` and `20019`. **That was wrong, and it was wrong because
+the question was asked of one string instead of the export.** The owner supplied
+`20019` from Yelp; checking it against the export corroborated it far more
+strongly than the outside source did. Every other Franklin D Roosevelt Pl NE
+address in the raw data reads `20019`:
+
+```
+3703, 3707, 3709, 3710, 3715, 3725, 3727, 3730 FRANKLIN D ROOSEVELT PL NE  ->  20019
+3728 FRANKLIN D ROOSEVELT PL NE                                            ->  200019
+```
+
+So `200019` is an inserted digit in `20019`, and the old `^\d{5}` did not merely
+truncate — **it kept the wrong five digits**, relocating the business from
+Deanwood (NE) to Shaw. The registry cell was corrected to `20019` under explicit
+owner authorisation; the builder rule was left refusing the string, because
+which five of six digits are real is a fact about the block and not about the
+string `parse_premise_address` is handed.
 
 ## Not done here
 
 - **Both scope items are built** — item 1's residential half at row 55, item 2
   at row 56, item 1's storefront half at row 57. What remains open is the
-  street-line rendering, which is measured to change nothing, and one owner
-  call that row 57 narrowed rather than closed: `data/reference/dc_businesses.csv`
-  still carries `Baf709fd2eee3` with the guessed zip `20001`, and no rebuild
-  removes it, because the builder only ever adds. A **fourth** divergence is
+  street-line rendering, which is measured to change nothing. The owner call
+  row 57 narrowed was closed by **row 58**: `Baf709fd2eee3`'s zip is now
+  `20019`, the value every other address on its block carries. A **fourth** divergence is
   recorded but not fixed: residential blanks the wider `_MISSING_VALUES` set
   where bbl blanks only `NONE`. Its measured effect is **6 strings, all `N/A`
   unit parts of a street line** — so closing it is the rendering item, not a

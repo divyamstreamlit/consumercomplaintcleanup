@@ -213,8 +213,11 @@ def test_a_six_digit_zip_drops_the_row_rather_than_being_truncated(tmp_path):
 
     The zip rule was `^\\d{5}` applied with `.match`, so it did not merely
     tolerate trailing text -- it truncated, and the truncation reached the
-    shipped registry as `Baf709fd2eee3` (`MURPHY CONTRACTORS SERVICES LLC.`,
-    zip `20001`).  MEASURED 2026-09-05 over the 31,054-row storefront slice:
+    shipped registry as `Baf709fd2eee3` (`MURPHY CONTRACTORS SERVICES LLC.`),
+    where it read `20001` until row 58 corrected it to `20019` -- the zip every
+    other address on that block carries.  The row must still drop *here*: this
+    function sees one string, and which five of six digits are real is not in
+    it.  MEASURED 2026-09-05 over the 31,054-row storefront slice:
     28 distinct strings parse differently under the anchored rule, 27 of them
     non-DC addresses the `state != "DC"` check already drops, leaving this one.
     """
