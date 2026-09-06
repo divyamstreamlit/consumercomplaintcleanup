@@ -266,3 +266,72 @@ def test_trailing_punctuation_and_plus_four_still_read_as_the_five_digit_zip(tmp
     storefronts = bbl_builder.load_bbl_storefronts(str(bbl_path))
 
     assert storefronts["zip"].tolist() == ["20036"]
+
+
+def test_a_placeholder_unit_part_is_dropped_from_the_street_line_not_stored(tmp_path):
+    """`N/A` in a unit slot is a missing value, not part of the address.
+
+    The placeholder set was `{"NONE"}` where the residential builder blanks the
+    wider `_MISSING_VALUES`, so this builder stored `1479 HOWARD RD SE N/A` as
+    an address line -- the comma is removed by
+    `normalize_whitespace_punctuation`, leaving the placeholder welded onto the
+    street.  Same defect the row-56 fix closed for the city slot, one slot over.
+    MEASURED 2026-09-05 over all 163,623 distinct PREMISEADDRESS strings: 6
+    strings parse differently under the two sets and all 6 are this shape.  All
+    6 sit on Cancelled/Closed/Referred-to-Enforcement rows, so none reaches
+    either builder's slice and the shipped registry holds 0 `N/A` address lines
+    -- latent, and pinned here against a refresh.
+    """
+    raw = "1479 HOWARD RD SE, N/A, Washington, DC, 20020"
+    assert ", N/A," in raw, "precondition: the placeholder must be in a unit slot"
+
+    assert bbl_builder.parse_premise_address(raw) == ("1479 HOWARD RD SE", "Washington", "DC", "20020")
+    # Case-insensitively, as `224 QUACKENBOS ST NW, n/a, ...` is written.
+    assert bbl_builder.parse_premise_address("3210 N ST NW, n/a, Washington, DC, 20007") == (
+        "3210 N ST NW",
+        "Washington",
+        "DC",
+        "20007",
+    )
+
+    bbl_path = _write_csv(tmp_path / "bbl.csv", [_bbl_row(PREMISEADDRESS=raw)])
+    storefronts = bbl_builder.load_bbl_storefronts(str(bbl_path))
+
+    assert storefronts["address_line1"].tolist() == ["1479 HOWARD RD SE"]
+
+
+def test_a_placeholder_city_beyond_none_also_drops_the_row(tmp_path):
+    """Widening the set widened the city rule with it, by construction.
+
+    `city` shares the street parts' placeholder rule since row 56, so a token
+    added to the set applies to both slots.  The three export strings where
+    this fires for real -- `2103 WILLOWTREE LN, NA, MD, 20748` and two
+    Philippines addresses -- are all non-DC and were already dropped by the
+    `state != "DC"` check, so this asserts the rule on a DC string that would
+    otherwise be kept.
+    """
+    assert bbl_builder.parse_premise_address("900 F ST NW, NA, DC, 20004") is None
+    assert bbl_builder.parse_premise_address("900 F ST NW, N/A, DC, 20004") is None
+    # Still a real city, still kept -- the widening must not swallow everything.
+    assert bbl_builder.parse_premise_address("900 F ST NW, Washington, DC, 20004") == (
+        "900 F ST NW",
+        "Washington",
+        "DC",
+        "20004",
+    )
+
+
+def test_both_builders_blank_exactly_the_same_placeholder_tokens():
+    """The unification is the point of row 59; pin it so a drift re-opens here.
+
+    The two `parse_premise_address` definitions are deliberately not merged
+    into a shared helper (see the brief), so nothing but this assertion stops
+    one set from being edited without the other.
+    """
+    spec = importlib.util.spec_from_file_location(
+        "build_residential_reference_for_parity", _ROOT / "scripts" / "build_residential_reference.py"
+    )
+    residential = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(residential)
+
+    assert bbl_builder._PLACEHOLDER_PARTS == residential._MISSING_VALUES

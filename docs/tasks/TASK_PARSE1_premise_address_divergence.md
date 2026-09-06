@@ -8,9 +8,9 @@ measurement and an implementation boundary; it does not declare itself done.
 same upstream `data/raw/DC_Basic_Business_Licenses.csv` column:
 
 - `scripts/build_residential_reference.py:103` → `dc_residential_relationships.csv.gz`
-- `scripts/build_reference_from_bbl.py:133` → `dc_businesses_proposed.csv`
+- `scripts/build_reference_from_bbl.py:157` → `dc_businesses_proposed.csv`
 
-(Line numbers refreshed 2026-09-05 after rows 56 and 57.)
+(Line numbers refreshed 2026-09-05 after rows 56, 57 and 59.)
 
 The two disagree. **Most of that disagreement has no outcome, and this brief
 exists mainly to record which part does.**
@@ -73,9 +73,9 @@ idiom; the original reading is left visible rather than overwritten.
 
 | claim as first written | status | what is actually true |
 |---|---|---|
-| "bbl joins the pre-city parts with a space" | **false** | Both join with `", "` (residential `:119`, bbl `:155`). The comma is removed one line later by `normalize_whitespace_punctuation` (bbl `:156`), whose `re.sub(r"[.,]+(?=\s|$)", "", text)` at `src/clean_addresses.py:554` strips any comma followed by whitespace or end-of-string. Residential never calls it. **This one call explains 48,831 of the 48,837 differences.** |
-| "bbl blanks nothing" | **false** | bbl blanks `NONE` (`:154`, and since row 56 `:153` too); residential blanks the wider `_MISSING_VALUES` set (`:75`). The effect of that gap is exactly **6 strings**, all of them an `N/A` unit part that residential drops and bbl keeps. |
-| "residential validates zip by fullmatch, bbl by match" | **true when written; closed 2026-09-05 by row 57** | `^(\d{5})(?:-\d{4})?$` fullmatch against `^\d{5}` match. Both definitions now compile the same anchored, punctuation-tolerant `^(\d{5})(?:-\d{4})?[\s.,-]*$` and call `fullmatch` (residential `:74`/`:116`, bbl `:85`/`:148`). This explained **82 of the 83** drop divergences — e.g. `1001 CONNECTICUT AVE NW, WASHINGTON, DC, 20036-`, whose trailing hyphen fails fullmatch. |
+| "bbl joins the pre-city parts with a space" | **false** | Both join with `", "` (residential `:119`, bbl `:179`). The comma is removed one line later by `normalize_whitespace_punctuation` (bbl `:180`), whose `re.sub(r"[.,]+(?=\s|$)", "", text)` at `src/clean_addresses.py:554` strips any comma followed by whitespace or end-of-string. Residential never calls it. **This one call explains 48,831 of the 48,837 differences.** |
+| "bbl blanks nothing" | **false when written; closed 2026-09-05 by row 59** | bbl blanked `NONE` alone; residential blanked the wider `_MISSING_VALUES` set. The effect of that gap was exactly **6 strings**, all of them an `N/A` unit part that residential drops and bbl kept. Both definitions now blank the same eight tokens (bbl `:123`/`:177`-`:178`, residential `:75`/`:119`-`:120`), held there by a parity test. |
+| "residential validates zip by fullmatch, bbl by match" | **true when written; closed 2026-09-05 by row 57** | `^(\d{5})(?:-\d{4})?$` fullmatch against `^\d{5}` match. Both definitions now compile the same anchored, punctuation-tolerant `^(\d{5})(?:-\d{4})?[\s.,-]*$` and call `fullmatch` (residential `:74`/`:116`, bbl `:91`/`:172`). This explained **82 of the 83** drop divergences — e.g. `1001 CONNECTICUT AVE NW, WASHINGTON, DC, 20036-`, whose trailing hyphen fails fullmatch. |
 
 ### The 83rd drop is a defect, not a divergence
 
@@ -104,6 +104,14 @@ the 163,623 distinct strings that reaches a placeholder city, and the wider
 `_MISSING_VALUES` set fires on the same one string, so the narrow rule and the
 wide one are indistinguishable on this data. Product diff: **18,048 rows either
 way, byte-identical, 0 rows differing.**
+
+> **Correction, 2026-09-05 (row 59).** The middle clause is false. Re-measured
+> against the *wide* set, four strings reach a placeholder city, not one: the
+> Morris Rd `NONE`, plus `NA` in `2103 WILLOWTREE LN, NA, MD, 20748` and in two
+> Philippines addresses. The conclusion holds — those three are non-DC and the
+> `state != "DC"` check already dropped them — but it holds for a reason the
+> sentence does not give. The claim came from probing the narrow set's one hit
+> and assuming the wide set had no others.
 
 ---
 
@@ -212,24 +220,75 @@ owner authorisation; the builder rule was left refusing the string, because
 which five of six digits are real is a fact about the block and not about the
 string `parse_premise_address` is handed.
 
+### A fourth divergence — built 2026-09-05, scoreboard row 59
+
+bbl blanked `{"NONE"}` where residential blanked eight tokens. The count in the
+mechanism table reproduces exactly: **6 of the 163,623 distinct strings parse
+differently, every one of them an `N/A` unit part.** That measurement stood.
+Its classification did not.
+
+**Correction — this brief filed the remainder under the rendering item.** It read:
+
+> Its measured effect is **6 strings, all `N/A` unit parts of a street line** —
+> so closing it is the rendering item, not a correctness fix.
+
+The slot is the street line; the content is not a rendering question. The 48,837
+differences are about how a *real* unit component is punctuated. These six are
+about a *placeholder* kept as data: `1479 HOWARD RD SE, N/A, Washington, DC,
+20020` was stored as `1479 HOWARD RD SE N/A`, the comma taken out by
+`normalize_whitespace_punctuation` and the marker welded onto the street. That
+is the defect row 56 closed for the city slot, one slot over — and row 56 was
+built on exactly this reasoning while latent.
+
+MEASURED 2026-09-05, narrow set vs wide, before building:
+
+| | |
+|---|---:|
+| distinct strings parsing differently | 6 |
+| of those, an `N/A` unit part in a street slot | 6 |
+| license status of the 6 raw rows | Cancelled ×2, Closed ×3, Referred to Enforcement ×1 |
+| of the 6, rows reaching the storefront slice | 0 |
+| of the 6, rows reaching the residential slice | 0 |
+| shipped registry rows with `N/A` in `address_line1` | 0 |
+| built product, narrow vs wide | 18,048 rows either way, byte-identical, every build stat equal |
+
+So this is **latent twice over**: the strings are in the export, and every row
+carrying one is a dead licence that neither builder's
+`LICENSESTATUS == "Active"` filter admits. Nothing shipped can move today. What
+the fix buys is that a refresh reactivating one of these licences cannot surface
+the placeholder — the same purchase row 56 made.
+
+The six also collide under every lookup key, exactly as the 48,837 do:
+`_address_dedup_key` and `src.residential.property_address_key` return the same
+value with the `N/A` kept and with it dropped, 6 of 6. **No match decision moves
+under this fix, and none would have moved without it.** A green Tier A after it
+is zero exposure, not zero regression.
+
+Widening bbl rather than narrowing residential is the direction with a defect
+behind it: the narrow set is what stored the placeholder. The two sets are now
+identical in membership and deliberately still not shared — one constant per
+script, with a test asserting they match, so drift fails loudly instead of
+silently re-opening this.
+
 ## Not done here
 
 - **Both scope items are built** — item 1's residential half at row 55, item 2
   at row 56, item 1's storefront half at row 57. What remains open is the
   street-line rendering, which is measured to change nothing. The owner call
   row 57 narrowed was closed by **row 58**: `Baf709fd2eee3`'s zip is now
-  `20019`, the value every other address on its block carries. A **fourth** divergence is
-  recorded but not fixed: residential blanks the wider `_MISSING_VALUES` set
-  where bbl blanks only `NONE`. Its measured effect is **6 strings, all `N/A`
-  unit parts of a street line** — so closing it is the rendering item, not a
-  correctness fix.
+  `20019`, the value every other address on its block carries. The **fourth**
+  divergence — residential blanking the wider `_MISSING_VALUES` set where bbl
+  blanked only `NONE` — was **built 2026-09-05, row 59**; the paragraph above
+  records why the sentence that stood here, filing it under rendering, was
+  wrong.
 - The two definitions were **not** merged into a shared helper. That is the
   obvious refactor and it is still deliberately not briefed, though the reason
-  has changed: as of row 57 the zip rules agree and only the street-line
-  rendering and the placeholder set differ, so a merge would now freeze a rule
-  both sides already share plus one measured-inert difference. It is a
-  refactor with no defect behind it, which is a weaker case for spending a
-  build cycle than the one row 56 recorded, not a stronger one.
+  has narrowed again: as of row 59 the zip rules and the placeholder sets both
+  agree, and **street-line rendering is the only difference left** — the one
+  difference measured to change nothing. A merge would freeze two rules both
+  sides already share in order to settle a third that no join can see. That is
+  a refactor with no defect behind it, a weaker case for a build cycle than the
+  one row 56 recorded, not a stronger one.
 - **No complaint corpus exercises either product's `premise_address` text.**
   Tier A holds no residential row; Tier B is ~93% `registry_derived`. A flat
   eval after any fix here is zero *observed*, not zero *exposure* — the same

@@ -73,7 +73,7 @@ EXCLUDED_SUBTYPES = {"Housing: Residential", "Housing: Transient"}
 # `.match`, so it did not merely tolerate trailing text -- it truncated:
 # `3728 FRANKLIN D ROOSEVELT PL NE, WASHINGTON, DC, 200019` was read as zip
 # `20001`, a guess, which the function's own docstring says it does not make.
-# This is now the rule `scripts/build_residential_reference.py:73` already
+# This is now the rule `scripts/build_residential_reference.py:74` already
 # uses, so both definitions read a BBL zip the same way: `[\s.,-]*` admits
 # trailing punctuation (`20036-`, of which the storefront slice has 30) and
 # never a digit, so a 6-digit zip is dropped rather than guessed at.
@@ -90,19 +90,37 @@ EXCLUDED_SUBTYPES = {"Housing: Residential", "Housing: Transient"}
 # docs/tasks/TASK_PARSE1_premise_address_divergence.md.
 _ZIP_RE = re.compile(r"^(\d{5})(?:-\d{4})?[\s.,-]*$")
 
-# BBL writes a missing address component as the literal string "NONE".  The
-# filter below used to be applied to the street parts only, so
+# BBL writes a missing address component as a placeholder string.  This filter
+# used to be applied to the street parts only, so
 # `1413 Morris RD SE, NONE, DC, 20020` was emitted with a city of "NONE" -- a
-# placeholder stored as data.  MEASURED 2026-09-05 over all 268,400 raw rows:
-# that is the only string in the export where a placeholder reaches the city
-# slot, it is a housing row this builder's slice excludes, and the shipped
-# registry carries 0 placeholder cities across 18,048.  So this is latent, not
-# live; it is fixed here so a refresh cannot surface it.  The residential
-# builder blanks a wider set (`_MISSING_VALUES` there); that remaining
-# divergence affects 6 strings, all of them unit parts of a street line, and is
-# not addressed here.  See
+# placeholder stored as data.  Routing `city` through it too closed that
+# (2026-09-05, scoreboard row 56).
+#
+# The membership is deliberately identical to `_MISSING_VALUES` at
+# `scripts/build_residential_reference.py:75`, so the two `parse_premise_address`
+# definitions blank the same tokens.  Widened to match 2026-09-05, scoreboard
+# row 59; it used to be `{"NONE"}` alone, which stored an `N/A` unit part in an
+# address line where residential dropped it -- the same defect row 56 closed for
+# the city slot, one slot over.
+#
+# MEASURED 2026-09-05, narrow set vs this one, over all 268,400 raw rows /
+# 163,623 distinct PREMISEADDRESS strings:
+#   * 6 distinct strings parse differently, every one of them an `N/A` unit part
+#     kept in the street line (`7944 WEST BEACH DR NW N/A`);
+#   * the 6 raw rows carrying them are Cancelled, Closed, or Referred to
+#     Enforcement, so 0 reach this builder's slice and 0 reach the residential
+#     one, and the shipped 18,048-row registry holds 0 `N/A` address lines;
+#   * the built product does not move: 18,048 rows either way, byte-identical,
+#     every build stat equal.  Latent, not live -- pinned by a test so a refresh
+#     cannot surface it.
+#
+# Correcting the note this replaces: it said the Morris Rd string is the only
+# one in the export where a placeholder reaches the city slot.  That was true of
+# `{"NONE"}` and is false of this set -- `NA` reaches the city slot in 3 more
+# strings (`2103 WILLOWTREE LN, NA, MD, 20748` and two Philippines addresses),
+# all non-DC and already dropped by the `state != "DC"` check below.  See
 # docs/tasks/TASK_PARSE1_premise_address_divergence.md.
-_PLACEHOLDER_PARTS = {"NONE"}
+_PLACEHOLDER_PARTS = {"", "*", "-", "N/A", "NA", "NONE", "NULL", "NAN"}
 
 # Stripped when building a dedup key so "Annie's Hardware, LLC" (DSLBD) and
 # "ANNIE'S HARDWARE" (BBL) are recognized as the same business — these are
