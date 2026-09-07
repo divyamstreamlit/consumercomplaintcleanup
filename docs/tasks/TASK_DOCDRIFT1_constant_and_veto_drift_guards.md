@@ -205,6 +205,13 @@ Tag every mechanism claim `MEASURED` / `INHERITED` / `INFERRED`, per the repo sk
 
 Draft for the owner. Column format follows the existing rows.
 
+**Renumbered 2026-09-07: this is no longer row 60.** Row 60 was appended that
+day for TENANT-1, and this draft was deliberately withheld because none of the
+work it describes exists — neither test file has been written and the nine
+figures below are still stale in `src/config.py`. `EVAL.md` carries a note under
+row 60 recording that. Take the next free number when this actually builds; the
+`60` in the table below is left only so the row's shape stays readable.
+
 | # | change | date | Tier A | per-row diff |
 |---|---|---|---|---|
 | 60 | **DOCDRIFT-1 — two unguarded documented claims bound to checks.** (1) `src/config.py`'s quoted document frequencies were re-derived from the current 18,048-row registry via `token_document_frequency`, the production basis: **9 of 20 had drifted** (GEORGETOWN 83->82, WASHINGTON 282->272, CAPITOL 128->123, SHAW 12->11, STREET 199->190, HOME 132->128, HOUSE 106->105, WORKS 38->36, WORK 13->11). **No token crosses `GENERIC_TOKEN_MIN_ROWS` = 15** — `WORK` and `SHAW` were under the floor before and after — so **no classification and no match decision moves**; the figures were stale, not wrong in effect. Nine comments corrected and dated; no value changed. New `tests/test_config_claims.py` re-derives every figure and asserts the classification each comment claims, so the tenth drift — the one that does cross 15 — fails the build instead of arriving silently. (2) `scripts/build_stress_set_report.py:181` replicates the pipeline's two pre-nets and their order; MEASURED as currently faithful to `src/pipeline.py:225`/`:240`, and MEASURED as having no test of any kind. New `tests/test_stress_set_report.py` asserts membership and order against the pipeline. | 2026-09-07 | **201/201** — unchanged, and **structurally incapable of moving**: no `src/` value changed, `src/config.py`'s diff is comments only, and the two new test files are not imported by `src/pipeline.py` or any scorer. A green Tier A here is zero exposure, not zero regression. | **none — zero rows changed decision.** `git diff` over `src/` is comments-only and every threshold assignment is byte-identical; `entity_id`, `confidence`, `resolution_note` and `suggested_entity_id` are unchanged on all 201 Tier A rows. Rule 4 satisfied by construction rather than by measurement, and stated as such. |

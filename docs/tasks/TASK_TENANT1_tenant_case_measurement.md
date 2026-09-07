@@ -332,7 +332,12 @@ scope per §11: fixing the doc_freq-distinctiveness gap in
 address-assisted path. All three are real, measured, narrow findings; none
 is a `src/` change made here.
 
-## 8. Proposed scoreboard row (NOT appended)
+## 8. Scoreboard row — APPENDED 2026-09-07 as row 60
+
+Appended on the owner's instruction ("append the scoreboard rows"). The row as
+landed in `EVAL.md` follows the scoreboard's ten-column format and is fuller
+than the draft below, which is kept as written for provenance. Both carry the
+same softened comparison to the RESOLVE-6 prior.
 
 > **Row — TENANT-1, tenant complaints through both paths, 2026-09-07.**
 > Q1 (storefront pipeline, 21 tenant-shaped rows, real residential addresses):
