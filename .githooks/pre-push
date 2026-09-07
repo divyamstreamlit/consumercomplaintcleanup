@@ -8,7 +8,7 @@
 #
 # It blocks a push whose working tree does not meet the governed target:
 #
-#     pytest            595 passed, enforced as a FLOOR
+#     pytest            629 passed, enforced as a FLOOR
 #     Tier A target     201/201  across four suites (45, 45, 21, 90)
 #     current code      201/201  (C122 earned by challenger demotion)
 #
@@ -17,6 +17,13 @@
 # 60 tests printed "535 passed (baseline 533 passed)" and passed the gate -- and
 # the baseline it printed had been stale by 62 tests since row 41. Green is not
 # the same as complete, and only the count can tell the two apart.
+#
+# A stale floor is the same defect one step weaker, and this hook had it too.
+# Rows 55, 56 and 57 each recorded "the floor is deliberately left where it is"
+# while adding tests, so 595 drifted 34 tests behind a tree at 629 -- wide
+# enough to absorb the deletion of every test in the two largest new files
+# without the gate noticing. Raised to 629 on 2026-09-07 at the owner's
+# request; see the floor note appended to scoreboard row 60.
 #
 # adversarial_cases_codex_4 is deliberately not scored -- all 50 of its rows are
 # exact content duplicates of codex_3 rows (EVAL.md Block 5, and
@@ -36,8 +43,11 @@
 set -e
 
 # The governed pytest floor. Raise it when a session adds tests; lower it only
-# with a scoreboard row explaining what was removed and why.
-PYTEST_BASELINE=595
+# with a scoreboard row explaining what was removed and why. Raising it is not
+# optional bookkeeping: the gap between this number and the live count is
+# exactly how many tests a change may silently delete, so leaving it behind
+# re-opens the hole the paragraph above describes.
+PYTEST_BASELINE=629
 
 if [ "$OAG_EVAL_BASELINE_MOVED" = "1" ]; then
     echo "pre-push: baseline gate SKIPPED by OAG_EVAL_BASELINE_MOVED=1"
