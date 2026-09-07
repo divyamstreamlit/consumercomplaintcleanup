@@ -90,3 +90,48 @@ tripping over this, confirmed by calling `names_residential_rental` directly
 on each string before it was added here. Not filed as a `src/` change — it is
 a real, measured, narrow gap, but fixing it was not asked for and widening
 scope to fix it was explicitly out of bounds for this task.
+
+### Update 2026-09-07 — this gap is closed; the heading above is left standing
+
+The paragraph above is preserved rather than rewritten, per the Class II idiom
+in `docs/DIAGNOSIS_FAILURE_CATALOGUE.md`: it records what TENANT-1 found and
+correctly declined to build, and that record stays readable. What changed is
+only its present tense. **The gap was fixed the same day, at the owner's
+request and as its own scoped task — scoreboard row 60, commit
+`Stop the residential guard losing a word to a bracket`.**
+
+`src/clean_names.py` gained a `name_tokens()` that strips punctuation from
+each token's **edges** before the vocabulary set is intersected, and drops
+tokens that are punctuation and nothing else. Interior punctuation is
+untouched, so `T-MOBILE` survives as one token. Its only two callers are
+`names_residential_rental` and the sibling declared-phrase test in
+`src/residential.py::is_residential_complaint`, which the same punctuation
+defeated one slot over (`"(Rental housing)"` was not the string
+`RENTAL HOUSING`). `normalize_name` itself is unchanged, and so are the
+registry token index and the query side that joins against it — those must
+tokenize identically or the join stops meeting.
+
+**This file's own construction rule still holds and still matters.** Every
+`entered_business_name` here remains comma-phrased, so the corpus as shipped
+measures **0 rows changed** under the fix; the CSV is a frozen Tier-adjacent
+label set and nothing about it needs regenerating. That is also why the fix is
+latent everywhere it can be counted today: **0 of 4,509 name values** across
+`data/synthetic/` and `data/eval/`, **0 of 18,048** registry `registered_name`s,
+and **0 of 446** category values change either test. Tier A stays 201/201 with
+**0 of 201 rows changing decision, diffed per-row rather than by total.**
+
+**What the fix is worth was measured on this corpus by undoing its dodge.**
+Re-phrasing each row's comma aside as the parenthetical it deliberately avoided
+(`"X, my landlord"` → `"X (my landlord)"`) and running the real pipeline both
+ways: the guard fires on **18 of 24** rows as written, on **4 of 24**
+re-phrased under the old tokenizer, and on **18 of 24** re-phrased under the
+new one — end to end, **13 rows change decision `REVIEW` → `NO_MATCH`**. The
+14th predicate flip, `T022`, changes no decision because it already reaches
+`NO_MATCH` by another route, and the three storefront controls (`T019`-`T021`)
+stay `HIGH` under both tokenizers.
+
+**T015 is not affected by any of this, and the brief's §2 account of it still
+stands.** The guard remains gated on `entity_id is None and
+confidence == "REVIEW"`, so it is still structurally unreachable once
+`disambiguate_by_address` has assigned an entity. Tokenization was never that
+row's problem.
