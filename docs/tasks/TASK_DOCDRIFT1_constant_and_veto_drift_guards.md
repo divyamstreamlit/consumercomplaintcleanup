@@ -1,8 +1,16 @@
 # TASK DOCDRIFT-1 — bind two documented claims to a check that fails when they drift
 
 **Date:** 2026-09-07
-**Status authority:** `EVAL.md`. This note is a brief, not a status record. Nothing
-here is built; the scoreboard row this work owes is drafted in §8 and not appended.
+**Status authority:** `EVAL.md`. This note was a brief, not a status record.
+
+**BUILT 2026-09-07.** Both parts are live: `tests/test_config_claims.py`,
+`tests/test_stress_set_report.py`, and the nine corrected figures in
+`src/config.py`. Two of this brief's own claims were measured false before the
+build and are corrected in place below — §3's classification assertion, and the
+argument in §2 about what the guard buys. The §8 row was rewritten to match what
+was actually built and appended as row 61. Read the corrections, not just the
+original text: this brief is now a record of a plan *and* of where the plan was
+wrong.
 **Depends on:** TENANT-1 landing first. That work is live in `scripts/`, `tests/`,
 and `docs/tasks/` as this is written, and part 2 below touches
 `scripts/build_stress_set_report.py`.
@@ -70,6 +78,24 @@ and nothing reported it.
 drift, the one that crosses 15 and silently changes what `is_generic_token`
 returns, would arrive exactly as invisibly as these nine did.
 
+> **CORRECTED 2026-09-07, MEASURED, original left readable above.** That last
+> sentence is false for all nine drifted tokens, and the error is the one this
+> repo keeps making — a mechanism read off the code rather than run.
+> `is_generic_token` (`src/clean_names.py:337`) returns `True` for any token on
+> `DC_NEIGHBORHOOD_WORDS`, `COMMON_NONBRAND_WORDS` or `STATE_NAMES` **before** it
+> reaches the frequency floor at `:339`. Every one of the nine drifted tokens is
+> on one of those lists, so its count is never consulted and could drift to any
+> value without moving a classification. A "tenth drift that crosses 15" is
+> possible only for the seven tokens no list covers — CVS 4, STARBUCKS 5,
+> SAFEWAY 3, TARGET 6, SUBWAY 7, WALGREENS 2, MCDONALD 3 — and those seven are
+> exactly the ones that did **not** drift.
+>
+> The task survives the correction, re-aimed. The count guard protects prose
+> that a human reads and trusts, which is what `src/config.py`'s header asks
+> for; the behavioural guard is the seven brand tokens, and
+> `tests/test_config_claims.py` now separates the two groups explicitly rather
+> than treating all twenty as one undifferentiated set of decisions.
+
 ## 3. Part 1 — bind the constant justifications to the registry
 
 **Build a test that re-derives each documented figure and fails on mismatch.**
@@ -91,6 +117,35 @@ Suggested shape — `tests/test_config_claims.py`, new:
   and every token they call "under the floor" (`WORK`, `SHAW`, `PETWORTH`) is
   `False`. This is the assertion that actually protects behaviour; the count test
   protects the prose.
+
+> **CORRECTED 2026-09-07, MEASURED. The second half of that bullet is wrong and
+> the test as specified would have failed on its first run.**
+> `is_generic_token("WORK", doc_freq)`, `is_generic_token("SHAW", ...)` and
+> `is_generic_token("PETWORTH", ...)` are all **`True`**, not `False`. `WORK` is
+> in `COMMON_NONBRAND_WORDS`; `SHAW` and `PETWORTH` are in
+> `DC_NEIGHBORHOOD_WORDS`. Being under the floor is not the same as being
+> non-generic — the list branch decides them first and never reads the count.
+>
+> What was built instead asserts the *branch* rather than a bare boolean: each
+> documented token is classified as list-decided (13 of them) or
+> frequency-decided (7), the two groups are asserted non-empty so neither can
+> pass vacuously, and a token moving between them fails. That is the assertion
+> the bullet was reaching for, because a list-decided token under the floor
+> flips to non-generic the moment someone removes it from a list — which is a
+> real match-decision change, unlike a drift in its count.
+
+**Two departures from the shape above, both deliberate.**
+
+1. **The comment is the oracle, not a table in the test.** The brief specified
+   "a module-level table mapping token -> documented figure, transcribed from
+   the comments". A transcription reintroduces exactly the drift being guarded:
+   the copy and the comment can diverge and the test still passes. Instead
+   `src/config.py` now brackets its checked figures with `# [df-claims]` /
+   `# [/df-claims]` markers and the test parses them out of the file.
+2. **No line numbers are recorded.** The brief asked for "the comment's line
+   number beside each entry"; line numbers move whenever anything above them is
+   edited, and this commit moved every one of them. The markers locate the
+   claims instead.
 
 **Correct the nine figures in `src/config.py` in the same commit**, dated
 2026-09-07 in the house style the file already uses, so the test passes on a true
@@ -149,6 +204,23 @@ second is preferred:
    the better fix and the more invasive one: it **does** change `src/`, so it
    needs its own decision.
 
+> **BUILT 2026-09-07 as option 1, but not in the brittle form option 1
+> describes.** `tests/test_stress_set_report.py` parses both files with `ast`
+> and extracts the pre-nets structurally: a pre-net is a call to a name imported
+> from `src.disambiguate` appearing in an `if` test, before that function's first
+> `disambiguate_by_address` call. No line number is written into the test, so
+> the "couples a test to source-position facts and will be brittle" objection
+> does not apply to what was built. Verified by ablation: swapping the two nets
+> in the report script alone fails the replication test, and adding a third net
+> to `src/pipeline.py` alone fails both tests.
+>
+> **What it does not catch, recorded rather than glossed.** It compares
+> membership and order, not semantics. `src/pipeline.py` runs its nets as two
+> sequential `if`s whose second is guarded by `entity_id is not None`; the report
+> script writes `if`/`elif`. Those agree today. A change to that *guard* — rather
+> than to which nets exist or their order — would diverge without failing. Option
+> 2 is what closes that gap.
+
 **Recommendation: scope part 2 as option 1 in this task, and raise option 2 as a
 separate question for the owner.** Option 2 touches `process_complaints()`, the
 function every Tier A row flows through, and this repo's history (RESOLVE-5,
@@ -190,6 +262,14 @@ Tag every mechanism claim `MEASURED` / `INHERITED` / `INFERRED`, per the repo sk
 
 ## 7. Verification obligations
 
+> **MET 2026-09-07.** `pytest` **629 passed, 58 warnings** (625 baseline, +4).
+> Tier A **45/45, 45/45, 21/21, 90/90 = 201/201**, all four re-run, and reported
+> below as zero exposure rather than as a safety signal. `git status --short
+> src/` shows `src/config.py` only and its diff is comments-only — checked by
+> filtering the diff to non-comment lines, which returns empty. Negative
+> controls: seven, five on part 1 and two on part 2, each reverted and the tree
+> confirmed clean afterwards. Details in `EVAL.md` row 61.
+
 - `.venv/bin/python -m pytest -q` -> at or above **595 passed**, plus the new tests.
 - Tier A -> **201/201**, and reported as *unchanged and structurally incapable of
   moving*: this task adds tests and edits comments, so a green Tier A is zero
@@ -211,6 +291,22 @@ work it describes exists — neither test file has been written and the nine
 figures below are still stale in `src/config.py`. `EVAL.md` carries a note under
 row 60 recording that. Take the next free number when this actually builds; the
 `60` in the table below is left only so the row's shape stays readable.
+
+> **SUPERSEDED 2026-09-07 — built and appended as row 61, and the draft below
+> was NOT the row that landed.** The table that follows is left readable as a
+> record of what was planned. Two things in it are wrong and row 61 says so:
+>
+> 1. It describes the guard's value as catching a drift that "does cross 15" and
+>    so changes what `is_generic_token` returns. All nine drifted tokens are
+>    decided by list membership at `src/clean_names.py:337`, which is reached
+>    before the frequency floor at `:339`, so none of their counts is ever
+>    consulted. See the correction in §2.
+> 2. Its Tier A cell is right for the wrong reason in one detail: it is a green
+>    read as zero *exposure*, which the cell does say — that part stands.
+>
+> Row 61 also records the two departures from §3's specified shape (markers in
+> `src/config.py` as the oracle rather than a transcribed table; no line numbers
+> in either test) and the seven negative controls run against both guards.
 
 | # | change | date | Tier A | per-row diff |
 |---|---|---|---|---|
