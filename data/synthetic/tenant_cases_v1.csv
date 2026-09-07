@@ -1,0 +1,25 @@
+complaint_id,entered_business_name,entered_address,expected_entity_id,expected_outcome,test_category,complaint_category,anchor_source,expected_q2_bucket
+T001,"C.B. Thornton Realty, my landlord",715 55th St NE,,NO_MATCH,clean_address_corporate_owner_bbl_only,,bbl,correct_useful
+T002,"MJ Enterprise, my landlord",5300 5th St NW,,NO_MATCH,clean_address_corporate_owner_bbl_only,,bbl,correct_useful
+T003,my landlord,1510 Howard Rd SE,,NO_MATCH,clean_address_individual_owner_bbl_only_redacted,,bbl,correct_useful
+T004,"Project 1 LLC, my landlord",150 Joliet St SW,,NO_MATCH,clean_address_corporate_owner_rentregistry_only,,rentregistry,correct_useful
+T005,"Franklin Group, the apartment management company",2317 Marion Barry Ave SE,,NO_MATCH,clean_address_corporate_owner_both_sources_name_ranking,,both,correct_useful
+T006,"Adams Investment Properties, my landlord","2835 Gainesville St SE, Unit 304",,NO_MATCH,unit_number_present,,rentregistry,correct_useful
+T007,"Adams Investment Properties, my landlord",2835 Gainesville St SE,,NO_MATCH,unit_number_absent_same_building_as_T006,,rentregistry,correct_useful
+T008,"Adams Investment Properties, my landlord",2835 Gainesville St SE304,,NO_MATCH,unit_number_noise_glued_to_quadrant,,rentregistry,empty_unit_noise
+T009,"Skyline Apartments Management, my landlord",2412 Elvans Rd SE,,NO_MATCH,address_key_mismatch_source_stores_number_range,,rentregistry,empty_key_mismatch
+T010,"Skyline Apartments Management, my landlord",2412 2420 Elvans Rd SE,,NO_MATCH,address_key_mismatch_control_verbatim_range,,rentregistry,correct_useful
+T011,my landlord,1479 Howard Rd SE,,NO_MATCH,property_genuinely_absent_real_never_housing_licensed,,none,empty_absent
+T012,my landlord,9999 Nowhere Ave SE,,NO_MATCH,property_genuinely_absent_fictitious_address_control,,none,empty_absent
+T013,Woodmont Crossing Apartments management company,,,NO_MATCH,building_name_only_no_street_address,,both,no_locator_supplied
+T014,"919 Maryland Avenue NE LLC, my landlord",1620 C St NE,,NO_MATCH,wrong_property_via_quadrant_confusion_true_home_is_SE,,bbl_and_rentregistry,wrong_property
+T015,my landlord,4555 MacArthur Blvd NW,,NO_MATCH,multi_unit_condo_candidates_unhelpfully_ordered,,both,correct_unhelpful_order
+T016,Metro Property Services,2309 Marion Barry Ave SE,,NO_MATCH,routing_boundary_housing_alone_must_not_route,HOUSING,both,not_applicable_router_test
+T017,Metro Property Services,2309 Marion Barry Ave SE,,NO_MATCH,routing_boundary_rental_alone_must_not_route,RENTAL,both,not_applicable_router_test
+T018,Metro Property Services,2309 Marion Barry Ave SE,,NO_MATCH,routing_boundary_rental_housing_must_route,RENTAL HOUSING,both,not_applicable_router_test
+T019,Maketto,1351 H St NE,Bbf450df33cfa,HIGH,storefront_control,,n/a,not_applicable_storefront_control
+T020,Pupatella Pizza,301 Massachusetts Ave NE,B5d69095a278e,HIGH,storefront_control,,n/a,not_applicable_storefront_control
+T021,Starbuck's Coffee,1501 Connecticut Ave NW,B52e1bf275c90,HIGH,storefront_control_typo,,n/a,not_applicable_storefront_control
+T022,"Klasco, my landlord",427 7th St SE,,NO_MATCH,clean_address_corporate_owner_bbl_only_2,,bbl,correct_useful
+T023,"Eastgate Family, my landlord",5049 Kimi Gray Ct SE,,NO_MATCH,clean_address_corporate_owner_both_sources_2,,both,correct_useful
+T024,my landlord,1430 Howard Rd SE,,NO_MATCH,clean_address_individual_owner_bbl_only_redacted_2,,bbl,correct_useful
