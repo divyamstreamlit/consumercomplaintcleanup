@@ -359,15 +359,38 @@ already achieves so a score can mean something. Still open for
 *complaint-shaped* data — that is the `hand_labeled` set, owner: you.
 
 **Is `_STREET_NAME_MATCH_THRESHOLD = 85` safe where it sits?** *Raised
-2026-08-24 by RESOLVE-6, unresolved.* It sits one point below a **56-pair
-ordinal collision cliff** spanning **3,692 registry rows**, and all 56 pairs
-score the identical 85.7 — so a one-point move in either direction flips the
-whole class at once, not a row at a time. Neither tier would report it: Tier A
-holds one such row, Tier B fires none. RESOLVE-6 measured the *current* value
-as harmless (0 wrong assertions in 300 trials) and deliberately left the
-constant alone. What is unknown is the behaviour of any neighbouring value,
-and nothing in the repo would warn you. Treat 85 as load-bearing and
-un-instrumented — not as tuned.
+2026-08-24 by RESOLVE-6.* **Answered 2026-09-04 — the constant stays at 85, and
+it is now instrumented.** It sits one point below a **56-pair ordinal collision
+cliff** spanning **3,692 registry rows**, and all 56 pairs score the identical
+85.7 — so a one-point move in either direction flips the whole class at once,
+not a row at a time. Neither tier would report it: Tier A holds one such row,
+Tier B fires none.
+
+Two things reopened the question after RESOLVE-6 closed it. `C122`'s label was
+corrected to blank/`REVIEW` on 2026-08-27, so the frozen row RESOLVE-6 declined
+to disturb was no longer frozen; and RR1's 19,936 rental registrations put
+**28.7%** of the incoming population on a numbered street against the
+registry's 24.5%, raising exposure to the collision class exactly as the work
+moved toward housing.
+
+`scripts/diagnose_ordinal_guard.py` (read-only, added by the re-measurement)
+applies RESOLVE-6's own candidate fix by monkeypatch and reports the
+neighbouring behaviour this entry used to call unknown. The guard converts
+**291 of 300** correct resolutions into `REVIEW`. On the landlord shape — the
+300 true entities removed from the reference, reproducing a residential
+complaint's absent answer — it appears to cut wrong assertions 41 → 6, but the
+control refutes that: the same rows with the address left **verbatim**, no
+collision available, assert **47** wrong entities. The collision produces fewer
+wrong assertions than no collision at all, so the apparent gain is generic
+suppression of resolution rather than a fix.
+
+So 85 is load-bearing, measured on a population that exercises it, and
+**tuned** — its neighbour is worse in both directions and a probe now exists to
+re-ask the question cheaply. What the re-measurement did surface is narrower
+and genuinely open: `C122`'s outcome is contingent on one registry row
+(`B304c8dad0426`), and shipped code asserts the old wrong answer again if that
+row is dropped. Full numbers:
+`docs/tasks/closed/TASK_RESOLVE6_ordinal_collision_REMEASUREMENT_2026-09-04.md`.
 
 **Should `C122`'s label stand?** **Decided 2026-08-27: no.** The owner
 authorized blank / `REVIEW`; `EVAL.md` Block 6 and scoreboard row 40 record the
