@@ -31,7 +31,7 @@ from src.clean_addresses import (
     canonicalize_street_name,
     parse_address,
 )
-from src.clean_names import names_residential_rental, normalize_name
+from src.clean_names import name_tokens, names_residential_rental, normalize_name
 
 
 # These are the contract for an assembled residential relationship export.  A
@@ -499,12 +499,20 @@ def is_residential_complaint(row: Mapping[str, Any] | pd.Series) -> bool:
     sweep in housing advocates and car/party rentals.  The fallback delegates
     to the existing declared residential-premises vocabulary, preserving the
     project-wide boundary rather than creating a second, broader classifier.
+
+    The declared-phrase test compares whole strings, so it is defeated by the
+    same edge punctuation that used to defeat the vocabulary test: a category
+    filed as "(rental housing)" or "Rent Control --" is not the string
+    ``normalize_name`` returns.  Rebuilding the string from ``name_tokens``
+    drops the punctuation the phrase set never carried, and leaves every
+    interior word and its order exactly as typed -- a category that genuinely
+    says something more than the phrase still does not match it.
     """
     if not isinstance(row, Mapping):
         row = row.to_dict()
     for field in RESIDENTIAL_CATEGORY_FIELDS:
         category = _text(row.get(field))
-        normalized_category = normalize_name(category)
+        normalized_category = " ".join(name_tokens(category))
         if (
             names_residential_rental(category)
             or normalized_category in _RESIDENTIAL_CATEGORY_PHRASES

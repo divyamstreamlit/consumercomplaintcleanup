@@ -221,3 +221,21 @@ def test_residential_routing_uses_declared_categories_then_existing_name_fallbac
     assert not is_residential_complaint({"complaint_category": "Housing advocacy"})
     assert not is_residential_complaint({"entered_business_name": "Rita's Car Rentals"})
     assert not is_residential_complaint({"entered_business_name": "National Fair Housing Alliance"})
+
+
+def test_residential_routing_survives_edge_punctuation():
+    # Both membership tests behind this router compare strings for equality,
+    # so punctuation glued to a word used to route a plainly residential row
+    # to the general path: "(my landlord)" tokenized to "LANDLORD)", and
+    # "(rental housing)" was not the phrase "RENTAL HOUSING".
+    assert is_residential_complaint({"entered_business_name": "C.B. Thornton Realty (my landlord)"})
+    assert is_residential_complaint({"complaint_category": "(Rental housing)"})
+    assert is_residential_complaint({"complaint_category": "Rent control!"})
+
+    # Widening the tokenizer must not widen the vocabulary. Declined words
+    # still decline, punctuation or not, and the phrase test stays an equality
+    # test: a category that says more than the phrase does not become the
+    # phrase just because the extra word sits next to a dash.
+    assert not is_residential_complaint({"complaint_category": "(Car rental)"})
+    assert not is_residential_complaint({"entered_business_name": "Rita's Car Rentals (Adams Morgan)"})
+    assert not is_residential_complaint({"complaint_category": "Rent control -- 2026 backlog"})

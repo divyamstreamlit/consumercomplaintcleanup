@@ -1,6 +1,7 @@
 """Business-name normalization and fuzzy matching against the DC business registry."""
 
 import re
+import string
 import unicodedata
 from dataclasses import dataclass
 from typing import NamedTuple
@@ -111,6 +112,45 @@ def normalize_name(raw: str) -> str:
     text = re.sub(r"[,#/]", " ", text)
     text = re.sub(r"\s+", " ", text)
     return text.strip()
+
+
+# Punctuation that means nothing at a token's edge. normalize_name fuses "."
+# and collapses "," "#" "/", but leaves brackets, quotes and dashes in place,
+# so a word written as an aside keeps its bracket glued on. Interior
+# punctuation is deliberately absent from the stripping below: "T-MOBILE" has
+# to survive as one token, not become "T" and "MOBILE".
+_EDGE_PUNCTUATION = string.punctuation + "\u2018\u2019\u201c\u201d\u2013\u2014\u2026\u00ab\u00bb"
+
+
+def name_tokens(raw: str) -> list[str]:
+    """Tokenize `raw` for exact set-membership tests against a fixed vocabulary.
+
+    A vocabulary test asks whether a name contains one of a handful of listed
+    words, and it asks that by string equality against `.split()` output. Edge
+    punctuation defeats that equality silently. Measured: "C.B. Thornton Realty
+    (my landlord)" normalizes to "CB THORNTON REALTY (MY LANDLORD)", whose last
+    token is "LANDLORD)" -- not "LANDLORD", so the intersection with
+    RESIDENTIAL_RENTAL_WORDS comes back empty and the guard reports False. The
+    same complaint written "C.B. Thornton Realty, my landlord" reports True,
+    because normalize_name does collapse the comma. A parenthesized aside is a
+    natural way to write "my landlord", so the two spellings must not disagree.
+
+    Tokens that are punctuation and nothing else drop out entirely; they can
+    never equal a vocabulary word, and keeping them would only pad the set.
+
+    Not a replacement for `normalize_name(...).split()` everywhere. The
+    registry token index (token_document_frequency, token_name_index) and the
+    query side that joins against it must tokenize identically or the join
+    stops meeting, and those callers count and intersect tokens rather than
+    testing them against a curated list. This function serves the vocabulary
+    tests only.
+    """
+    tokens = []
+    for token in normalize_name(raw).split():
+        token = token.strip(_EDGE_PUNCTUATION)
+        if token:
+            tokens.append(token)
+    return tokens
 
 
 def fuzzy_match(
@@ -394,5 +434,12 @@ def names_residential_rental(name: str) -> bool:
     correct registry answer, so the neighbour is guaranteed wrong rather than
     merely unproven. The floor now reads `not address_lead OR
     names_residential_rental(...)`. Nothing about this predicate changed.
+
+    Tokenized by `name_tokens`, not by `normalize_name(...).split()`. The
+    vocabulary is matched by string equality, and edge punctuation used to
+    break that equality without leaving a trace: "(my landlord)" produced the
+    token "LANDLORD)" and the predicate answered False, while the same phrase
+    written with a comma answered True. The word list is unchanged; only the
+    tokenization the list is matched against is.
     """
-    return bool(RESIDENTIAL_RENTAL_WORDS & set(normalize_name(name).split()))
+    return bool(RESIDENTIAL_RENTAL_WORDS & set(name_tokens(name)))

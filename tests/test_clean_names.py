@@ -8,6 +8,7 @@ from src.clean_names import (
     is_distinctive_phrase,
     is_sole_brand_phrase,
     is_generic_token,
+    name_tokens,
     names_residential_rental,
     normalize_name,
     token_document_frequency,
@@ -421,3 +422,36 @@ def test_names_residential_rental_declines_an_ordinary_business():
     assert not names_residential_rental("CVS 1333")
     assert not names_residential_rental("asdfkjh qwerty enterprise")
     assert not names_residential_rental("")
+
+
+def test_names_residential_rental_reads_a_parenthesized_aside():
+    # The bug this pins: normalize_name collapses "," but not "(", so the two
+    # natural ways to append "my landlord" used to disagree. The parenthesized
+    # spelling tokenized to "LANDLORD)", missed RESIDENTIAL_RENTAL_WORDS by one
+    # character, and reported False -- silently, since a False here is
+    # indistinguishable from a name that simply says nothing residential.
+    assert names_residential_rental("C.B. Thornton Realty (my landlord)") is True
+    assert names_residential_rental("C.B. Thornton Realty, my landlord") is True
+
+
+def test_names_residential_rental_reads_other_edge_punctuation():
+    # Parentheses are not special; every bracket, quote, dash and terminator
+    # that can end up glued to a word is stripped from a token's edges.
+    assert names_residential_rental("[Apartments] on Georgia Ave")
+    assert names_residential_rental("Foo Realty -- my landlord!")
+    assert names_residential_rental("Dispute with my 'landlord'")
+    assert names_residential_rental('The "sublet" arrangement')
+    assert names_residential_rental("Building manager/landlord; unresponsive")
+    assert names_residential_rental("Rowhouse \u2014 tenants \u2014 no heat")
+
+
+def test_name_tokens_strips_only_the_edges():
+    # Interior punctuation is load-bearing and stays: splitting "T-MOBILE"
+    # would hand the vocabulary tests two tokens the typed name never had.
+    assert name_tokens("T-Mobile Leasing") == ["T-MOBILE", "LEASING"]
+    assert name_tokens("Rita's Car Rentals") == ["RITA'S", "CAR", "RENTALS"]
+    # A token that is punctuation and nothing else can never equal a
+    # vocabulary word, so it drops out rather than padding the set.
+    assert name_tokens("Foo -- Bar") == ["FOO", "BAR"]
+    assert name_tokens("") == []
+    assert name_tokens(None) == []
