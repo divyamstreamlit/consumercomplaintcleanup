@@ -96,7 +96,17 @@ def build_variants(key: str) -> tuple[dict[str, str], dict[str, str]]:
         "unit_comma_apt": f"{base}, Apt 304",
         "unit_hash": f"{base} #304",
         "unit_word": f"{base} Unit 304",
+        # One typing habit, seven shapes. The probe measured only the first of
+        # them until 2026-09-12 and so under-reported the defect: the bare
+        # form, the two punctuated forms, the spelled-out quadrant and the
+        # lettered unit all lose the quadrant the same way. They are separate
+        # rows because a fix can reach some and miss others -- the letter
+        # suffix in particular is a different rule from the digits.
         "unit_glued_to_quadrant": f"{base}304",
+        "unit_glued_hyphen": f"{base}-304",
+        "unit_glued_period": f"{base}.304",
+        "unit_glued_spelled_quadrant": f"{stem_titled} {_SPELLED_QUADRANT[quadrant]}304",
+        "unit_glued_letter_suffix": f"{base}304B",
         "quadrant_spelled_out": f"{stem_titled} {_SPELLED_QUADRANT[quadrant]}",
         "city_state_zip_appended": f"{base}, Washington, DC 20020",
         "trailing_period": f"{base}.",

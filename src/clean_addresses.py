@@ -555,6 +555,30 @@ def normalize_whitespace_punctuation(raw: str) -> str:
     return text.strip()
 
 
+# A DC quadrant welded to a unit number is a typing habit, not a token:
+# "2835 Gainesville St SE304". usaddress reads the whole of "SE304" as an
+# OccupancyIdentifier, the post-directional comes back empty, and every
+# consumer downstream loses the quadrant -- the residential lane found the
+# right building for 4 of 3,000 such addresses before this split existed.
+#
+# Single letters are deliberately absent from the alternation. "1245 4TH ST
+# SW E808" is a real registry shape where E808 is a building wing and the
+# quadrant is already correct; 21 registry rows look like that. Only digits
+# make the split safe -- no DC street name carries one here, so "NE304" is
+# unambiguous where "NEB" is indistinguishable from the start of "NEW".
+_GLUED_QUADRANT_UNIT = re.compile(
+    r"(?<![A-Za-z0-9])(NE|NW|SE|SW|NORTHEAST|NORTHWEST|SOUTHEAST|SOUTHWEST)[.\-]?(?=\d)",
+    re.IGNORECASE,
+)
+
+
+def split_glued_quadrant_unit(text: str) -> str:
+    """Separate a DC quadrant from a unit number welded onto it."""
+    if not isinstance(text, str):
+        return ""  # matches normalize_whitespace_punctuation on None/NaN
+    return _GLUED_QUADRANT_UNIT.sub(lambda m: m.group(1) + " ", text)
+
+
 def _abbreviate(token: str, table: dict) -> str:
     return table.get(token.upper(), token)
 
@@ -586,6 +610,10 @@ def parse_address(raw: str) -> dict:
     cleaned = normalize_whitespace_punctuation(raw)
     if not cleaned:
         return {"UNPARSED": "", "error": "empty_input"}
+    # Before tagging, not inside normalize_whitespace_punctuation: that helper
+    # also keys the API cache (src/api_resolve.py) and the BBL reference build
+    # (scripts/build_reference_from_bbl.py), and neither should move for this.
+    cleaned = split_glued_quadrant_unit(cleaned)
     cleaned = _strip_cross_street_clause(cleaned) or cleaned
 
     try:

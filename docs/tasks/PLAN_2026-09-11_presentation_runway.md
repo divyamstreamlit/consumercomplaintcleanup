@@ -147,6 +147,21 @@ building wing and the quadrant is already right, so single letters must be
 excluded from the rewrite.
 **Gate:** pytest floor + Tier A 201/201 + per-row diff + re-run the probe.
 
+**Built 2026-09-12. Done — see `EVAL.md` scoreboard row 62.**
+`split_glued_quadrant_unit` in `src/clean_addresses.py`, called from
+`parse_address` alone. The gate ran in full: pytest **643 passed** (floor
+raised 629 → 643), Tier A **201/201**, and the per-row diff over all 201 rows
+**was run and was empty**. On the probe, all five glued variants moved from
+**4 / 0.1%** to **2,999 / 100.0%** (the letter-suffix form 2,996 / 99.9%),
+with safety unmoved at 4 / 0 / 0.
+
+Two things the build learned that the scoping did not know. The residual
+misses are **parity misses, not split failures** — the glued form produces the
+same key as its already-separated twin in every case, so what is left belongs
+to P2. And §9's probe recipe was **wrong**: it measured the main checkout's
+code and reported the baseline back unchanged, which made the fix look inert.
+The corrected recipe and the trap are recorded in the task file.
+
 ### P2 — a spelled-out street type eats a single-letter street name. 99.1%.
 
 **MEASURED.** `parse_address("70 N Street SE")` puts `N` in
@@ -266,6 +281,10 @@ probe re-run with P1's rule patched in leaves `quadrant_dropped` at exactly 4
 query-side normalisation can reach, so P5 keeps its full scope and must be
 fixed on the build side. The instruction to verify rather than assume is what
 caught this.
+
+**Confirmed again 2026-09-12, this time against shipped code rather than a
+prototype.** With P1 built and the probe re-run, `quadrant_dropped` is still
+exactly 4. P5 is untouched by P1 and keeps its full scope.
 
 ### P6 — source data quality, not code
 

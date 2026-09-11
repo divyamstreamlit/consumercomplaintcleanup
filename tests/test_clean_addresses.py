@@ -8,6 +8,7 @@ from src.clean_addresses import (
     is_single_transposition,
     ocr_repair_ordinal_street,
     parse_address,
+    split_glued_quadrant_unit,
     standardize_address,
 )
 
@@ -578,3 +579,109 @@ def test_names_street_without_number_refuses_an_address_naming_no_street():
     # "half an address" would erase the distinction the predicate exists for.
     for address in ["", "Washington DC", "Southwest DC", "Online Purchase / No Physical Premise"]:
         assert not names_street_without_number(address), address
+
+
+# --- glued quadrant/unit (P1) -------------------------------------------------
+# "2835 Gainesville St SE304" is one typing habit with several shapes. Every
+# shape below used to hand usaddress a single OccupancyIdentifier token, which
+# emptied StreetNamePostDirectional and dropped the quadrant from the key.
+
+
+def test_split_glued_quadrant_unit_separates_every_failing_shape():
+    for typed, expected in [
+        ("2835 Gainesville St SE304", "2835 Gainesville St SE 304"),
+        ("2835 Gainesville St SE-304", "2835 Gainesville St SE 304"),
+        ("2835 Gainesville St SE.304", "2835 Gainesville St SE 304"),
+        ("2835 Gainesville St SE304B", "2835 Gainesville St SE 304B"),
+        ("2835 Gainesville St NW1", "2835 Gainesville St NW 1"),
+        ("2835 Gainesville St NE12", "2835 Gainesville St NE 12"),
+        ("2835 Gainesville St SW7", "2835 Gainesville St SW 7"),
+    ]:
+        assert split_glued_quadrant_unit(typed) == expected, typed
+
+
+def test_parse_address_keeps_the_quadrant_through_a_glued_unit():
+    # The point of the split: the post-directional has to survive tagging.
+    for typed in [
+        "2835 Gainesville St SE304",
+        "2835 Gainesville St SE-304",
+        "2835 Gainesville St SE.304",
+        "2835 Gainesville St SE304B",
+        "2835 Gainesville St SE304, Washington DC 20020",
+    ]:
+        parsed = parse_address(typed)
+        assert parsed.get("StreetNamePostDirectional") == "SE", (typed, parsed)
+
+
+def test_split_glued_quadrant_unit_handles_a_spelled_out_quadrant():
+    assert (
+        split_glued_quadrant_unit("2835 Gainesville St Southeast304")
+        == "2835 Gainesville St Southeast 304"
+    )
+    assert parse_address("2835 Gainesville St Southeast304")["StreetNamePostDirectional"] == (
+        "Southeast"
+    )
+
+
+def test_split_glued_quadrant_unit_is_case_insensitive_and_preserves_case():
+    # Matched case-insensitively, but the complainant's own casing is returned
+    # -- standardize_address upper-cases later and nothing here should pre-empt it.
+    assert split_glued_quadrant_unit("2835 gainesville st se304") == (
+        "2835 gainesville st se 304"
+    )
+    assert split_glued_quadrant_unit("2835 Gainesville St Se304") == (
+        "2835 Gainesville St Se 304"
+    )
+
+
+def test_split_glued_quadrant_unit_leaves_a_lettered_unit_alone():
+    # MEASURED: 21 rows of dc_businesses.csv carry a single letter followed by
+    # digits, where the letter is a building wing and the quadrant is already
+    # correct. Splitting there would invent a directional the address lacks.
+    for address in [
+        "1245 4TH ST SW E808",
+        "70 N ST SE N301",
+        "3003 VAN NESS ST NW APT S616",
+        "530 N ST SW S408",
+        "1301 DELAWARE AVE SW UNIT N118",
+        "800 4TH ST SW N723",
+    ]:
+        assert split_glued_quadrant_unit(address) == address, address
+
+
+def test_split_glued_quadrant_unit_leaves_new_jersey_and_new_york_alone():
+    # The NEW guard. 471 registry rows begin a token with a quadrant pair
+    # followed by a letter, and every one of them is a street name -- which is
+    # why the rule keys on digits and the glued-letter shape stays out of scope.
+    for address in [
+        "1818 NEW YORK AVENUE NE, Suite 208A",
+        "810 NEW JERSEY AVENUE NW",
+        "1300 NEW HAMPSHIRE AVE NW",
+        "400 SEWARD SQ SE",
+        "2835 Gainesville St SEB",
+    ]:
+        assert split_glued_quadrant_unit(address) == address, address
+
+
+def test_split_glued_quadrant_unit_leaves_separated_forms_alone():
+    for address in [
+        "2835 Gainesville St SE 304",
+        "2835 Gainesville St SE #304",
+        "2835 Gainesville St SE, 304",
+        "2835 Gainesville St SE Apt 304",
+        "1000 14th Street NW, Apt 301",
+    ]:
+        assert split_glued_quadrant_unit(address) == address, address
+
+
+def test_split_glued_quadrant_unit_does_not_split_inside_a_word():
+    # The look-behind earns its place here: a quadrant glued to a unit is a
+    # token boundary, but the same two letters inside a longer token are not.
+    assert split_glued_quadrant_unit("100 ROUTE50 NW") == "100 ROUTE50 NW"
+    assert split_glued_quadrant_unit("100 ANNE304 ST NW") == "100 ANNE304 ST NW"
+
+
+def test_split_glued_quadrant_unit_empty_input():
+    assert split_glued_quadrant_unit(None) == ""
+    assert split_glued_quadrant_unit(12345) == ""
+    assert split_glued_quadrant_unit("") == ""

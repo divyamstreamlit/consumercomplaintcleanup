@@ -239,3 +239,66 @@ def test_residential_routing_survives_edge_punctuation():
     assert not is_residential_complaint({"complaint_category": "(Car rental)"})
     assert not is_residential_complaint({"entered_business_name": "Rita's Car Rentals (Adams Morgan)"})
     assert not is_residential_complaint({"complaint_category": "Rent control -- 2026 backlog"})
+
+
+# --- glued quadrant/unit (P1) -------------------------------------------------
+
+
+def test_property_address_key_survives_a_glued_unit_number():
+    # Before the split, every one of these keyed to "2835 GAINESVILLE ST" --
+    # quadrant gone, and 4 of 3,000 probed real addresses found their building.
+    for typed in [
+        "2835 Gainesville St SE304",
+        "2835 Gainesville St SE-304",
+        "2835 Gainesville St SE.304",
+        "2835 Gainesville St SE304B",
+        "2835 Gainesville St Southeast304",
+        "2835 Gainesville St se304",
+        "2835 Gainesville St SE304, Washington DC 20020",
+    ]:
+        assert property_address_key(typed) == "2835 GAINESVILLE ST SE", typed
+
+
+def test_property_address_key_recovers_a_lettered_street_with_a_glued_unit():
+    # "70 N St SE304" keyed to the empty string: the single-letter street name
+    # and the glued quadrant defeated the parse together, so the failure was
+    # total rather than degraded. The quadrant has to come back with the key.
+    key = property_address_key("70 N St SE304")
+    assert key, "a glued unit on a lettered street must not empty the key"
+    assert key.endswith(" SE"), key
+
+
+def test_property_address_key_agrees_with_the_separated_twin():
+    # A fix that produced a different-but-non-empty key would still miss: the
+    # glued form must land on the key the separated form already produces.
+    for glued, separated in [
+        ("2835 Gainesville St SE304", "2835 Gainesville St SE Apt 304"),
+        ("1000 14th Street NW301", "1000 14th Street NW, Apt 301"),
+        ("1000 14th St SW9", "1000 14th St SW, Unit 9"),
+    ]:
+        assert property_address_key(glued) == property_address_key(separated), glued
+
+
+def test_property_address_key_still_refuses_to_invent_a_quadrant():
+    # The split must not become a way to manufacture a directional. An address
+    # typed with no quadrant at all still keys without one, which is what keeps
+    # an NW complaint from matching a same-name SE street.
+    assert property_address_key("2835 Gainesville St") == "2835 GAINESVILLE ST"
+    assert property_address_key("2835 Gainesville St Apt 304") == "2835 GAINESVILLE ST"
+
+
+def test_property_address_key_glued_form_reaches_parity_on_hard_stems():
+    # The contract is parity, not perfection. These four stems still key badly
+    # with an alphanumeric unit -- a lettered street name (P2) or a doubled
+    # street type defeats the parse, and "510 E St SE 304B" keys to "" whether
+    # the unit was typed glued or separated. MEASURED 2026-09-12: the split's
+    # job is to make the glued form indistinguishable from the separated one,
+    # and it does that here too. What remains is a defect in the separated
+    # path, and it is not P1's to fix.
+    for stem in [
+        "510 E St SE",
+        "1609 T SE",
+        "1020 3RD St St SE",
+        "1108 Holbrook St Northeast NE",
+    ]:
+        assert property_address_key(f"{stem}304B") == property_address_key(f"{stem} 304B"), stem

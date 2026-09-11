@@ -282,14 +282,34 @@ say that it was run and was empty.
 
 **Re-run the probe.** The residential sources are gitignored and live **only
 in the main checkout**, so the probe cannot run from this worktree directly.
-Run the worktree's code against the main checkout's data:
+Stay in the worktree and point `--sources` at the main checkout's data:
 
 ```bash
-cd /Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project && PYTHONPATH=/Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/.claude/worktrees/charming-villani-ce18f8 .venv/bin/python .claude/worktrees/charming-villani-ce18f8/scripts/probe_residential_coverage.py --sample 3000 --seed 11
+cd /Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/.claude/worktrees/charming-villani-ce18f8 && PYTHONPATH=. /Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/.venv/bin/python scripts/probe_residential_coverage.py --sample 3000 --seed 11 --sources /Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/data/reference/dc_residential_relationships.csv.gz /Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/data/reference/dc_rentregistry_relationships.csv.gz
 ```
 
-Verified working on 2026-09-11. Same sample and same seed as the baseline, or
-the two runs are not comparable.
+Same sample and same seed as the baseline, or the two runs are not comparable.
+
+### Correction 2026-09-12 — the recipe above replaces a wrong one
+
+This section previously said to `cd` to the **main checkout** and pass
+`PYTHONPATH=<worktree>`. That command runs, prints a full report, and measures
+**the wrong code**. `scripts/probe_residential_coverage.py` line 46 does
+`sys.path.insert(0, ".")`, which puts the *current directory* ahead of
+`PYTHONPATH`, so `src.residential` and `src.clean_addresses` both resolve to
+the main checkout's copies. MEASURED: under that invocation
+`src.clean_addresses.__file__` is the main checkout's file and
+`hasattr(ca, "split_glued_quadrant_unit")` is `False`.
+
+The failure mode is the dangerous one — a green-looking run that silently
+reports the baseline back to you. The first post-fix probe run of this task
+produced an unchanged table for exactly this reason, and the change looked
+inert until the import was checked. Direction of the fix: run **from the
+worktree**, and move the data to the command rather than the code to the data.
+
+Note also that zsh does not word-split an unquoted `$VAR`, so a shell variable
+holding both source paths arrives as one argument. Pass the two paths
+literally, as above.
 
 **Scoreboard row.** Rule 1. Append row 62 to `EVAL.md` with the Tier A cells,
 the per-row diff result, the probe's before/after on the glued variant, and
