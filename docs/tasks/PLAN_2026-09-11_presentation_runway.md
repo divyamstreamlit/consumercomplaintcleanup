@@ -10,7 +10,9 @@ Three tasks were named for this runway: flesh out and test residential
 handling, refactor the codebase, and build enough fluency in the text to
 present the tool's features. They are sequenced below in that order, because
 the third describes whatever the first two produce — the same reasoning
-`ROADMAP.md` item 7 already applies to the outward-facing writeup.
+`ROADMAP.md` item 7 already applies to the outward-facing writeup. **§1
+revises that weighting** — the attendee list arrived after the tasks were set,
+and it moves the refactor down and the demo-robustness fixes up.
 
 ---
 
@@ -29,7 +31,49 @@ says so.
 
 ---
 
-## 1. What the probe found
+## 1. The room, and what it changes
+
+**Present:** the sponsor's office, plus the **COO of OAG** and the **Head of
+IT**. That was not known when the three tasks were set, and it changes the
+weighting of all three.
+
+The script stays the centrepiece — a working tool beats a talk about a tool,
+and the sponsor's ask is already stated in her own words in `README.md`.
+But neither of those two people decides anything on the strength of the
+matching algorithm. Each arrives carrying one question:
+
+| who | what they actually need answered |
+|---|---|
+| **COO** | How much staff time does this save, what happens when it is wrong, and who is accountable for that? |
+| **Head of IT** | What does it depend on, what data does it touch, and who maintains it after the contract ends? |
+
+Neither question is answered by a feature tour. Both are answered by
+properties the tool already has — so this is a change of narration, not a
+change of material, and it needs no separate strategy deck. §6 lists the
+answers with the file and line that back each one.
+
+**Three consequences, and they pull the same way.**
+
+1. **P1, P2 and P4 get more important, not less.** They are exactly the
+   "someone in the room types an address and it fails" cases. If the Head of
+   IT types their own apartment with the unit glued on — `SE304` — the lookup
+   fails 99.9% of the time. That is now a meeting risk, not a backlog item.
+2. **The refactor gets less important.** Neither of them will read 7,541
+   lines in an hour. A dependency list and a data-flow picture serve IT far
+   better than cleaner internals. It drops below the demo-robustness fixes and
+   below the writeup, and it is the first thing cut if Monday gets tight.
+3. **The tenant limitation must be said out loud, unprompted, early.** The
+   storefront registry excludes 36,999 residential and transient housing
+   licences — 54% of DC's active business licences — so tenant complaints do
+   not resolve there and the residential lane is lead-only by design.
+   `ROADMAP.md` item 3 already requires the writeup to name this. With a COO
+   in the room it stops being a principle and becomes self-protection: a limit
+   named first reads as rigour, and the same limit discovered later by IT
+   retroactively discredits everything shown beside it.
+
+---
+
+## 2. What the probe found
 
 `scripts/probe_residential_coverage.py` (new, this session) samples real DC
 property addresses out of the residential index, retypes each one the way a
@@ -69,7 +113,7 @@ hole. That asymmetry is the whole story of this plan.
 
 ---
 
-## 2. Issues fished out, ranked by what they cost
+## 3. Issues fished out, ranked by what they cost
 
 ### P1 — a glued unit number destroys the quadrant. 0.1% recall.
 
@@ -228,7 +272,13 @@ Say it out loud in the presentation instead — the lane is lead-only by design.
 
 ---
 
-## 3. Task 2 — the refactor, narrow and behaviour-preserving
+## 4. Task 2 — the refactor, narrow and behaviour-preserving
+
+**Demoted 2026-09-11 by §1.** Neither the COO nor the Head of IT will read
+7,541 lines in an hour, and nothing in this section is visible from the room.
+It now sits below the P1/P2/P4 fixes and below the writeup, and it is the first
+thing cut if Monday runs short. What follows is the shape it takes *if* there
+is room for it, not a commitment to spend days on it.
 
 Chosen scope: split the oversized modules along seams that already exist,
 remove dead code, fix stale comments. No package reorganisation, no import
@@ -262,10 +312,17 @@ parsing and relations (464–992), colocation and resolution (993–1581).
 
 ---
 
-## 4. Task 3 — fluency
+## 5. Task 3 — fluency
 
 The deliverable is a document to speak from, not a slide deck and not a README
-rewrite. It needs to carry, in the order the audience will ask:
+rewrite. Given §1 it has two audiences beyond the sponsor, and the fastest way
+to serve them is to narrate the same demo through their questions rather than
+to add sections for them — §6 holds those answers. Alongside them, one artifact
+IT will genuinely use: a single page showing what goes in, what comes out, what
+is stored, and what is contacted. Nothing in this project has that picture in
+one place today.
+
+The spoken document needs to carry, in the order the audience will ask:
 
 - **the sponsor's problem, in her words** — `README.md` already quotes it, and
   `ROADMAP.md` is explicit that the demo should lead with uniformity rather
@@ -286,7 +343,42 @@ real complaint data.
 
 ---
 
-## 5. Delegated work — the tenant complaint corpus
+## 6. Questions they will ask, and the answers
+
+Every answer below was **verified against the code on 2026-09-11**, not taken
+from `README.md`. Docs drift; the file and line are given so each one can be
+re-checked before the 17th.
+
+### For the Head of IT
+
+| question | answer | verified at |
+|---|---|---|
+| Where does our data go? | Nowhere. The default mode is fully local and offline. Nothing leaves the machine unless `--use-foursquare` is explicitly passed on the command line. | `src/pipeline.py:1021`, `:1043` |
+| What if we never pass that flag? | Then no external service is contacted at all, and no API key is needed. Both fallbacks — the local semantic search and the Foursquare lookup — are opt-in flags, off by default. | `src/pipeline.py:1016`, `:1021` |
+| What does it depend on? | Six packages: `rapidfuzz`, `usaddress`, `pandas`, `pytest`, `streamlit`, `requests`. Python 3.10+. No machine-learning stack in the default install — the embedding layer imports `sentence_transformers` lazily, inside a guarded check, and is not in `requirements.txt`. | `requirements.txt`, `src/embedding_resolve.py:122` |
+| Can it touch our case records? | No. It reads a spreadsheet and returns a copy with columns added. `result = complaints_df.copy()` — every original column is preserved untouched. | `src/pipeline.py:636` |
+| Is it running on real complaint data? | Not in this version. Every evaluation set is synthetic. | `data/synthetic/`, `README.md` Data Handling |
+| Where does the reference list come from? | Public DC government downloads: DLCP Basic Business Licenses for the 18,048-row storefront registry, and DLCP BBL plus the DHCD Rent Registry for the residential lane. | `data/reference/SOURCE.md`, `RESIDENTIAL_SOURCE.md` |
+| Who maintains it? | Open question and a fair one — have an answer ready. The repo carries a governance file (`AGENTS.md`), a code map (`docs/CODEMAP.md`), 629 tests, and a pre-push gate that blocks a regression. That is the handover surface. |  |
+
+### For the COO
+
+| question | answer | verified at |
+|---|---|---|
+| Can it corrupt a record? | No. It never overwrites an entry. It adds a suggested name, a suggested address and a confidence flag; a person decides. | `src/pipeline.py:636-649` |
+| Can it invent a business that does not exist? | No. Every `entity_id` it returns comes from the registry. Even the external API path cannot mint one — a Foursquare hit becomes an `entity_id` only if it independently re-matches a real `dc_businesses.csv` row, and that path is capped at `MEDIUM` confidence and never `HIGH`. | `src/api_resolve.py:1-14`, `:181`, `:215` |
+| What happens when it is wrong? | It is built to flag uncertainty rather than hide it. Four flags: `HIGH` safe to accept in bulk, `MEDIUM` a quick glance, `REVIEW` a human decides, `NO_MATCH` left alone. The design bias is toward admitting "no match" over asserting a wrong one. | `src/clean_names.py:390-403` |
+| How do you know it works? | A frozen regression suite of 201 labelled rows, currently **201/201**, plus 629 tests, both enforced by a pre-push gate. Every change is recorded per row, not by headline total — 62 scoreboard entries so far. | `EVAL.md`, `.githooks/pre-push` |
+| How much time does it save? | **Do not quote a number.** A fabricated "Est. Review Hours Saved" statistic was built into the reviewer app and removed on 2026-07-27 precisely because it had no measured basis. Say what is measured — the share of rows that resolve without a human — and say the time saving has not been measured yet. | `ROADMAP.md` item 5 |
+| Does it work for tenant complaints? | Not through the storefront matcher, and say so first. See §1, consequence 3. The residential lane finds the building and surfaces the parties on record there; it does not name a responsible party and does not resolve the case. |  |
+
+**The one number not to invent.** This project has already had a fabricated
+statistic removed from its own UI once. With a COO present, an unmeasured
+efficiency claim is the single highest-cost mistake available in the room.
+
+---
+
+## 7. Delegated work — the tenant complaint corpus
 
 Approved in principle this session, to run as a **separate well-briefed
 subagent on sonnet/low**, scheduled for **day 4** — after the P1/P2 fixes
@@ -320,16 +412,16 @@ pre-push gate.
 
 ---
 
-## 6. Day by day
+## 8. Day by day
 
 | day | work | gate at end of day |
 |---|---|---|
 | **Thu 11** *(part)* | This plan. Probe landed and run. Baseline recorded. | pytest 629, Tier A 201/201 |
 | **Fri 12** | **P1** — glued-unit normalisation. Tests. Re-run probe. | full gate + probe before/after |
-| **Sat 13** | **P3 decision** by per-row diff, then **P2**. Then **P4/P5** if the day holds. | full gate + per-row Tier A diff |
-| **Sun 14** | Subagent writes the tenant corpus (sonnet/low). In parallel: **refactor 1**, extract from `process_complaints`. | full gate per extraction |
-| **Mon 15** | **Refactor 2**, `disambiguate.py` split. Scoreboard row. **Code freeze 18:00.** | full gate, branch merged to `main` |
-| **Tue 16** | Presentation material only. Dry run end to end on a real file. | no code changes |
+| **Sat 13** | **P3 decision** by per-row diff, then **P2**. Verify the residential lane runs live from the main checkout. | full gate + per-row Tier A diff |
+| **Sun 14** | **P4/P5**. Subagent writes the tenant corpus (sonnet/low) in parallel. Assemble the demo file and **pre-test every input to be typed live**. | full gate + probe re-run |
+| **Mon 15** | §6 Q&A sheet finalised. Data-flow page for IT. Scoreboard row. **Refactor only if everything above is green.** **Code freeze 18:00.** | full gate, branch merged to `main` |
+| **Tue 16** | Rehearsal only. Full dry run twice, including the failure cases. | no code changes |
 | **Wed 17** | Present, 2–3pm. | — |
 
 **The code freeze on Monday is the most important line in this table.**
@@ -339,19 +431,21 @@ this project is comfortable taking and has taken before.
 
 ---
 
-## 7. Risks and stop rules
+## 9. Risks and stop rules
 
 | risk | stop rule |
 |---|---|
 | A `parse_address` fix moves a Tier A row | Revert to the lane-local fix. Record the shared fix as a follow-up. Do not spend Sunday debugging it. |
 | The refactor breaks an import late | Every extraction is its own commit; revert the commit, not the day. |
 | The demo needs the residential lane live | Both source exports exist in the main checkout but are gitignored and absent from the worktree. **Verify the app runs the residential lane from the main checkout by Saturday**, not on the 16th. |
+| **A live input fails in front of IT** | Pre-test every input on Sunday and keep a captured run as backup. The probe names which typing styles break; do not discover them in the room. |
+| **An unmeasured efficiency claim** | See §6. Quote no time saving. This project removed a fabricated one from its own UI in July. |
 | Scope creep into P7 (party ranking) | It is named as a limitation in the writeup. It is not built. |
 | Rule 1 | Any session that changes `src/` appends a scoreboard row. Do not let this pile up to Monday. |
 
 ---
 
-## 8. Explicitly not in scope
+## 10. Explicitly not in scope
 
 - **ROADMAP item 3** — rebuilding the storefront registry with rental housing.
   Dropped 2026-08-15; nothing here reopens it.
@@ -365,3 +459,20 @@ this project is comfortable taking and has taken before.
   `disambiguate_by_address` has assigned an entity. Open, unbuilt, recorded in
   `TASK_TENANT1` §7.
 - **The 35 unparseable source addresses** (P6). Counted, named, not fixed.
+
+---
+
+## 11. Revision note
+
+**Revised 2026-09-11, same session, after the attendee list arrived.** The
+original plan was written for a demo to the sponsor's office. Learning that the
+**COO of OAG** and the **Head of IT** would attend changed the weighting of all
+three tasks, so §1 and §6 were added and §4, §5, §8 and §9 were amended in
+place rather than appended to — this document was hours old and had been read
+by nobody but its owner, so the catalogue's Class II append-a-correction idiom
+did not apply yet. It applies from here: **once this plan has been worked
+against, revise it by appending a dated note rather than by rewriting a day
+that has already happened.**
+
+Every answer in §6 was verified against the code on 2026-09-11, with the file
+and line recorded, rather than carried over from `README.md`.
