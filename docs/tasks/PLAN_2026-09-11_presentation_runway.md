@@ -137,6 +137,14 @@ Both separator forms already work: `"SE #304"` and `"SE, Apt 304"` are both
 **Scope:** normalise a glued quadrant+digits token before parsing. `SE304` is
 never a legitimate DC street token, so the rewrite is unambiguous.
 **Risk:** low, and see P3 for the lane question.
+
+**Scoped in full 2026-09-11:** `docs/tasks/TASK_P1_glued_quadrant_normalisation.md`.
+Two findings there change this entry. The failure is a family of **seven**
+shapes, not one — `SE-304`, `SE.304`, `SE304B`, `Southeast304` and the
+lowercased form all fail the same way, so the probe under-reports it. And the
+obvious rule is unsafe: 21 registry rows read `SW E808`, where the letter is a
+building wing and the quadrant is already right, so single letters must be
+excluded from the rewrite.
 **Gate:** pytest floor + Tier A 201/201 + per-row diff + re-run the probe.
 
 ### P2 — a spelled-out street type eats a single-letter street name. 99.1%.
@@ -251,6 +259,13 @@ properties are the entire cause of the 0.1% `quadrant_dropped` safety leak: a
 quadrant-less query matches a quadrant-less key. P1's normalisation fixes most
 of them for free. **Verify the leak goes to 0.0% after P1 rather than assuming
 it.**
+
+**Correction, 2026-09-11.** Verified, and the hypothesis above is wrong. The
+probe re-run with P1's rule patched in leaves `quadrant_dropped` at exactly 4
+— unmoved. The cause is nine keys stored without a quadrant, which no
+query-side normalisation can reach, so P5 keeps its full scope and must be
+fixed on the build side. The instruction to verify rather than assume is what
+caught this.
 
 ### P6 — source data quality, not code
 
