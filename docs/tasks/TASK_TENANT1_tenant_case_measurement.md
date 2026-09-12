@@ -332,6 +332,25 @@ scope per §11: fixing the doc_freq-distinctiveness gap in
 address-assisted path. All three are real, measured, narrow findings; none
 is a `src/` change made here.
 
+**Update appended 2026-09-07 (this section is left readable rather than
+rewritten, per the catalogue's Class II idiom).** The second of those three —
+the `names_residential_rental` parenthesis-token gap — **was built the same
+day as scoreboard row 62**, at the owner's request and as its own scoped task.
+`src/clean_names.py` gained a `name_tokens()` that strips punctuation from a
+token's edges before the vocabulary set is intersected, and the guard plus the
+declared-phrase test in `src/residential.py` are its two callers. Tier A stays
+201/201 with **0 of 201 rows changing decision per-row**, because the gap is
+latent on every corpus that exists: 0 of 4,509 name values across
+`data/synthetic/` and `data/eval/` and 0 of 18,048 registry names change the
+predicate. Measured on this task's own corpus instead, re-phrasing each row's
+comma aside as the parenthetical it deliberately avoided, the guard goes from
+firing on 4 of 24 rows to 18 of 24, and **13 rows change decision `REVIEW` ->
+`NO_MATCH`**. The other two findings in this paragraph remain open and
+unbuilt; in particular **§2's account of T015 is unchanged** — the guard is
+still gated on `entity_id is None and confidence == "REVIEW"` and is still
+structurally unreachable once `disambiguate_by_address` has assigned an
+entity, which is the defect that row and the tokenizer never touched.
+
 ## 8. Scoreboard row — APPENDED 2026-09-07 as row 60
 
 Appended on the owner's instruction ("append the scoreboard rows"). The row as

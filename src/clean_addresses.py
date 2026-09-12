@@ -544,6 +544,124 @@ def _recover_lettered_street(tokens: list) -> dict:
     return _merge_tagged(repaired)
 
 
+# usaddress reads a single-letter DC street as a pre-directional whenever a
+# spelled-out street type follows it: "70 N Street SE" comes back as
+# pre-directional "N" with StreetName "Street", and "3533 W Place NW" the same
+# way. Both consumers of a parse -- property_address_key and
+# standardize_address -- read StreetName and StreetNamePostType and ignore the
+# pre-directional slot, so the street's real name is deleted and the key keeps
+# the word "STREET" as if that were a street name. 11 of the index's 24,485
+# spellable keys retype into this shape (MEASURED 2026-09-12).
+#
+# The signature is unambiguous and does not need the letter to be a compass
+# point to be safe: no DC street is named "Street" or "Place", so a type word
+# sitting in StreetName with an empty StreetNamePostType is always a mistag.
+# _STREET_TYPE_WORDS above already holds every spelled and abbreviated form.
+
+
+def _recover_predirectional_street_name(parsed: dict) -> dict:
+    """Shift a street name back out of the pre-directional slot.
+
+    Returns the repaired dict, or the input unchanged when the shape does not
+    match -- the same contract as `_recover_lettered_street`, which handles the
+    mirror-image mistag on the post-directional side.
+    """
+    pre = str(parsed.get("StreetNamePreDirectional", "")).strip(" ,;.")
+    street = str(parsed.get("StreetName", "")).strip(" ,;.")
+    if not pre or parsed.get("StreetNamePostType"):
+        return parsed
+    if street.upper() not in _STREET_TYPE_WORDS:
+        return parsed
+    repaired = dict(parsed)
+    repaired["StreetName"] = pre
+    repaired["StreetNamePostType"] = street
+    del repaired["StreetNamePreDirectional"]
+    return repaired
+
+
+# A directional in the pre-directional slot is sometimes part of the street's
+# own name -- South Capitol St, East Capitol St, North/South Carolina Ave,
+# South Dakota Ave, West Virginia Ave -- and sometimes a source artifact that
+# repeats the quadrant ("1031 NE 10TH ST NE") or prefixes a numbered street
+# that has no directional form ("950 N 25TH ST NW" is 25th St NW). Dropping the
+# slot wholesale, as this module did until 2026-09-12, merged 914 NORTH
+# CAROLINA AVE SE with 914 SOUTH CAROLINA AVE SE and 322 of each -- two pairs of
+# different buildings under one key (MEASURED 2026-09-12 over 35,296 stored
+# addresses).
+#
+# Numbered and lettered streets are the test because DC names them by grid
+# position, never by direction: "N 25TH" is always the artifact and "SOUTH
+# CAPITOL" is always the name. 790 stored addresses carry a real directional
+# prefix and 69 carry an artifact, and this rule separates them without a
+# street-name lexicon to keep current.
+_GRID_STREET_NAME = re.compile(r"^(?:[A-Z]|\d+(?:ST|ND|RD|TH)?)$", re.IGNORECASE)
+
+# DC's half streets -- 9 1/2 St NW is a real street -- arrive with the whole
+# number in the pre-directional slot and the fraction in StreetName, so the
+# prefix here is a number rather than a direction and still belongs to the name.
+_HALF_STREET_NAME = re.compile(r"^\d+/\d+$")
+
+
+def street_name_with_prefix(parsed: dict) -> str:
+    """Return the canonical street name, carrying any prefix that belongs to it.
+
+    A directional prefix is abbreviated so that "South Capitol" and "S Capitol"
+    produce one name and not two, whichever slot usaddress put it in.
+    """
+    street = str(parsed.get("StreetName", "")).strip(" ,;.")
+    if not street:
+        return ""  # "0 NE" and friends stay unkeyable; a prefix is not a street
+    prefix = str(parsed.get("StreetNamePreDirectional", "")).strip(" ,;.")
+    quadrant = abbreviate_directional(
+        str(parsed.get("StreetNamePostDirectional", "")).strip(" ,;.")
+    ).upper()
+    if abbreviate_directional(prefix).upper() == quadrant:
+        prefix = ""  # a repeated quadrant, not a name
+
+    # A prefix sometimes arrives already merged into the name, as it does when a
+    # repeated quadrant pushes "NORTH CAROLINA" wholesale into StreetName.
+    # Splitting it back out is what makes the two arrival paths agree.
+    head, _, tail = street.partition(" ")
+    if tail and not prefix and _is_directional(head):
+        prefix, street = head, tail
+
+    street = canonicalize_street_name(street)
+    if not prefix:
+        return street
+    if _HALF_STREET_NAME.match(street):
+        return f"{prefix.upper()} {street}"
+    if not _is_directional(prefix) or _GRID_STREET_NAME.match(street):
+        # A doubled house number ("960 960 Randolph St NW") also lands in this
+        # slot, and it names no street.
+        return street
+    return f"{abbreviate_directional(prefix).upper()} {street}"
+
+
+def street_prefixes_conflict(entered: str, reference: str) -> bool:
+    """True when two street names share a base but carry different directional prefixes.
+
+    North Capitol St and South Capitol St are two streets, not one street typed
+    two ways, and no character-distance test can say so: "N CAPITOL" against
+    "S CAPITOL" is one substitution in nine characters, which scores 89 and
+    reads as a typo worth forgiving. Only a prefix carried on *both* sides
+    counts here. A reference row that simply omits the prefix is a registry
+    gap, the same shape as a missing quadrant, and is left to the checks that
+    already handle that shape.
+    """
+    entered_head, _, entered_tail = entered.strip().upper().partition(" ")
+    ref_head, _, ref_tail = reference.strip().upper().partition(" ")
+    if not entered_tail or not ref_tail or entered_tail != ref_tail:
+        return False
+    if not _is_directional(entered_head) or not _is_directional(ref_head):
+        return False
+    return abbreviate_directional(entered_head) != abbreviate_directional(ref_head)
+
+
+def _is_directional(token: str) -> bool:
+    upper = token.upper()
+    return upper in _DIRECTIONAL_ABBREV or upper in set(_DIRECTIONAL_ABBREV.values())
+
+
 def normalize_whitespace_punctuation(raw: str) -> str:
     """Collapse whitespace and strip stray punctuation/HTML noise from a raw address string."""
     if not isinstance(raw, str):
@@ -553,6 +671,30 @@ def normalize_whitespace_punctuation(raw: str) -> str:
     text = re.sub(r"\s+", " ", text)
     text = re.sub(r"[.,]+(?=\s|$)", "", text)
     return text.strip()
+
+
+# A DC quadrant welded to a unit number is a typing habit, not a token:
+# "2835 Gainesville St SE304". usaddress reads the whole of "SE304" as an
+# OccupancyIdentifier, the post-directional comes back empty, and every
+# consumer downstream loses the quadrant -- the residential lane found the
+# right building for 4 of 3,000 such addresses before this split existed.
+#
+# Single letters are deliberately absent from the alternation. "1245 4TH ST
+# SW E808" is a real registry shape where E808 is a building wing and the
+# quadrant is already correct; 21 registry rows look like that. Only digits
+# make the split safe -- no DC street name carries one here, so "NE304" is
+# unambiguous where "NEB" is indistinguishable from the start of "NEW".
+_GLUED_QUADRANT_UNIT = re.compile(
+    r"(?<![A-Za-z0-9])(NE|NW|SE|SW|NORTHEAST|NORTHWEST|SOUTHEAST|SOUTHWEST)[.\-]?(?=\d)",
+    re.IGNORECASE,
+)
+
+
+def split_glued_quadrant_unit(text: str) -> str:
+    """Separate a DC quadrant from a unit number welded onto it."""
+    if not isinstance(text, str):
+        return ""  # matches normalize_whitespace_punctuation on None/NaN
+    return _GLUED_QUADRANT_UNIT.sub(lambda m: m.group(1) + " ", text)
 
 
 def _abbreviate(token: str, table: dict) -> str:
@@ -586,6 +728,10 @@ def parse_address(raw: str) -> dict:
     cleaned = normalize_whitespace_punctuation(raw)
     if not cleaned:
         return {"UNPARSED": "", "error": "empty_input"}
+    # Before tagging, not inside normalize_whitespace_punctuation: that helper
+    # also keys the API cache (src/api_resolve.py) and the BBL reference build
+    # (scripts/build_reference_from_bbl.py), and neither should move for this.
+    cleaned = split_glued_quadrant_unit(cleaned)
     cleaned = _strip_cross_street_clause(cleaned) or cleaned
 
     try:
@@ -602,6 +748,7 @@ def parse_address(raw: str) -> dict:
         recovered = _recover_lettered_street(usaddress.parse(cleaned))
         if recovered is not None:
             parsed = recovered
+    parsed = _recover_predirectional_street_name(parsed)
     if "AddressNumber" in parsed:
         parsed["AddressNumber"] = _ocr_correct_house_number(parsed["AddressNumber"])
 
@@ -632,7 +779,12 @@ def standardize_address(parsed: dict) -> str:
     parts = []
 
     number = parsed.get("AddressNumber", "")
-    street = canonicalize_street_name(parsed.get("StreetName", ""))
+    # The street name carries its own directional prefix: South Capitol St and
+    # North Capitol St are different streets, and rendering both as "CAPITOL ST"
+    # produced a street line that named neither. street_name_with_prefix keeps a
+    # prefix that belongs to the name and still drops one that repeats the
+    # quadrant or sits in front of a grid street.
+    street = street_name_with_prefix(parsed)
     street_type = _abbreviate(parsed.get("StreetNamePostType", ""), _STREET_TYPE_ABBREV)
     directional = _abbreviate(
         parsed.get("StreetNamePostDirectional", ""), _DIRECTIONAL_ABBREV

@@ -23,6 +23,8 @@ from src.clean_addresses import (
     ocr_repair_ordinal_street,
     parse_address,
     standardize_address,
+    street_name_with_prefix,
+    street_prefixes_conflict,
 )
 from src.clean_names import (
     _strip_numeric_tokens,
@@ -472,11 +474,18 @@ def _street_line(parsed: dict) -> str:
     """
     if "StreetName" not in parsed:
         return normalize_name(parsed.get("UNPARSED", ""))
+    # Both halves of this line are now written the way property_address_key
+    # writes them, because the two lanes comparing the same address differently
+    # is itself the defect. The street name keeps a directional prefix that
+    # belongs to it (East Capitol and North Capitol both read "CAPITOL" before,
+    # so two different streets at one house number scored a perfect 100 against
+    # each other), and the quadrant is abbreviated, so "1351 H Street Northeast"
+    # and the registry's "1351 H ST NE" stop scoring 86 and score 100.
     parts = [
         parsed.get("AddressNumber", ""),
-        canonicalize_street_name(parsed.get("StreetName", "")),
+        street_name_with_prefix(parsed),
         abbreviate_street_type(parsed.get("StreetNamePostType", "")),
-        parsed.get("StreetNamePostDirectional", ""),
+        abbreviate_directional(parsed.get("StreetNamePostDirectional", "")),
     ]
     return normalize_name(" ".join(p for p in parts if p))
 
@@ -494,8 +503,8 @@ def _base_street_relation(entered_parsed: dict, ref_parsed: dict) -> str:
     """Reviewer-facing street relation, also used for resolver ties."""
     if "StreetName" not in entered_parsed or "StreetName" not in ref_parsed:
         return "none"
-    entered_street = canonicalize_street_name(entered_parsed.get("StreetName", "")).upper()
-    ref_street = canonicalize_street_name(ref_parsed.get("StreetName", "")).upper()
+    entered_street = street_name_with_prefix(entered_parsed).upper()
+    ref_street = street_name_with_prefix(ref_parsed).upper()
     if entered_street != ref_street:
         return "none"
     entered_type = abbreviate_street_type(
@@ -720,7 +729,10 @@ def build_address_index(reference_df) -> dict:
         numbers = _house_numbers(parsed.get("AddressNumber"))
         if not numbers:
             continue
-        street = canonicalize_street_name(parsed.get("StreetName", "")).upper()
+        # The prefix is part of the key, so a lookup for East Capitol cannot
+        # land on North Capitol. find_colocated_businesses builds its lookup key
+        # the same way; the two must move together or every co-location miss.
+        street = street_name_with_prefix(parsed).upper()
         street_type = abbreviate_street_type(parsed.get("StreetNamePostType", "")).upper()
         directional = abbreviate_directional(parsed.get("StreetNamePostDirectional", "")).upper()
         index.setdefault((street, street_type), []).append(
@@ -743,7 +755,7 @@ def build_street_suffix_index(reference_df) -> dict:
         parsed = parse_address(row.address_line1)
         if "StreetName" not in parsed:
             continue
-        street = canonicalize_street_name(parsed.get("StreetName", "")).upper()
+        street = street_name_with_prefix(parsed).upper()
         suffix = abbreviate_street_type(parsed.get("StreetNamePostType", "")).upper()
         if not street or not suffix:
             continue
@@ -764,8 +776,8 @@ def suffix_conflict_shared_basename(
     if "StreetName" not in entered_parsed or "StreetName" not in ref_parsed:
         return False
 
-    entered_street = canonicalize_street_name(entered_parsed.get("StreetName", "")).upper()
-    ref_street = canonicalize_street_name(ref_parsed.get("StreetName", "")).upper()
+    entered_street = street_name_with_prefix(entered_parsed).upper()
+    ref_street = street_name_with_prefix(ref_parsed).upper()
     if entered_street != ref_street:
         return False
 
@@ -853,8 +865,15 @@ def address_consistency_check(
     if "StreetName" not in entered_parsed:
         return "ok"
 
-    entered_street = canonicalize_street_name(entered_parsed.get("StreetName", "")).upper()
-    ref_street = canonicalize_street_name(ref_parsed.get("StreetName", "")).upper()
+    entered_street = street_name_with_prefix(entered_parsed).upper()
+    ref_street = street_name_with_prefix(ref_parsed).upper()
+
+    # A directional prefix is the whole difference between two streets, so it is
+    # settled before the repairs below can forgive it as a typo: every one of
+    # them is a character-distance test, and "E CAPITOL" against "N CAPITOL" is
+    # a single substitution that scores 89 on a threshold of 85.
+    if street_prefixes_conflict(entered_street, ref_street):
+        return "street_name_mismatch"
 
     # OCR glyph damage in a numbered street ("2lst" for "21st", "Sth" for "5th")
     # lands 8-18 points under _STREET_NAME_MATCH_THRESHOLD, so the fuzzy path
@@ -1018,7 +1037,7 @@ def find_colocated_businesses(address: str, address_index: dict) -> list:
     entered_numbers = _house_numbers(entered.get("AddressNumber"))
     if not entered_numbers:
         return []
-    street = canonicalize_street_name(entered.get("StreetName", "")).upper()
+    street = street_name_with_prefix(entered).upper()
     street_type = abbreviate_street_type(entered.get("StreetNamePostType", "")).upper()
     entered_dir = abbreviate_directional(entered.get("StreetNamePostDirectional", "")).upper()
 

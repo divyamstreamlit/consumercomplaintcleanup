@@ -28,10 +28,10 @@ from rapidfuzz import fuzz
 from src.clean_addresses import (
     abbreviate_directional,
     abbreviate_street_type,
-    canonicalize_street_name,
     parse_address,
+    street_name_with_prefix,
 )
-from src.clean_names import names_residential_rental, normalize_name
+from src.clean_names import name_tokens, names_residential_rental, normalize_name
 
 
 # These are the contract for an assembled residential relationship export.  A
@@ -157,14 +157,17 @@ def property_address_key(address: Any) -> str:
     """
     parsed = parse_address(_text(address))
     number = _text(parsed.get("AddressNumber"))
-    street = _text(parsed.get("StreetName"))
+    # South Capitol St and North Capitol St are different streets, so the name
+    # carries its directional prefix when the prefix is part of the name rather
+    # than a repeat of the quadrant.  See street_name_with_prefix.
+    street = _text(street_name_with_prefix(parsed))
     if not number or not street:
         return ""
 
     # ``parse_address`` supplies the same structured fields across its normal
     # and recoverable paths.  Keep empty type/quadrant slots out of the text
     # but never substitute a missing quadrant with another one.
-    street = canonicalize_street_name(street).upper()
+    street = street.upper()
     street_type = abbreviate_street_type(_text(parsed.get("StreetNamePostType"))).upper()
     quadrant = abbreviate_directional(
         _text(parsed.get("StreetNamePostDirectional"))
@@ -499,12 +502,20 @@ def is_residential_complaint(row: Mapping[str, Any] | pd.Series) -> bool:
     sweep in housing advocates and car/party rentals.  The fallback delegates
     to the existing declared residential-premises vocabulary, preserving the
     project-wide boundary rather than creating a second, broader classifier.
+
+    The declared-phrase test compares whole strings, so it is defeated by the
+    same edge punctuation that used to defeat the vocabulary test: a category
+    filed as "(rental housing)" or "Rent Control --" is not the string
+    ``normalize_name`` returns.  Rebuilding the string from ``name_tokens``
+    drops the punctuation the phrase set never carried, and leaves every
+    interior word and its order exactly as typed -- a category that genuinely
+    says something more than the phrase still does not match it.
     """
     if not isinstance(row, Mapping):
         row = row.to_dict()
     for field in RESIDENTIAL_CATEGORY_FIELDS:
         category = _text(row.get(field))
-        normalized_category = normalize_name(category)
+        normalized_category = " ".join(name_tokens(category))
         if (
             names_residential_rental(category)
             or normalized_category in _RESIDENTIAL_CATEGORY_PHRASES

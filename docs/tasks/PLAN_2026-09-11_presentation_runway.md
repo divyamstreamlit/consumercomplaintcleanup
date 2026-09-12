@@ -1,0 +1,607 @@
+# Plan — six days to the 17 September presentation
+
+**Written:** 2026-09-11
+**Presentation:** Wednesday 17 September, 2–3pm
+**Working days available:** 11 (part), 12, 13, 14, 15, 16 — then present.
+**Status authority:** `EVAL.md` remains the project's status and measurement
+authority. This file plans work; it never says whether work is done.
+
+Three tasks were named for this runway: flesh out and test residential
+handling, refactor the codebase, and build enough fluency in the text to
+present the tool's features. They are sequenced below in that order, because
+the third describes whatever the first two produce — the same reasoning
+`ROADMAP.md` item 7 already applies to the outward-facing writeup. **§1
+revises that weighting** — the attendee list arrived after the tasks were set,
+and it moves the refactor down and the demo-robustness fixes up.
+
+---
+
+## 0. Baseline, measured today before anything moved
+
+| Gate | Result |
+|---|---|
+| `pytest -q` | **629 passed**, 58 warnings (pre-existing `ApprovedMappingLoadWarning`) |
+| Tier A | **201/201** — 45, 45, 21, 90 |
+| Branch | `claude/charming-villani-ce18f8`, clean, 3 commits ahead of `main` |
+| Residential index | 26,262 properties, 77,683 relationships, 24,826 address keys |
+
+Every number below this line was measured on 2026-09-11 against that baseline.
+Where a number is inherited from an earlier brief rather than re-measured, it
+says so.
+
+---
+
+## 1. The room, and what it changes
+
+**Present:** the sponsor's office, plus the **COO of OAG** and the **Head of
+IT**. That was not known when the three tasks were set, and it changes the
+weighting of all three.
+
+The script stays the centrepiece — a working tool beats a talk about a tool,
+and the sponsor's ask is already stated in her own words in `README.md`.
+But neither of those two people decides anything on the strength of the
+matching algorithm. Each arrives carrying one question:
+
+| who | what they actually need answered |
+|---|---|
+| **COO** | How much staff time does this save, what happens when it is wrong, and who is accountable for that? |
+| **Head of IT** | What does it depend on, what data does it touch, and who maintains it after the contract ends? |
+
+Neither question is answered by a feature tour. Both are answered by
+properties the tool already has — so this is a change of narration, not a
+change of material, and it needs no separate strategy deck. §6 lists the
+answers with the file and line that back each one.
+
+**Three consequences, and they pull the same way.**
+
+1. **P1, P2 and P4 get more important, not less.** They are exactly the
+   "someone in the room types an address and it fails" cases. If the Head of
+   IT types their own apartment with the unit glued on — `SE304` — the lookup
+   fails 99.9% of the time. That is now a meeting risk, not a backlog item.
+2. **The refactor gets less important.** Neither of them will read 7,541
+   lines in an hour. A dependency list and a data-flow picture serve IT far
+   better than cleaner internals. It drops below the demo-robustness fixes and
+   below the writeup, and it is the first thing cut if Monday gets tight.
+3. **The tenant limitation must be said out loud, unprompted, early.** The
+   storefront registry excludes 36,999 residential and transient housing
+   licences — 54% of DC's active business licences — so tenant complaints do
+   not resolve there and the residential lane is lead-only by design.
+   `ROADMAP.md` item 3 already requires the writeup to name this. With a COO
+   in the room it stops being a principle and becomes self-protection: a limit
+   named first reads as rigour, and the same limit discovered later by IT
+   retroactively discredits everything shown beside it.
+
+---
+
+## 2. What the probe found
+
+`scripts/probe_residential_coverage.py` (new, this session) samples real DC
+property addresses out of the residential index, retypes each one the way a
+tenant plausibly would, and asks whether `property_ids()` still returns the
+property the address came from. Ground truth is the index's own record of
+itself, so no answer key had to be authored and none can be fudged.
+
+Run: 3,000 sampled address keys, seed 11, both sources.
+
+### Recall — the retyped address must still find its own property
+
+| variant | found | rate |
+|---|---:|---:|
+| `unit_comma_apt` — `"… SE, Apt 304"` | 3,000 | 100.0% |
+| `unit_hash` — `"… SE #304"` | 3,000 | 100.0% |
+| `unit_word` — `"… SE Unit 304"` | 3,000 | 100.0% |
+| `city_state_zip_appended` | 3,000 | 100.0% |
+| `as_typed_clean` | 2,999 | 100.0% |
+| `lowercased` | 2,999 | 100.0% |
+| `trailing_period` | 2,999 | 100.0% |
+| `double_spaced` | 2,999 | 100.0% |
+| `quadrant_spelled_out` — `"… Southeast"` | 2,996 | 99.9% |
+| `street_type_spelled_out` — `"… Street SE"` | 2,972 | ~~99.1%~~ **99.90%** ‡ |
+| **`unit_glued_to_quadrant` — `"… SE304"`** | **4** | **0.1%** |
+
+‡ Corrected 2026-09-12: the printed 99.1% divided by a denominator the
+probe never generated. See the correction under the safety table.
+
+### Safety — a corrupted locator must NOT return the source property
+
+| variant | leaked | rate |
+|---|---:|---:|
+| `quadrant_dropped` | 4 | 0.1% |
+| `quadrant_wrong` | 0 | 0.0% |
+| `house_number_wrong` | 0 | 0.0% |
+
+Reported apart and never added together, per `EVAL.md` Rule 3. The safety
+direction is close to clean and the recall direction has one catastrophic
+hole. That asymmetry is the whole story of this plan.
+
+**Correction 2026-09-12 — `street_type_spelled_out`'s 99.1% is wrong, and the
+probe printed it.** That variant is the only one the probe builds conditionally:
+it needs a street type with a spelled-out form. The probe divided every variant
+by the sample size anyway, so the 28 apparent misses were **25 trials never
+generated and 3 real ones** — a true rate of 99.90%, not 99.1%. P2 fixed the
+probe to count each variant's own trials and print the denominator beside the
+count. Every other rate in the table above is unaffected, because every other
+variant is generated for every key. Read the row 65 figures, not this table.
+
+---
+
+## 3. Issues fished out, ranked by what they cost
+
+### P1 — a glued unit number destroys the quadrant. 0.1% recall.
+
+**MEASURED.** `property_address_key("2835 Gainesville St SE304")` returns
+`"2835 GAINESVILLE ST"`. The quadrant is not mismatched, it is **gone**.
+
+`usaddress` tags `SE304` as an `OccupancyIdentifier`, so
+`StreetNamePostDirectional` comes back empty, and `property_address_key`
+correctly refuses to substitute a quadrant it was not given. The function
+behaves exactly as documented; the parse beneath it is wrong.
+
+`TASK_TENANT1_tenant_case_measurement.md` §3.1 recorded this as one row (T008)
+of a 24-row corpus. It is not one row. **It is 2,996 of 3,000** — a tenant who
+types their unit number without a separator loses the building essentially
+always. Of the three `[]` causes that brief named, this is the only one that
+generalises, and it generalises to near-total failure.
+
+Both separator forms already work: `"SE #304"` and `"SE, Apt 304"` are both
+100%. Only the no-separator form fails.
+
+**Scope:** normalise a glued quadrant+digits token before parsing. `SE304` is
+never a legitimate DC street token, so the rewrite is unambiguous.
+**Risk:** low, and see P3 for the lane question.
+
+**Scoped in full 2026-09-11:** `docs/tasks/TASK_P1_glued_quadrant_normalisation.md`.
+Two findings there change this entry. The failure is a family of **seven**
+shapes, not one — `SE-304`, `SE.304`, `SE304B`, `Southeast304` and the
+lowercased form all fail the same way, so the probe under-reports it. And the
+obvious rule is unsafe: 21 registry rows read `SW E808`, where the letter is a
+building wing and the quadrant is already right, so single letters must be
+excluded from the rewrite.
+**Gate:** pytest floor + Tier A 201/201 + per-row diff + re-run the probe.
+
+**Built 2026-09-12. Done — see `EVAL.md` scoreboard row 64.**
+`split_glued_quadrant_unit` in `src/clean_addresses.py`, called from
+`parse_address` alone. The gate ran in full: pytest **643 passed** (floor
+raised 629 → 643), Tier A **201/201**, and the per-row diff over all 201 rows
+**was run and was empty**. On the probe, all five glued variants moved from
+**4 / 0.1%** to **2,999 / 100.0%** (the letter-suffix form 2,996 / 99.9%),
+with safety unmoved at 4 / 0 / 0.
+
+Two things the build learned that the scoping did not know. The residual
+misses are **parity misses, not split failures** — the glued form produces the
+same key as its already-separated twin in every case, so what is left belongs
+to P2. And §9's probe recipe was **wrong**: it measured the main checkout's
+code and reported the baseline back unchanged, which made the fix look inert.
+The corrected recipe and the trap are recorded in the task file.
+
+### P2 — a spelled-out street type eats a single-letter street name. ~~99.1%~~ 99.90%.
+
+**MEASURED.** `parse_address("70 N Street SE")` puts `N` in
+`StreetNamePreDirectional` and leaves `StreetName = "Street"`, so the key
+becomes `"70 STREET SE"` — the street's actual name is eaten.
+
+**Superseded — read the three corrections at the end of this item first.**
+This fires only on streets named **N, S, E or W**, because only those four
+letters read as directionals. `H Street` and `F Street` survive. DC has 5,700
+residential addresses on a single-letter street (16% of the index) and 3,379
+storefront registry rows on one (18.7%); the N/S/E/W subset is the exposed
+part of both.
+
+**Scope:** when a pre-directional is followed by a bare street type and no
+other street name, the directional *is* the street name. Narrow, testable.
+**Risk:** medium — it touches `parse_address`, which is shared. See P3.
+
+**Same root, one more shape.** DC's half-streets are eaten the same way:
+`"1915 9 1/2 St NW"` keys to `'1915 1/2 ST NW'` — the `9` is gone. 9½ Street NW
+is a real street. Fold this into P2's test cases rather than treating it as a
+separate item.
+
+**Built 2026-09-12. Done — see `EVAL.md` scoreboard row 65.** pytest 662
+(floor raised 643 → 662), Tier A 201/201 with an empty per-row diff, and
+`street_type_spelled_out` 24,474/24,485 → **24,487/24,487** measured over the
+whole key space rather than a sample. The half-street shape is fixed with it:
+`1915 9 1/2 St NW` now keys to `'1915 9 1/2 ST NW'`.
+
+**Three things the build learned, and each corrects this section.** The scope
+claim above is wrong — the defect fires on 11 keys index-wide (`W Place` ×7,
+`N Street` ×3, `East Place` ×1), not on N/S/E/W as a class, because usaddress
+is a CRF and the trigger depends on the whole token sequence; `501 E Street SW`
+parses correctly today. The 99.1% was a denominator artifact — see the
+correction in §2. And the larger defect in the same slot went unnamed here:
+790 stored addresses carry a directional that is **part of the street's name**
+(South Capitol, East Capitol, North/South Carolina, West Virginia, South
+Dakota), the key dropped it, and `914 NORTH CAROLINA AVE SE` and `914 SOUTH
+CAROLINA AVE SE` therefore shared one key — two different buildings, the exact
+harm the quadrant rule exists to prevent. Recall never showed it because both
+sides dropped the prefix symmetrically. Only a collision test over the stored
+keys found it, and it is now closed.
+
+### P3 — the same two defects sit in the storefront lane, and the lanes disagree
+
+**MEASURED.** `standardize_address(parse_address(…))`:
+
+| typed | storefront result |
+|---|---|
+| `"1351 H St NE304"` | `'1351 H ST, NE304, WASHINGTON, DC'` — quadrant demoted to a unit |
+| `"70 N Street SE"` | `'70 STREET SE, WASHINGTON, DC'` — street name eaten |
+| `"1351 H Street Northeast"` | `_street_line` → `'1351 H ST NORTHEAST'` |
+| `"1351 H St NE"` (registry form) | `_street_line` → `'1351 H ST NE'` |
+
+Two things follow, and they pull in opposite directions.
+
+First, **both defects are `parse_address` defects, not residential ones.**
+Fixing them inside `property_address_key` leaves the storefront lane exposed;
+fixing them inside `parse_address` fixes both lanes and puts Tier A at risk in
+the same move.
+
+Second, **the two lanes already disagree about a spelled-out quadrant.**
+`property_address_key` calls `abbreviate_directional`, so the residential lane
+reads `"Northeast"` as `NE` and scores 99.9%. `_street_line` does not
+abbreviate, so the storefront lane compares `'1351 H ST NORTHEAST'` against
+`'1351 H ST NE'` and they differ. Tier A's `adversarial_cases_codex_3` holds
+four rows in exactly that shape — `1351 H Street Northeast`,
+`3301 M Street Northeast`, `814 H Street Northeast`, `900 F Street Northeast`
+— and the suite passes 90/90 today, so those rows are currently carried by
+something other than the street line.
+
+**That is the load-bearing unknown in this plan.** A `parse_address` fix could
+start making those street lines agree, change what the address check
+contributes, and move a Tier A row in either direction. It must be settled by
+a per-row diff before the fix is written, not after.
+
+**Decision required (see day 2):** lane-local fix, or shared fix with a
+per-row Tier A diff. My recommendation is to **measure first** — run the
+four rows through the resolver with the fix simulated — and let the diff
+choose. If the shared fix moves zero rows, take it; if it moves any row, take
+the lane-local fix for the 17th and write the shared one up as a follow-up.
+
+**Decided 2026-09-12, half of it. See row 65.** The diff chose, as instructed.
+P2's parse repair went in **shared**, inside `parse_address`: it moves 1 of
+18,048 registry rows (`40 N STREET NE` → `40 N ST NE, WASHINGTON, DC`, a strict
+improvement) and 0 of 201 Tier A rows, and the four `adversarial_cases_codex_3`
+spelled-quadrant rows did not move. The prefix rule went in **lane-local**,
+inside `property_address_key`, and that half is still open: `standardize_address`
+and `_street_line` still drop a pre-directional, so 249 registry addresses keep
+an incomplete street line and the two lanes still disagree about South Capitol.
+Adopting `street_name_with_prefix` on the storefront side is a one-line change
+that needs its own per-row diff. **That is what remains of P3.**
+
+**Built 2026-09-12. P3 is closed — see `EVAL.md` scoreboard row 66.** pytest
+678 (floor raised 662 → 678), Tier A **201/201** with an empty per-row diff,
+and the residential probe byte-identical over the whole key space, because
+nothing the residential lane reads was touched.
+
+**Three corrections to this section, all MEASURED.**
+
+*It is not a one-line change.* Twelve call sites read a street name off a
+parse and every one of them dropped the prefix: `standardize_address`,
+`_street_line`, `_base_street_relation`, `build_address_index`,
+`build_street_suffix_index`, `suffix_conflict_shared_basename`,
+`address_consistency_check`, `find_colocated_businesses` and
+`suggestions._reason_text`. Changing some and not others would have put the
+disagreement *inside* the storefront lane, so they moved together — an index
+and the lookup that reads it cannot disagree about what a key is.
+
+*It is 312 registry rows, not 249.* 130 gain `N`, 98 `S`, 64 `E`, 19 `W`, and
+one is the half-street `9 1/2`. Every one of the 312 gains exactly one token
+and none loses any.
+
+*The spelled-quadrant disagreement was the smaller half.* `_street_line` was
+the only place in the codebase that did not abbreviate a quadrant, so
+`"1351 H Street Northeast"` scored **86** against the registry's own
+`"1351 H ST NE"` and `"900 F Street Northeast"` scored **84** — under the 85
+the street-name path uses. All four now score 100. The larger half is that
+`_street_line` rendered `326 East Capitol St NE` and `326 North Capitol St NE`
+identically, so two different streets at one house number in one quadrant
+scored a perfect **100** against each other; they now score 95, and
+`_base_street_relation` calls them `none` instead of `name_type`.
+
+**What it bought, on the real registry.** Two co-location leads withdrawn,
+both wrong: `400 North Capitol St` and `400 East Capitol St NE` were each
+offered as a business co-located with the other. **0** leads were lost that
+were correct. A reviewer reading a suggestion for a South Capitol candidate
+used to be told `Capitol St`, the same words shown for the North Capitol
+candidate; it now reads `different street`.
+
+**One guard came with it, because the fix exposed a gap.** Once the two names
+differ, `address_consistency_check` has to survive them: every repair in it is
+a character-distance test, and `E CAPITOL` against `N CAPITOL` is one
+substitution in nine characters — **89** against a threshold of 85, forgiven
+as a typo. `street_prefixes_conflict` settles the prefix slot before those
+repairs run, and only when both sides carry a prefix; a registry row that
+simply omits one is a data gap, the same shape as a missing quadrant, and is
+left to the checks that already handle it.
+
+**The load-bearing unknown resolved benign.** The four
+`adversarial_cases_codex_3` spelled-quadrant rows did not move — not their
+decision, not their confidence, not their match score. Their street lines were
+never what carried them.
+
+### P4 — a two-number address is unfindable by the number a tenant types. 578 rows.
+
+**MEASURED.** 578 stored premise addresses (**1.64%** of 35,296) begin with
+two house numbers — `"2412 2420 Elvans Rd SE"`, `"106 116 Galveston St SW"`.
+DC writes a building spanning several addresses this way, and a tenant types
+one of the two numbers, not both.
+
+What that costs, measured by asking the live index directly:
+
+| the tenant types | finds the building |
+|---|---:|
+| the **first** number — `"2412 Elvans Rd SE"` | **5.5%** |
+| the **second** number — `"2420 Elvans Rd SE"` | 65.7% |
+| either one | 69.0% |
+| **neither** — only the exact two-number string works | **31.0%** (179 properties) |
+
+The cause is that `usaddress` handles a two-number address at least four
+different ways, and which branch it takes is not predictable from the string:
+
+| parse outcome | rows | example |
+|---|---:|---|
+| both numbers kept in `AddressNumber` | 104 | `"2412 2420 Elvans Rd SE"` → `'2412 2420 ELVANS RD SE'` |
+| the pair leaks into `StreetName` | 70 | `"100 104 IRVINGTON ST SW"` → `'100 104 IRVINGTON ST SW'` |
+| the **first** number is silently dropped | 379 | `"1010 1012 16TH ST NE"` → `'1012 16TH ST NE'` |
+| read as a house number on a numerically-named street | — | `"1010 25 ST NW"` → `'1010 25 ST NW'`, which is correct: 1010 on 25th |
+
+That last row is why the 578 cannot be cleanly split by rule. `"1010 25 ST NW"`
+is a house number on 25th Street and `"100 104 Irvington St SW"` is a range,
+and the two are the same shape. Separating them needs the street name checked
+against a gazetteer, not a regex — which is also why the fix below works on
+what the index already knows rather than on what the string looks like.
+
+**Scope:** on the build side, register a property under each **endpoint** key
+in addition to the key it gets today. The index knows the stored address is one
+property, so both numbers are that property's — no gazetteer needed. Do not
+expand the interior: `100 104` may mean "100 and 104", and claiming 102 without
+evidence is the inference this lane exists to refuse.
+**Expected effect:** first-number recall 5.5% → near 100%, and the 179
+findable-by-neither properties become findable. Verify by re-running the probe
+rather than by assuming it.
+**Value:** 1.64% of properties, a third of them currently unreachable. Real and
+bounded — below P1, above P5.
+
+### P5 — nine stored addresses are indexed under a quadrant-less key
+
+**MEASURED.** 9 of 35,296 stored premise addresses lose a visible quadrant at
+build time, all of them comma-unit forms the source wrote oddly:
+`'475 K ST NW, 1112, Washington, DC, 20001'` → `'475 K ST'`. Those nine
+properties are the entire cause of the 0.1% `quadrant_dropped` safety leak: a
+quadrant-less query matches a quadrant-less key. P1's normalisation fixes most
+of them for free. **Verify the leak goes to 0.0% after P1 rather than assuming
+it.**
+
+**Correction, 2026-09-11.** Verified, and the hypothesis above is wrong. The
+probe re-run with P1's rule patched in leaves `quadrant_dropped` at exactly 4
+— unmoved. The cause is nine keys stored without a quadrant, which no
+query-side normalisation can reach, so P5 keeps its full scope and must be
+fixed on the build side. The instruction to verify rather than assume is what
+caught this.
+
+**Confirmed again 2026-09-12, this time against shipped code rather than a
+prototype.** With P1 built and the probe re-run, `quadrant_dropped` is still
+exactly 4. P5 is untouched by P1 and keeps its full scope.
+
+### P6 — source data quality, not code
+
+**MEASURED.** 35 stored addresses do not parse at all (`'0'`, `'0 NE'`,
+`'0 PL, WASHINGTON, DC, 20002'`). One address carries a doubled quadrant
+(`'1108 Holbrook St Northeast NE'`) and therefore fails even when typed
+verbatim. These are DLCP/DHCD source artifacts. **Count them, name them in the
+writeup, fix none of them.** Inventing an address is exactly what this lane
+refuses to do.
+
+### P7 — candidate ordering at dense properties. Not fixable by the 17th.
+
+Inherited from `TASK_TENANT1` §3.2, not re-measured. T015's property returns
+15 candidates across both sources and every role, with no name-score signal
+strong enough to surface the responsible party first. Ranking parties is a
+research problem, and the brief's own conclusion is that it needs 50–100
+attorney-adjudicated cases to even measure. **Out of scope for this runway.**
+Say it out loud in the presentation instead — the lane is lead-only by design.
+
+---
+
+## 4. Task 2 — the refactor, narrow and behaviour-preserving
+
+**Demoted 2026-09-11 by §1.** Neither the COO nor the Head of IT will read
+7,541 lines in an hour, and nothing in this section is visible from the room.
+It now sits below the P1/P2/P4 fixes and below the writeup, and it is the first
+thing cut if Monday runs short. What follows is the shape it takes *if* there
+is room for it, not a commitment to spend days on it.
+
+Chosen scope: split the oversized modules along seams that already exist,
+remove dead code, fix stale comments. No package reorganisation, no import
+rewrites across `src`, `tests` and `scripts`. Nothing an audience sees
+changes; the payoff is files that can be explained on the day.
+
+**Measured seams:**
+
+| unit | lines | note |
+|---|---:|---|
+| `pipeline.process_complaints` | **546** (105–651) | the single largest function in the codebase |
+| `disambiguate.disambiguate_by_address` | ~290 (1290–1581) | |
+| `pipeline.process_complaints_clustered` | 241 (665–906) | |
+| `disambiguate.address_consistency_check` | 167 (826–993) | |
+
+`src/disambiguate.py` (1,581 lines) already falls into three groups that
+barely reference each other: name-token indexes (lines 103–463), address
+parsing and relations (464–992), colocation and resolution (993–1581).
+
+**Rules for this refactor, non-negotiable:**
+
+1. One extraction per commit, each one green on pytest + Tier A before the
+   next begins.
+2. Extractions only — move a block into a named function or module and call
+   it. No renaming of public functions, no signature changes, no re-ordering
+   of logic.
+3. `AGENTS.md`: *"Comments in this codebase carry measurements. Do not strip
+   them."* Comments move with the code they annotate.
+4. If any extraction moves a Tier A row, revert it. Do not debug it into
+   submission six days before a demo.
+
+---
+
+## 5. Task 3 — fluency
+
+The deliverable is a document to speak from, not a slide deck and not a README
+rewrite. Given §1 it has two audiences beyond the sponsor, and the fastest way
+to serve them is to narrate the same demo through their questions rather than
+to add sections for them — §6 holds those answers. Alongside them, one artifact
+IT will genuinely use: a single page showing what goes in, what comes out, what
+is stored, and what is contacted. Nothing in this project has that picture in
+one place today.
+
+The spoken document needs to carry, in the order the audience will ask:
+
+- **the sponsor's problem, in her words** — `README.md` already quotes it, and
+  `ROADMAP.md` is explicit that the demo should lead with uniformity rather
+  than with counting;
+- **what the tool does**, at the level of the four confidence flags;
+- **one worked example per feature**, run live or captured from a real run;
+- **where it breaks**, named rather than discovered by the audience;
+- **the tenant limitation**, stated plainly — the storefront registry excludes
+  36,999 residential and transient housing licences, so tenant complaints do
+  not resolve there and the residential lane is lead-only. `ROADMAP.md` item 3
+  requires the writeup to name this. Presenting without it misrepresents
+  coverage.
+
+Anticipated questions worth having an answer ready for: why not just use
+OpenData DC directly; what stops it inventing a business; what happens when
+it is wrong; why residential is separate; what it would take to go live on
+real complaint data.
+
+---
+
+## 6. Questions they will ask, and the answers
+
+Every answer below was **verified against the code on 2026-09-11**, not taken
+from `README.md`. Docs drift; the file and line are given so each one can be
+re-checked before the 17th.
+
+### For the Head of IT
+
+| question | answer | verified at |
+|---|---|---|
+| Where does our data go? | Nowhere. The default mode is fully local and offline. Nothing leaves the machine unless `--use-foursquare` is explicitly passed on the command line. | `src/pipeline.py:1021`, `:1043` |
+| What if we never pass that flag? | Then no external service is contacted at all, and no API key is needed. Both fallbacks — the local semantic search and the Foursquare lookup — are opt-in flags, off by default. | `src/pipeline.py:1016`, `:1021` |
+| What does it depend on? | Six packages: `rapidfuzz`, `usaddress`, `pandas`, `pytest`, `streamlit`, `requests`. Python 3.10+. No machine-learning stack in the default install — the embedding layer imports `sentence_transformers` lazily, inside a guarded check, and is not in `requirements.txt`. | `requirements.txt`, `src/embedding_resolve.py:122` |
+| Can it touch our case records? | No. It reads a spreadsheet and returns a copy with columns added. `result = complaints_df.copy()` — every original column is preserved untouched. | `src/pipeline.py:636` |
+| Is it running on real complaint data? | Not in this version. Every evaluation set is synthetic. | `data/synthetic/`, `README.md` Data Handling |
+| Where does the reference list come from? | Public DC government downloads: DLCP Basic Business Licenses for the 18,048-row storefront registry, and DLCP BBL plus the DHCD Rent Registry for the residential lane. | `data/reference/SOURCE.md`, `RESIDENTIAL_SOURCE.md` |
+| Who maintains it? | Open question and a fair one — have an answer ready. The repo carries a governance file (`AGENTS.md`), a code map (`docs/CODEMAP.md`), 629 tests, and a pre-push gate that blocks a regression. That is the handover surface. |  |
+
+### For the COO
+
+| question | answer | verified at |
+|---|---|---|
+| Can it corrupt a record? | No. It never overwrites an entry. It adds a suggested name, a suggested address and a confidence flag; a person decides. | `src/pipeline.py:636-649` |
+| Can it invent a business that does not exist? | No. Every `entity_id` it returns comes from the registry. Even the external API path cannot mint one — a Foursquare hit becomes an `entity_id` only if it independently re-matches a real `dc_businesses.csv` row, and that path is capped at `MEDIUM` confidence and never `HIGH`. | `src/api_resolve.py:1-14`, `:181`, `:215` |
+| What happens when it is wrong? | It is built to flag uncertainty rather than hide it. Four flags: `HIGH` safe to accept in bulk, `MEDIUM` a quick glance, `REVIEW` a human decides, `NO_MATCH` left alone. The design bias is toward admitting "no match" over asserting a wrong one. | `src/clean_names.py:390-403` |
+| How do you know it works? | A frozen regression suite of 201 labelled rows, currently **201/201**, plus 629 tests, both enforced by a pre-push gate. Every change is recorded per row, not by headline total — 62 scoreboard entries so far. | `EVAL.md`, `.githooks/pre-push` |
+| How much time does it save? | **Do not quote a number.** A fabricated "Est. Review Hours Saved" statistic was built into the reviewer app and removed on 2026-07-27 precisely because it had no measured basis. Say what is measured — the share of rows that resolve without a human — and say the time saving has not been measured yet. | `ROADMAP.md` item 5 |
+| Does it work for tenant complaints? | Not through the storefront matcher, and say so first. See §1, consequence 3. The residential lane finds the building and surfaces the parties on record there; it does not name a responsible party and does not resolve the case. |  |
+
+**The one number not to invent.** This project has already had a fabricated
+statistic removed from its own UI once. With a COO present, an unmeasured
+efficiency claim is the single highest-cost mistake available in the room.
+
+---
+
+## 7. Delegated work — the tenant complaint corpus
+
+Approved in principle this session, to run as a **separate well-briefed
+subagent on sonnet/low**, scheduled for **day 4** — after the P1/P2 fixes
+land, so the corpus is written against fixed behaviour rather than broken
+behaviour.
+
+**Is it productive? Yes, but for a question the probe cannot reach.** The
+probe measures *did we find the building* at scale, with ground truth that
+cannot be faked. It says nothing about *did we surface the right party*, and
+nothing about whether a realistically-phrased complaint routes to the
+residential lane at all. Those need human-authored rows. Keep the two
+instruments separate and never add their numbers together.
+
+**What the corpus must cover, and nothing else:**
+
+- realistic complaint phrasing, not address mangling — `"the management
+  company for Woodmont Crossing"`, `"my building's owner"`;
+- `complaint_category` values that exercise `is_residential_complaint`'s
+  router, including the near-miss cases (`HOUSING` alone and `RENTAL` alone
+  must not route; `RENTAL HOUSING` must);
+- properties with a known party mix — one corporate party, several corporate
+  parties, a redacted individual, a manager plus an owner;
+- storefront controls that must **not** route.
+
+**Constraints for the brief:** every address must be a real address lifted
+from the residential index; expected outcomes recorded per row; no real
+complainant data; a new CSV under `data/synthetic/` is a protected path, so
+the commit needs `OAG_EVAL_EDIT_AUTHORISED=1` and the authorisation recorded
+in the scoreboard row. It is **not** Tier A and must not be added to the
+pre-push gate.
+
+---
+
+## 8. Day by day
+
+| day | work | gate at end of day |
+|---|---|---|
+| **Thu 11** *(part)* | This plan. Probe landed and run. Baseline recorded. | pytest 629, Tier A 201/201 |
+| **Fri 12** ✅ | **P1** — glued-unit normalisation. Tests. Re-run probe. | full gate + probe before/after — done, row 64 |
+| **Sat 13** | ~~**P3 decision** by per-row diff, then **P2**~~ — both built early, on the 12th (rows 65 and 66). Remaining: **verify the residential lane runs live from the main checkout**, the one item that can kill the demo rather than degrade it. | full gate + per-row Tier A diff |
+| **Sun 14** | **P4/P5**. Subagent writes the tenant corpus (sonnet/low) in parallel. Assemble the demo file and **pre-test every input to be typed live**. | full gate + probe re-run |
+| **Mon 15** | §6 Q&A sheet finalised. Data-flow page for IT. Scoreboard row. **Refactor only if everything above is green.** **Code freeze 18:00.** | full gate, branch merged to `main` |
+| **Tue 16** | Rehearsal only. Full dry run twice, including the failure cases. | no code changes |
+| **Wed 17** | Present, 2–3pm. | — |
+
+**The code freeze on Monday is the most important line in this table.**
+Everything after it is rehearsal. A fix that is not green by Monday evening
+does not go in — it goes in the writeup as a known gap, which is a position
+this project is comfortable taking and has taken before.
+
+---
+
+## 9. Risks and stop rules
+
+| risk | stop rule |
+|---|---|
+| A `parse_address` fix moves a Tier A row | Revert to the lane-local fix. Record the shared fix as a follow-up. Do not spend Sunday debugging it. |
+| The refactor breaks an import late | Every extraction is its own commit; revert the commit, not the day. |
+| The demo needs the residential lane live | Both source exports exist in the main checkout but are gitignored and absent from the worktree. **Verify the app runs the residential lane from the main checkout by Saturday**, not on the 16th. |
+| **A live input fails in front of IT** | Pre-test every input on Sunday and keep a captured run as backup. The probe names which typing styles break; do not discover them in the room. |
+| **An unmeasured efficiency claim** | See §6. Quote no time saving. This project removed a fabricated one from its own UI in July. |
+| Scope creep into P7 (party ranking) | It is named as a limitation in the writeup. It is not built. |
+| Rule 1 | Any session that changes `src/` appends a scoreboard row. Do not let this pile up to Monday. |
+
+---
+
+## 10. Explicitly not in scope
+
+- **ROADMAP item 3** — rebuilding the storefront registry with rental housing.
+  Dropped 2026-08-15; nothing here reopens it.
+- **Party ranking / control groups** (P7). Needs adjudicated cases that do not
+  exist.
+- **`.github/workflows/eval.yml` has no pytest count floor at all** — a wider
+  hole than the one closed in the pre-push hook on 2026-09-07. Left open
+  because the workflow is dead code until this repo has a git remote. Recorded
+  in scoreboard row 62.
+- **T015's gate defect** — `names_residential_rental` stays unreachable once
+  `disambiguate_by_address` has assigned an entity. Open, unbuilt, recorded in
+  `TASK_TENANT1` §7.
+- **The 35 unparseable source addresses** (P6). Counted, named, not fixed.
+
+---
+
+## 11. Revision note
+
+**Revised 2026-09-11, same session, after the attendee list arrived.** The
+original plan was written for a demo to the sponsor's office. Learning that the
+**COO of OAG** and the **Head of IT** would attend changed the weighting of all
+three tasks, so §1 and §6 were added and §4, §5, §8 and §9 were amended in
+place rather than appended to — this document was hours old and had been read
+by nobody but its owner, so the catalogue's Class II append-a-correction idiom
+did not apply yet. It applies from here: **once this plan has been worked
+against, revise it by appending a dated note rather than by rewriting a day
+that has already happened.**
+
+Every answer in §6 was verified against the code on 2026-09-11, with the file
+and line recorded, rather than carried over from `README.md`.

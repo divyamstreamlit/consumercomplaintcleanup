@@ -29,9 +29,9 @@ from src.clean_names import normalize_name, token_name_index
 from src.clean_addresses import (
     abbreviate_directional,
     abbreviate_street_type,
-    canonicalize_street_name,
     parse_address,
     standardize_address,
+    street_name_with_prefix,
 )
 from src.disambiguate import (
     _BASE_STREET_RANK,
@@ -167,7 +167,7 @@ def _reason_text(
     parts = ["exact brand"]
 
     if street_relation in ("name_type", "name"):
-        street_name = canonicalize_street_name(ref_parsed.get("StreetName", ""))
+        street_name = street_name_with_prefix(ref_parsed)
         street_type = abbreviate_street_type(ref_parsed.get("StreetNamePostType", ""))
         words = street_name.split() + ([street_type] if street_type else [])
         parts.append(" ".join(_display_case(w) for w in words))

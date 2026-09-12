@@ -1,15 +1,19 @@
 import pandas as pd
 import pytest
+from rapidfuzz import fuzz
 
+from src.clean_addresses import parse_address
 from src.clean_names import token_document_frequency, token_name_index
 from src.disambiguate import (
     OverlapTokens,
+    _base_street_relation,
     _distinctive_overlap,
     _is_exact_name_identity,
     _has_unaccounted_known_distinctive_token,
     _name_leads_candidate,
     _possessive_canonical_index,
     _significant_tokens,
+    _street_line,
     address_consistency_check,
     build_address_index,
     build_exact_token_entity_index,
@@ -1952,3 +1956,113 @@ def test_house_number_outranks_suite_conflict(suffix_variant_df):
     assert address_consistency_check(
         "1600 K Street Northwest Suite 400", "1629 K ST NW STE 300", suffix_idx
     ) == "house_number_mismatch"
+
+
+@pytest.fixture
+def two_capitol_streets_df():
+    """East Capitol St NE and North Capitol St NE are different streets, and the
+    registry holds businesses on both at house numbers that overlap."""
+    return pd.DataFrame(
+        [
+            {
+                "entity_id": "E100",
+                "registered_name": "Cap Hill Market",
+                "address_line1": "326 East Capitol St NE",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20003,
+            },
+            {
+                "entity_id": "E200",
+                "registered_name": "Cap Hill Deli",
+                "address_line1": "326 North Capitol St NE",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20001,
+            },
+        ]
+    )
+
+
+def test_street_line_abbreviates_a_spelled_out_quadrant():
+    # The lane disagreement P3 named: property_address_key abbreviated the
+    # quadrant and _street_line did not, so the residential lane read
+    # "Northeast" as NE and the storefront lane scored 86 against the
+    # registry's own "1351 H ST NE".
+    assert _street_line(parse_address("1351 H Street Northeast")) == _street_line(
+        parse_address("1351 H ST NE")
+    )
+    assert _street_line(parse_address("900 F Street Northeast")) == _street_line(
+        parse_address("900 F ST NE")
+    )
+
+
+def test_street_line_separates_two_streets_that_share_a_base_name():
+    # Both of these used to render "326 CAPITOL ST NE" and score a perfect 100
+    # against each other: one house number, one quadrant, two streets.
+    east = _street_line(parse_address("326 East Capitol St NE"))
+    north = _street_line(parse_address("326 North Capitol St NE"))
+    assert east != north
+    assert fuzz.token_set_ratio(east, north) < 100
+
+
+def test_base_street_relation_separates_two_capitol_streets():
+    assert (
+        _base_street_relation(
+            parse_address("326 East Capitol St NE"),
+            parse_address("326 North Capitol St NE"),
+        )
+        == "none"
+    )
+
+
+def test_base_street_relation_still_joins_one_street_spelled_two_ways():
+    assert (
+        _base_street_relation(
+            parse_address("1200 South Capitol St SE"),
+            parse_address("1200 S CAPITOL ST SE"),
+        )
+        == "name_type"
+    )
+
+
+def test_colocation_lookup_does_not_cross_two_capitol_streets(two_capitol_streets_df):
+    # Measured on the real registry: this withdraws exactly two leads, both of
+    # them a business on the other Capitol street.
+    index = build_address_index(two_capitol_streets_df)
+    east = find_colocated_businesses("326 East Capitol St NE", index)
+    north = find_colocated_businesses("326 North Capitol St NE", index)
+    assert [row.entity_id for row in east] == ["E100"]
+    assert [row.entity_id for row in north] == ["E200"]
+
+
+def test_street_suffix_index_keys_on_the_whole_street_name(two_capitol_streets_df):
+    assert build_street_suffix_index(two_capitol_streets_df) == {
+        "E CAPITOL": {"ST"},
+        "N CAPITOL": {"ST"},
+    }
+
+
+def test_address_consistency_check_rejects_a_prefix_conflict(two_capitol_streets_df):
+    # Every repair below this guard is a character-distance test, and
+    # "E CAPITOL" against "N CAPITOL" scores 89 on a threshold of 85 -- so
+    # without the guard the safety net forgives a different street as a typo.
+    suffix_idx = build_street_suffix_index(two_capitol_streets_df)
+    assert (
+        address_consistency_check(
+            "326 East Capitol St NE", "326 North Capitol St NE", suffix_idx
+        )
+        == "street_name_mismatch"
+    )
+
+
+def test_address_consistency_check_still_accepts_one_street_spelled_two_ways(
+    two_capitol_streets_df,
+):
+    suffix_idx = build_street_suffix_index(two_capitol_streets_df)
+    assert (
+        address_consistency_check(
+            "326 East Capitol Street NE", "326 E CAPITOL ST NE", suffix_idx
+        )
+        == "ok"
+    )
