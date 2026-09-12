@@ -190,7 +190,12 @@ and same seed 11:
 | `unit_comma_apt`, `unit_hash`, `unit_word`, `city_state_zip_appended` | 3,000 · 100.0% | 3,000 · 100.0% |
 | `as_typed_clean`, `lowercased`, `trailing_period`, `double_spaced` | 2,999 · 100.0% | 2,999 · 100.0% |
 | `quadrant_spelled_out` | 2,996 · 99.9% | 2,996 · 99.9% |
-| `street_type_spelled_out` | 2,972 · 99.1% | 2,972 · 99.1% |
+| `street_type_spelled_out` | 2,972 · ~~99.1%~~ ‡ | 2,972 · ~~99.1%~~ ‡ |
+
+‡ Corrected 2026-09-12 by P2: this variant is the only one the probe builds
+conditionally, and the probe divided it by the sample size anyway. The rate
+over trials that actually ran was **99.90%**, and it is unmoved by P1 either
+way — the correction changes the number, not P1's finding.
 
 Safety, reported apart and never added to the above (Rule 3):
 `quadrant_dropped` **4 → 4**, `quadrant_wrong` 0 → 0, `house_number_wrong`

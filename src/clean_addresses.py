@@ -637,6 +637,26 @@ def street_name_with_prefix(parsed: dict) -> str:
     return f"{abbreviate_directional(prefix).upper()} {street}"
 
 
+def street_prefixes_conflict(entered: str, reference: str) -> bool:
+    """True when two street names share a base but carry different directional prefixes.
+
+    North Capitol St and South Capitol St are two streets, not one street typed
+    two ways, and no character-distance test can say so: "N CAPITOL" against
+    "S CAPITOL" is one substitution in nine characters, which scores 89 and
+    reads as a typo worth forgiving. Only a prefix carried on *both* sides
+    counts here. A reference row that simply omits the prefix is a registry
+    gap, the same shape as a missing quadrant, and is left to the checks that
+    already handle that shape.
+    """
+    entered_head, _, entered_tail = entered.strip().upper().partition(" ")
+    ref_head, _, ref_tail = reference.strip().upper().partition(" ")
+    if not entered_tail or not ref_tail or entered_tail != ref_tail:
+        return False
+    if not _is_directional(entered_head) or not _is_directional(ref_head):
+        return False
+    return abbreviate_directional(entered_head) != abbreviate_directional(ref_head)
+
+
 def _is_directional(token: str) -> bool:
     upper = token.upper()
     return upper in _DIRECTIONAL_ABBREV or upper in set(_DIRECTIONAL_ABBREV.values())
@@ -759,7 +779,12 @@ def standardize_address(parsed: dict) -> str:
     parts = []
 
     number = parsed.get("AddressNumber", "")
-    street = canonicalize_street_name(parsed.get("StreetName", ""))
+    # The street name carries its own directional prefix: South Capitol St and
+    # North Capitol St are different streets, and rendering both as "CAPITOL ST"
+    # produced a street line that named neither. street_name_with_prefix keeps a
+    # prefix that belongs to the name and still drops one that repeats the
+    # quadrant or sits in front of a grid street.
+    street = street_name_with_prefix(parsed)
     street_type = _abbreviate(parsed.get("StreetNamePostType", ""), _STREET_TYPE_ABBREV)
     directional = _abbreviate(
         parsed.get("StreetNamePostDirectional", ""), _DIRECTIONAL_ABBREV

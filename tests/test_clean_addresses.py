@@ -11,6 +11,7 @@ from src.clean_addresses import (
     split_glued_quadrant_unit,
     standardize_address,
     street_name_with_prefix,
+    street_prefixes_conflict,
 )
 
 
@@ -786,3 +787,63 @@ def test_street_name_with_prefix_returns_empty_without_a_street_name():
     # street name, so promoting one would make a junk row look keyable.
     assert street_name_with_prefix(parse_address("0 NE")) == ""
     assert street_name_with_prefix({}) == ""
+
+
+def test_standardize_address_keeps_a_directional_that_names_the_street():
+    # P3's storefront half. The registry writes 312 rows on a street whose name
+    # begins with a direction, and rendering all of them as "CAPITOL ST" named
+    # none of the three real streets.
+    assert standardize_address(parse_address("1000 South Capitol St SE")) == (
+        "1000 S CAPITOL ST SE, WASHINGTON, DC"
+    )
+    assert standardize_address(parse_address("326 East Capitol St NE")) == (
+        "326 E CAPITOL ST NE, WASHINGTON, DC"
+    )
+
+
+def test_standardize_address_still_drops_a_prefix_that_is_an_artifact():
+    # The same two exclusions the residential key applies: a repeated quadrant
+    # and a directional in front of a grid street are both artifacts, not names.
+    assert standardize_address(parse_address("1031 NE 10th St NE")) == (
+        "1031 10TH ST NE, WASHINGTON, DC"
+    )
+    assert standardize_address(parse_address("950 N 25TH ST NW")) == (
+        "950 25TH ST NW, WASHINGTON, DC"
+    )
+
+
+def test_standardize_address_keeps_a_half_street_number():
+    assert standardize_address(parse_address("1915 9 1/2 St NW")) == (
+        "1915 9 1/2 ST NW, WASHINGTON, DC"
+    )
+
+
+def test_standardize_address_keeps_a_lettered_street_name():
+    # P2's parse repair, pinned from the storefront side: the spelled-out type
+    # must not eat the street's own name.
+    assert standardize_address(parse_address("70 N Street SE")) == (
+        "70 N ST SE, WASHINGTON, DC"
+    )
+
+
+def test_street_prefixes_conflict_separates_two_streets_sharing_a_base():
+    # One substitution in nine characters scores 89 against a threshold of 85,
+    # so no distance test can tell these apart -- hence a rule about the slot.
+    assert street_prefixes_conflict("E CAPITOL", "N CAPITOL")
+    assert street_prefixes_conflict("N CAROLINA", "S CAROLINA")
+    assert street_prefixes_conflict("S DAKOTA", "N DAKOTA")
+
+
+def test_street_prefixes_conflict_needs_a_prefix_on_both_sides():
+    # A registry row that omits the prefix is a data gap, the same shape as a
+    # missing quadrant, and the checks that handle that shape keep handling it.
+    assert not street_prefixes_conflict("CAPITOL", "N CAPITOL")
+    assert not street_prefixes_conflict("N CAPITOL", "CAPITOL")
+    assert not street_prefixes_conflict("VIRGINIA", "W VIRGINIA")
+
+
+def test_street_prefixes_conflict_ignores_unrelated_streets():
+    assert not street_prefixes_conflict("NEW YORK", "NEW JERSEY")
+    assert not street_prefixes_conflict("N CAPITOL", "N CAPITOL")
+    assert not street_prefixes_conflict("NORTH CAPITOL", "N CAPITOL")
+    assert not street_prefixes_conflict("", "N CAPITOL")

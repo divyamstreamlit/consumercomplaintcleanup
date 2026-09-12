@@ -8,7 +8,7 @@
 #
 # It blocks a push whose working tree does not meet the governed target:
 #
-#     pytest            662 passed, enforced as a FLOOR
+#     pytest            678 passed, enforced as a FLOOR
 #     Tier A target     201/201  across four suites (45, 45, 21, 90)
 #     current code      201/201  (C122 earned by challenger demotion)
 #
@@ -25,7 +25,8 @@
 # without the gate noticing. Raised to 629 on 2026-09-07 at the owner's
 # request; see the floor note appended to scoreboard row 60. Raised to 643 on
 # 2026-09-12 by P1, which added 14 tests -- see scoreboard row 62. Raised to
-# 662 the same day by P2, which added 19 -- see scoreboard row 63.
+# 662 the same day by P2, which added 19 -- see scoreboard row 63. Raised to
+# 678 the same day by P3, which added 16 -- see scoreboard row 64.
 #
 # adversarial_cases_codex_4 is deliberately not scored -- all 50 of its rows are
 # exact content duplicates of codex_3 rows (EVAL.md Block 5, and
@@ -49,7 +50,7 @@ set -e
 # optional bookkeeping: the gap between this number and the live count is
 # exactly how many tests a change may silently delete, so leaving it behind
 # re-opens the hole the paragraph above describes.
-PYTEST_BASELINE=662
+PYTEST_BASELINE=678
 
 if [ "$OAG_EVAL_BASELINE_MOVED" = "1" ]; then
     echo "pre-push: baseline gate SKIPPED by OAG_EVAL_BASELINE_MOVED=1"

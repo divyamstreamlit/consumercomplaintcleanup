@@ -543,3 +543,39 @@ def test_registry_tokens_not_mutated_by_repeated_use(real_reference_df, real_doc
 def test_blank_name_returns_empty_without_touching_registry_tokens(real_reference_df, real_doc_freq):
     assert suggest_for_row("", "Wisconsin Ave SE", real_reference_df, real_doc_freq, registry_tokens=None) == []
     assert suggest_for_row("Wisconsin Bakery", "", real_reference_df, real_doc_freq, registry_tokens=None) == []
+
+
+def test_reason_names_the_street_a_directional_belongs_to():
+    """A reviewer reading the reason must be able to tell the two candidates
+    apart. Before P3 both rows read "Capitol St" and only the quadrant conflict
+    separated them; the South Capitol row was described as the same street."""
+    reference_df = pd.DataFrame(
+        [
+            {
+                "entity_id": "E100",
+                "registered_name": "Zamboni Bagels",
+                "address_line1": "1200 North Capitol St NW",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20002,
+            },
+            {
+                "entity_id": "E200",
+                "registered_name": "Zamboni Bagels",
+                "address_line1": "1200 South Capitol St SW",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20003,
+            },
+        ]
+    )
+    suggestions = suggest_for_row(
+        "Zamboni Bagels",
+        "1200 North Capitol St NW",
+        reference_df,
+        token_document_frequency(reference_df),
+        limit=5,
+    )
+    by_id = {s.entity_id: s.reason for s in suggestions}
+    assert "N Capitol St" in by_id["E100"]
+    assert "different street" in by_id["E200"]

@@ -96,8 +96,11 @@ Run: 3,000 sampled address keys, seed 11, both sources.
 | `trailing_period` | 2,999 | 100.0% |
 | `double_spaced` | 2,999 | 100.0% |
 | `quadrant_spelled_out` — `"… Southeast"` | 2,996 | 99.9% |
-| `street_type_spelled_out` — `"… Street SE"` | 2,972 | 99.1% |
+| `street_type_spelled_out` — `"… Street SE"` | 2,972 | ~~99.1%~~ **99.90%** ‡ |
 | **`unit_glued_to_quadrant` — `"… SE304"`** | **4** | **0.1%** |
+
+‡ Corrected 2026-09-12: the printed 99.1% divided by a denominator the
+probe never generated. See the correction under the safety table.
 
 ### Safety — a corrupted locator must NOT return the source property
 
@@ -171,12 +174,13 @@ to P2. And §9's probe recipe was **wrong**: it measured the main checkout's
 code and reported the baseline back unchanged, which made the fix look inert.
 The corrected recipe and the trap are recorded in the task file.
 
-### P2 — a spelled-out street type eats a single-letter street name. 99.1%.
+### P2 — a spelled-out street type eats a single-letter street name. ~~99.1%~~ 99.90%.
 
 **MEASURED.** `parse_address("70 N Street SE")` puts `N` in
 `StreetNamePreDirectional` and leaves `StreetName = "Street"`, so the key
 becomes `"70 STREET SE"` — the street's actual name is eaten.
 
+**Superseded — read the three corrections at the end of this item first.**
 This fires only on streets named **N, S, E or W**, because only those four
 letters read as directionals. `H Street` and `F Street` survive. DC has 5,700
 residential addresses on a single-letter street (16% of the index) and 3,379
@@ -261,6 +265,57 @@ and `_street_line` still drop a pre-directional, so 249 registry addresses keep
 an incomplete street line and the two lanes still disagree about South Capitol.
 Adopting `street_name_with_prefix` on the storefront side is a one-line change
 that needs its own per-row diff. **That is what remains of P3.**
+
+**Built 2026-09-12. P3 is closed — see `EVAL.md` scoreboard row 64.** pytest
+678 (floor raised 662 → 678), Tier A **201/201** with an empty per-row diff,
+and the residential probe byte-identical over the whole key space, because
+nothing the residential lane reads was touched.
+
+**Three corrections to this section, all MEASURED.**
+
+*It is not a one-line change.* Twelve call sites read a street name off a
+parse and every one of them dropped the prefix: `standardize_address`,
+`_street_line`, `_base_street_relation`, `build_address_index`,
+`build_street_suffix_index`, `suffix_conflict_shared_basename`,
+`address_consistency_check`, `find_colocated_businesses` and
+`suggestions._reason_text`. Changing some and not others would have put the
+disagreement *inside* the storefront lane, so they moved together — an index
+and the lookup that reads it cannot disagree about what a key is.
+
+*It is 312 registry rows, not 249.* 130 gain `N`, 98 `S`, 64 `E`, 19 `W`, and
+one is the half-street `9 1/2`. Every one of the 312 gains exactly one token
+and none loses any.
+
+*The spelled-quadrant disagreement was the smaller half.* `_street_line` was
+the only place in the codebase that did not abbreviate a quadrant, so
+`"1351 H Street Northeast"` scored **86** against the registry's own
+`"1351 H ST NE"` and `"900 F Street Northeast"` scored **84** — under the 85
+the street-name path uses. All four now score 100. The larger half is that
+`_street_line` rendered `326 East Capitol St NE` and `326 North Capitol St NE`
+identically, so two different streets at one house number in one quadrant
+scored a perfect **100** against each other; they now score 95, and
+`_base_street_relation` calls them `none` instead of `name_type`.
+
+**What it bought, on the real registry.** Two co-location leads withdrawn,
+both wrong: `400 North Capitol St` and `400 East Capitol St NE` were each
+offered as a business co-located with the other. **0** leads were lost that
+were correct. A reviewer reading a suggestion for a South Capitol candidate
+used to be told `Capitol St`, the same words shown for the North Capitol
+candidate; it now reads `different street`.
+
+**One guard came with it, because the fix exposed a gap.** Once the two names
+differ, `address_consistency_check` has to survive them: every repair in it is
+a character-distance test, and `E CAPITOL` against `N CAPITOL` is one
+substitution in nine characters — **89** against a threshold of 85, forgiven
+as a typo. `street_prefixes_conflict` settles the prefix slot before those
+repairs run, and only when both sides carry a prefix; a registry row that
+simply omits one is a data gap, the same shape as a missing quadrant, and is
+left to the checks that already handle it.
+
+**The load-bearing unknown resolved benign.** The four
+`adversarial_cases_codex_3` spelled-quadrant rows did not move — not their
+decision, not their confidence, not their match score. Their street lines were
+never what carried them.
 
 ### P4 — a two-number address is unfindable by the number a tenant types. 578 rows.
 
@@ -491,8 +546,8 @@ pre-push gate.
 | day | work | gate at end of day |
 |---|---|---|
 | **Thu 11** *(part)* | This plan. Probe landed and run. Baseline recorded. | pytest 629, Tier A 201/201 |
-| **Fri 12** | **P1** — glued-unit normalisation. Tests. Re-run probe. | full gate + probe before/after |
-| **Sat 13** | **P3 decision** by per-row diff, then **P2**. Verify the residential lane runs live from the main checkout. | full gate + per-row Tier A diff |
+| **Fri 12** ✅ | **P1** — glued-unit normalisation. Tests. Re-run probe. | full gate + probe before/after — done, row 62 |
+| **Sat 13** | ~~**P3 decision** by per-row diff, then **P2**~~ — both built early, on the 12th (rows 63 and 64). Remaining: **verify the residential lane runs live from the main checkout**, the one item that can kill the demo rather than degrade it. | full gate + per-row Tier A diff |
 | **Sun 14** | **P4/P5**. Subagent writes the tenant corpus (sonnet/low) in parallel. Assemble the demo file and **pre-test every input to be typed live**. | full gate + probe re-run |
 | **Mon 15** | §6 Q&A sheet finalised. Data-flow page for IT. Scoreboard row. **Refactor only if everything above is green.** **Code freeze 18:00.** | full gate, branch merged to `main` |
 | **Tue 16** | Rehearsal only. Full dry run twice, including the failure cases. | no code changes |

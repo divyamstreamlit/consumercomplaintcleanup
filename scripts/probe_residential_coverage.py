@@ -164,6 +164,19 @@ def main() -> int:
     rng = random.Random(args.seed)
     sample = rng.sample(with_quadrant, min(args.sample, len(with_quadrant)))
     print(f"probing {len(sample):,} sampled address keys, seed {args.seed}\n")
+    if len(sample) < len(with_quadrant):
+        # A fix that changes property_address_key changes the key space, so the
+        # same seed draws a DIFFERENT sample from a list that is no longer the
+        # same list. A small before/after delta then measures the redraw, not
+        # the fix. Measured 2026-09-12: a 4 -> 3 "improvement" in
+        # quadrant_dropped at n=3,000 was entirely the redraw, and the whole
+        # key space showed 18 -> 18. Sampling is for one-off coverage; a
+        # before/after comparison needs --sample above the key-space size.
+        print(
+            f"  NOTE: this is a {len(sample):,}-of-{len(with_quadrant):,} sample. Do not compare\n"
+            f"  two runs across a change to property_address_key at this size -- the key space\n"
+            f"  moves under the seed. Use --sample {len(with_quadrant) + 1:,} for a before/after.\n"
+        )
 
     recall_hits: dict[str, int] = {}
     recall_misses: dict[str, list[str]] = {}
