@@ -59,6 +59,12 @@ implementation is again **201/201** and the hook passes. On the second item,
 settled. A tuning guide would only be worth writing if the registry is ever
 rebuilt. Left in place rather than deleted, per house style.
 
+**Correction, 2026-09-12.** The `595 passed` figure two paragraphs up is stale
+by 87 tests. `.githooks/pre-push`'s `PYTEST_BASELINE` is **682**, raised across
+rows 62/64/65/66 and the `f5c3938` merge; **MEASURED** this session on the
+current tree (`682 passed, 58 warnings`). Tier A is still 201/201 as stated.
+Left in place above per house style rather than rewritten.
+
 ---
 
 ## What this is

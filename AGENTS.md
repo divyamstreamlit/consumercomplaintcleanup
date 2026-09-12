@@ -105,8 +105,10 @@ reproduce it. It verifies only — it cannot edit an eval file.
 .venv/bin/python -m pytest -q
 ```
 
-Baseline **595 passed**. One pre-existing `ApprovedMappingLoadWarning` is
-expected and is not your fault.
+Baseline **682 passed** (MEASURED 2026-09-12, matching `.githooks/pre-push`'s
+`PYTEST_BASELINE`; this line said 595 until then and had drifted 87 tests
+behind rows 55-66). One pre-existing `ApprovedMappingLoadWarning` is expected
+and is not your fault.
 
 That number is a floor the `pre-push` hook enforces, not a decoration: a change
 that removes tests fails the gate even when what remains is green. Moving it down

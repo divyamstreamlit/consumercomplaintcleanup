@@ -488,7 +488,7 @@ re-checked before the 17th.
 | Can it touch our case records? | No. It reads a spreadsheet and returns a copy with columns added. `result = complaints_df.copy()` — every original column is preserved untouched. | `src/pipeline.py:636` |
 | Is it running on real complaint data? | Not in this version. Every evaluation set is synthetic. | `data/synthetic/`, `README.md` Data Handling |
 | Where does the reference list come from? | Public DC government downloads: DLCP Basic Business Licenses for the 18,048-row storefront registry, and DLCP BBL plus the DHCD Rent Registry for the residential lane. | `data/reference/SOURCE.md`, `RESIDENTIAL_SOURCE.md` |
-| Who maintains it? | Open question and a fair one — have an answer ready. The repo carries a governance file (`AGENTS.md`), a code map (`docs/CODEMAP.md`), 629 tests, and a pre-push gate that blocks a regression. That is the handover surface. |  |
+| Who maintains it? | Open question and a fair one — have an answer ready. The repo carries a governance file (`AGENTS.md`), a code map (`docs/CODEMAP.md`), 682 tests, and a pre-push gate that blocks a regression. That is the handover surface. |  |
 
 ### For the COO
 
@@ -497,7 +497,7 @@ re-checked before the 17th.
 | Can it corrupt a record? | No. It never overwrites an entry. It adds a suggested name, a suggested address and a confidence flag; a person decides. | `src/pipeline.py:636-649` |
 | Can it invent a business that does not exist? | No. Every `entity_id` it returns comes from the registry. Even the external API path cannot mint one — a Foursquare hit becomes an `entity_id` only if it independently re-matches a real `dc_businesses.csv` row, and that path is capped at `MEDIUM` confidence and never `HIGH`. | `src/api_resolve.py:1-14`, `:181`, `:215` |
 | What happens when it is wrong? | It is built to flag uncertainty rather than hide it. Four flags: `HIGH` safe to accept in bulk, `MEDIUM` a quick glance, `REVIEW` a human decides, `NO_MATCH` left alone. The design bias is toward admitting "no match" over asserting a wrong one. | `src/clean_names.py:390-403` |
-| How do you know it works? | A frozen regression suite of 201 labelled rows, currently **201/201**, plus 629 tests, both enforced by a pre-push gate. Every change is recorded per row, not by headline total — 62 scoreboard entries so far. | `EVAL.md`, `.githooks/pre-push` |
+| How do you know it works? | A frozen regression suite of 201 labelled rows, currently **201/201**, plus 682 tests, both enforced by a pre-push gate. Every change is recorded per row, not by headline total — 66 scoreboard entries so far. | `EVAL.md`, `.githooks/pre-push` |
 | How much time does it save? | **Do not quote a number.** A fabricated "Est. Review Hours Saved" statistic was built into the reviewer app and removed on 2026-07-27 precisely because it had no measured basis. Say what is measured — the share of rows that resolve without a human — and say the time saving has not been measured yet. | `ROADMAP.md` item 5 |
 | Does it work for tenant complaints? | Not through the storefront matcher, and say so first. See §1, consequence 3. The residential lane finds the building and surfaces the parties on record there; it does not name a responsible party and does not resolve the case. |  |
 
@@ -605,3 +605,15 @@ that has already happened.**
 
 Every answer in §6 was verified against the code on 2026-09-11, with the file
 and line recorded, rather than carried over from `README.md`.
+
+**Revised 2026-09-12.** §6's two test-count answers (Head of IT: "who
+maintains it"; COO: "how do you know it works") read 629 tests and 62
+scoreboard entries, both stale — P1/P2/P3 built the same day this note was
+written and raised the floor 629 → 682 across rows 64-66. Corrected in place
+to **682 tests, 66 scoreboard entries** (MEASURED against `.githooks/pre-push`
+and `EVAL.md` row 66) rather than left with a dated correction beside them,
+because these are answers to be spoken verbatim in the room rather than a
+record of a day that already happened — §11's append-a-correction rule
+governs the day-by-day table, not this table. §0's baseline row is untouched:
+`629 passed` there is what pytest measured on 2026-09-11, and stays correct as
+a dated record.
