@@ -302,3 +302,66 @@ def test_property_address_key_glued_form_reaches_parity_on_hard_stems():
         "1108 Holbrook St Northeast NE",
     ]:
         assert property_address_key(f"{stem}304B") == property_address_key(f"{stem} 304B"), stem
+
+
+def test_property_address_key_spelled_street_type_keeps_the_street_name():
+    # P2. "70 N Street SE" keyed to '70 STREET SE' until 2026-09-12 -- the
+    # street's own name deleted and a street-type word left standing in its
+    # place. The two spellings are the same building and must key alike.
+    assert property_address_key("70 N Street SE") == "70 N ST SE"
+    assert property_address_key("70 N Street SE") == property_address_key("70 N St SE")
+    assert property_address_key("3533 W Place NW") == property_address_key("3533 W Pl NW")
+
+
+def test_property_address_key_separates_north_from_south_carolina():
+    # The collision this fix exists to close: two different buildings on two
+    # different streets shared one key. MEASURED 2026-09-12 -- 914 and 322 are
+    # the only two house numbers where both streets carry the same number, and
+    # handing a North Carolina Ave tenant the South Carolina Ave landlord is
+    # exactly the harm "a quadrant is never discarded" was written to prevent.
+    assert property_address_key("914 NORTH CAROLINA AVE SE") != property_address_key(
+        "914 SOUTH CAROLINA AVE SE"
+    )
+    assert property_address_key("322 NORTH CAROLINA AVE SE") != property_address_key(
+        "322 SOUTH CAROLINA AVE SE"
+    )
+
+
+def test_property_address_key_reads_both_spellings_of_a_named_directional():
+    # Keeping the prefix is only safe if both spellings converge on one form;
+    # otherwise a tenant typing the abbreviation misses 790 stored addresses.
+    for spelled, abbreviated in [
+        ("1000 South Capitol St SE", "1000 S Capitol St SE"),
+        ("1005 North Capitol St NE", "1005 N Capitol St NE"),
+        ("4000 West Virginia Ave NE", "4000 W Virginia Ave NE"),
+        ("2100 South Dakota Ave NE", "2100 S Dakota Ave NE"),
+    ]:
+        assert property_address_key(spelled) == property_address_key(abbreviated), spelled
+
+
+def test_property_address_key_folds_a_directional_artifact_into_the_grid_street():
+    # "950 N 25TH ST NW" is 25th St NW written oddly by the source. Splitting
+    # it from "950 25TH ST NW" would strand the property it belongs to.
+    assert property_address_key("950 N 25TH ST NW") == property_address_key("950 25TH ST NW")
+    assert property_address_key("1031 NE 10TH ST NE") == property_address_key("1031 10TH ST NE")
+    assert property_address_key("107 NE R ST NE") == property_address_key("107 R ST NE")
+
+
+def test_property_address_key_keeps_a_half_street_number():
+    # The plan folded this shape into P2: 9 1/2 St NW is a real DC street and
+    # the 9 was being dropped along with the quadrant P1 restored.
+    assert property_address_key("1915 9 1/2 St NW") == "1915 9 1/2 ST NW"
+    assert property_address_key("1915 9 1/2 Street NW") == "1915 9 1/2 ST NW"
+
+
+def test_property_address_key_still_refuses_an_unparseable_source_address():
+    # "0 NE" is one of the 35 unparseable source rows (P6). A directional in
+    # the pre-directional slot is not a street name, so this stays unkeyable.
+    assert property_address_key("0 NE") == ""
+    assert property_address_key("3527 NW") == ""
+
+
+def test_property_address_key_glued_quadrant_survives_the_predirectional_repair():
+    # P1 non-regression: the two repairs now run over the same parse.
+    assert property_address_key("2835 Gainesville St SE304") == "2835 GAINESVILLE ST SE"
+    assert property_address_key("70 N St SE304") == "70 N ST SE"

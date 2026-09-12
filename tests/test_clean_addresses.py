@@ -10,6 +10,7 @@ from src.clean_addresses import (
     parse_address,
     split_glued_quadrant_unit,
     standardize_address,
+    street_name_with_prefix,
 )
 
 
@@ -685,3 +686,103 @@ def test_split_glued_quadrant_unit_empty_input():
     assert split_glued_quadrant_unit(None) == ""
     assert split_glued_quadrant_unit(12345) == ""
     assert split_glued_quadrant_unit("") == ""
+
+
+def test_parse_address_recovers_a_street_name_from_the_predirectional_slot():
+    # usaddress reads "N" as a pre-directional and "Street" as the street's name
+    # whenever the type is spelled out. Every consumer reads StreetName and
+    # StreetNamePostType, so the street's real name was deleted.
+    parsed = parse_address("70 N Street SE")
+    assert parsed["StreetName"] == "N"
+    assert parsed["StreetNamePostType"] == "Street"
+    assert parsed["StreetNamePostDirectional"] == "SE"
+    assert "StreetNamePreDirectional" not in parsed
+
+
+def test_parse_address_recovers_every_measured_shape_of_the_mistag():
+    # MEASURED 2026-09-12: these are the 11 index keys that retyped into the
+    # shape, collapsed to their distinct forms. W Place NW accounts for 7 of
+    # them and N Street for 3, so the letter is not always N.
+    for typed, name, street_type in [
+        ("70 N Street SE", "N", "Street"),
+        ("40 N Street NE", "N", "Street"),
+        ("3533 W Place NW", "W", "Place"),
+        ("2510 East Place NW", "East", "Place"),
+        ("3107 W PL SE", "W", "PL"),
+    ]:
+        parsed = parse_address(typed)
+        assert parsed["StreetName"] == name, typed
+        assert parsed["StreetNamePostType"] == street_type, typed
+
+
+def test_parse_address_leaves_a_real_predirectional_alone():
+    # South Capitol St has both a pre-directional and a street type, so the
+    # repair's shape test must not fire: "Capitol" is not a street-type word.
+    parsed = parse_address("1000 South Capitol St SE")
+    assert parsed["StreetNamePreDirectional"] == "South"
+    assert parsed["StreetName"] == "Capitol"
+    assert parsed["StreetNamePostType"] == "St"
+
+
+def test_standardize_address_keeps_a_recovered_street_name():
+    # The storefront lane reads the same parse, so it is repaired in the same
+    # move. One registry row of 18,048 changes output (MEASURED 2026-09-12).
+    assert standardize_address(parse_address("40 N STREET NE")) == "40 N ST NE, WASHINGTON, DC"
+
+
+def test_street_name_with_prefix_keeps_a_directional_that_names_the_street():
+    for typed, expected in [
+        ("1000 South Capitol St SE", "S CAPITOL"),
+        ("1000 S Capitol St SE", "S CAPITOL"),
+        ("1001 East Capitol St SE", "E CAPITOL"),
+        ("914 NORTH CAROLINA AVE SE", "N CAROLINA"),
+        ("1005 NORTH CAPITOL ST NE", "N CAPITOL"),
+        ("4000 West Virginia Ave NE", "W VIRGINIA"),
+    ]:
+        assert street_name_with_prefix(parse_address(typed)).upper() == expected, typed
+
+
+def test_street_name_with_prefix_drops_a_repeated_quadrant():
+    # "1031 NE 10TH ST NE" is a source artifact: the quadrant written twice.
+    # Keeping it would stop the row matching an address typed the normal way.
+    for typed in ["1031 NE 10TH ST NE", "107 NE R ST NE", "1104 NW 5TH ST NW"]:
+        prefixed = street_name_with_prefix(parse_address(typed))
+        assert not prefixed.startswith(("N ", "S ", "E ", "W ", "NE ", "NW ", "SE ", "SW ")), typed
+
+
+def test_street_name_with_prefix_drops_a_prefix_on_a_grid_street():
+    # DC names numbered and lettered streets by grid position, never by
+    # direction, so a directional in front of one is always the artifact.
+    # "950 N 25TH ST NW" is 25th St NW and must keep matching "950 25TH ST NW".
+    assert street_name_with_prefix(parse_address("950 N 25TH ST NW")).upper() == "25TH"
+    assert street_name_with_prefix(parse_address("5010 A ST SE")).upper() == "A"
+
+
+def test_street_name_with_prefix_keeps_a_half_street_number():
+    # 9 1/2 St NW is a real DC street. The whole number lands in the
+    # pre-directional slot and the fraction in StreetName.
+    assert street_name_with_prefix(parse_address("1915 9 1/2 St NW")).upper() == "9 1/2"
+
+
+def test_street_name_with_prefix_ignores_a_doubled_house_number():
+    # A number in the pre-directional slot names no street unless the street is
+    # a fraction, so "960 960 Randolph St NW" must not gain a "960" prefix.
+    assert street_name_with_prefix(parse_address("960 960 Randolph St NW")).upper() == "RANDOLPH"
+
+
+def test_street_name_with_prefix_splits_a_prefix_that_arrived_merged():
+    # A repeated quadrant pushes "NORTH CAROLINA" wholesale into StreetName.
+    # Splitting it back out is what makes both arrival paths produce one name.
+    assert street_name_with_prefix(parse_address("1358 NE NORTH CAROLINA AVE NE")).upper() == "N CAROLINA"
+    assert street_name_with_prefix(parse_address("1358 North Carolina Avenue NE")).upper() == "N CAROLINA"
+
+
+def test_street_name_with_prefix_does_not_split_a_name_that_merely_starts_like_one():
+    assert street_name_with_prefix(parse_address("1300 New York Ave NW")).upper() == "NEW YORK"
+
+
+def test_street_name_with_prefix_returns_empty_without_a_street_name():
+    # "0 NE" is one of the 35 unparseable source addresses. A prefix is not a
+    # street name, so promoting one would make a junk row look keyable.
+    assert street_name_with_prefix(parse_address("0 NE")) == ""
+    assert street_name_with_prefix({}) == ""

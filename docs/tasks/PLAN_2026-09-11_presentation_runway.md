@@ -111,6 +111,15 @@ Reported apart and never added together, per `EVAL.md` Rule 3. The safety
 direction is close to clean and the recall direction has one catastrophic
 hole. That asymmetry is the whole story of this plan.
 
+**Correction 2026-09-12 — `street_type_spelled_out`'s 99.1% is wrong, and the
+probe printed it.** That variant is the only one the probe builds conditionally:
+it needs a street type with a spelled-out form. The probe divided every variant
+by the sample size anyway, so the 28 apparent misses were **25 trials never
+generated and 3 real ones** — a true rate of 99.90%, not 99.1%. P2 fixed the
+probe to count each variant's own trials and print the denominator beside the
+count. Every other rate in the table above is unaffected, because every other
+variant is generated for every key. Read the row 63 figures, not this table.
+
 ---
 
 ## 3. Issues fished out, ranked by what they cost
@@ -183,6 +192,26 @@ other street name, the directional *is* the street name. Narrow, testable.
 is a real street. Fold this into P2's test cases rather than treating it as a
 separate item.
 
+**Built 2026-09-12. Done — see `EVAL.md` scoreboard row 63.** pytest 662
+(floor raised 643 → 662), Tier A 201/201 with an empty per-row diff, and
+`street_type_spelled_out` 24,474/24,485 → **24,487/24,487** measured over the
+whole key space rather than a sample. The half-street shape is fixed with it:
+`1915 9 1/2 St NW` now keys to `'1915 9 1/2 ST NW'`.
+
+**Three things the build learned, and each corrects this section.** The scope
+claim above is wrong — the defect fires on 11 keys index-wide (`W Place` ×7,
+`N Street` ×3, `East Place` ×1), not on N/S/E/W as a class, because usaddress
+is a CRF and the trigger depends on the whole token sequence; `501 E Street SW`
+parses correctly today. The 99.1% was a denominator artifact — see the
+correction in §2. And the larger defect in the same slot went unnamed here:
+790 stored addresses carry a directional that is **part of the street's name**
+(South Capitol, East Capitol, North/South Carolina, West Virginia, South
+Dakota), the key dropped it, and `914 NORTH CAROLINA AVE SE` and `914 SOUTH
+CAROLINA AVE SE` therefore shared one key — two different buildings, the exact
+harm the quadrant rule exists to prevent. Recall never showed it because both
+sides dropped the prefix symmetrically. Only a collision test over the stored
+keys found it, and it is now closed.
+
 ### P3 — the same two defects sit in the storefront lane, and the lanes disagree
 
 **MEASURED.** `standardize_address(parse_address(…))`:
@@ -221,6 +250,17 @@ per-row Tier A diff. My recommendation is to **measure first** — run the
 four rows through the resolver with the fix simulated — and let the diff
 choose. If the shared fix moves zero rows, take it; if it moves any row, take
 the lane-local fix for the 17th and write the shared one up as a follow-up.
+
+**Decided 2026-09-12, half of it. See row 63.** The diff chose, as instructed.
+P2's parse repair went in **shared**, inside `parse_address`: it moves 1 of
+18,048 registry rows (`40 N STREET NE` → `40 N ST NE, WASHINGTON, DC`, a strict
+improvement) and 0 of 201 Tier A rows, and the four `adversarial_cases_codex_3`
+spelled-quadrant rows did not move. The prefix rule went in **lane-local**,
+inside `property_address_key`, and that half is still open: `standardize_address`
+and `_street_line` still drop a pre-directional, so 249 registry addresses keep
+an incomplete street line and the two lanes still disagree about South Capitol.
+Adopting `street_name_with_prefix` on the storefront side is a one-line change
+that needs its own per-row diff. **That is what remains of P3.**
 
 ### P4 — a two-number address is unfindable by the number a tenant types. 578 rows.
 

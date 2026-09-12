@@ -28,8 +28,8 @@ from rapidfuzz import fuzz
 from src.clean_addresses import (
     abbreviate_directional,
     abbreviate_street_type,
-    canonicalize_street_name,
     parse_address,
+    street_name_with_prefix,
 )
 from src.clean_names import name_tokens, names_residential_rental, normalize_name
 
@@ -157,14 +157,17 @@ def property_address_key(address: Any) -> str:
     """
     parsed = parse_address(_text(address))
     number = _text(parsed.get("AddressNumber"))
-    street = _text(parsed.get("StreetName"))
+    # South Capitol St and North Capitol St are different streets, so the name
+    # carries its directional prefix when the prefix is part of the name rather
+    # than a repeat of the quadrant.  See street_name_with_prefix.
+    street = _text(street_name_with_prefix(parsed))
     if not number or not street:
         return ""
 
     # ``parse_address`` supplies the same structured fields across its normal
     # and recoverable paths.  Keep empty type/quadrant slots out of the text
     # but never substitute a missing quadrant with another one.
-    street = canonicalize_street_name(street).upper()
+    street = street.upper()
     street_type = abbreviate_street_type(_text(parsed.get("StreetNamePostType"))).upper()
     quadrant = abbreviate_directional(
         _text(parsed.get("StreetNamePostDirectional"))

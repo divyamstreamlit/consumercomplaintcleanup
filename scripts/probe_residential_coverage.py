@@ -190,17 +190,23 @@ def main() -> int:
                     f"{typed!r} -> {property_address_key(typed)!r} still returned the source property"
                 )
 
-    print(f"RECALL -- retyped address must still find its own property  (n={trials:,} each)")
-    print(f"  {'variant':<28} {'found':>7} {'rate':>8}")
+    # Each variant carries its own denominator. street_type_spelled_out is only
+    # built for a street type with a spelled form, so dividing it by the sample
+    # size counted 25 never-generated trials as misses and reported 99.1% where
+    # the true rate over generated trials was 99.9% (MEASURED 2026-09-12, seed
+    # 11, n=3,000). A rate is only honest against the trials it actually ran.
+    print(f"RECALL -- retyped address must still find its own property")
+    print(f"  {'variant':<28} {'found':>7} {'of':>7} {'rate':>8}")
     for name in sorted(recall_hits | {k: 0 for k in recall_misses}, key=lambda n: -recall_hits.get(n, 0)):
         hits = recall_hits.get(name, 0)
-        print(f"  {name:<28} {hits:>7,} {100 * hits / trials:>7.1f}%")
+        attempts = hits + len(recall_misses.get(name, ()))
+        print(f"  {name:<28} {hits:>7,} {attempts:>7,} {100 * hits / attempts:>7.2f}%")
 
     print(f"\nSAFETY -- corrupted locator must NOT return the source property  (n={trials:,} each)")
     print(f"  {'variant':<28} {'leaked':>7} {'rate':>8}")
     for name in ("quadrant_dropped", "quadrant_wrong", "house_number_wrong"):
         leaks = safety_leaks.get(name, 0)
-        print(f"  {name:<28} {leaks:>7,} {100 * leaks / trials:>7.1f}%")
+        print(f"  {name:<28} {leaks:>7,} {100 * leaks / trials:>7.2f}%")
 
     if args.show:
         shown = [(n, m) for n, m in sorted(recall_misses.items()) if m]
