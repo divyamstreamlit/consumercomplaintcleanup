@@ -286,6 +286,55 @@ def property_address_keys(address: Any) -> tuple[str, ...]:
     return tuple(keys)
 
 
+_QUADRANTS = frozenset({"NW", "NE", "SW", "SE"})
+
+
+def _ends_in_quadrant(key: str) -> bool:
+    _, _, last = key.rpartition(" ")
+    return last in _QUADRANTS
+
+
+def _drop_redundant_quadrantless_keys(
+    address: dict[str, set[str]],
+) -> dict[str, set[str]]:
+    """Suppress a quadrant-less address key for any property reachable by a
+    quadrant-bearing one instead.
+
+    Some properties in the source data carry two premise-address rows for the
+    same building, one with the quadrant and one without -- a source data
+    inconsistency, not a usaddress parse failure. The quadrant-less key then
+    finds the property exactly the way a dropped quadrant would, which is what
+    ``quadrant_dropped`` in ``scripts/probe_residential_coverage.py`` measures:
+    it was **18** on the full key space and stayed there across three
+    unrelated fixes (rows 62, 64-66) because none of them touched this. Only
+    13 of the 18 are this shape; the other 5 were a real parse defect, fixed
+    separately in ``src/clean_addresses.py`` (see the comment above
+    ``_recover_misfiled_quadrant``).
+
+    A property that has no quadrant-bearing key anywhere in its own rows keeps
+    its quadrant-less key untouched -- suppressing it would make the property
+    unreachable by address at all, trading a safety gain that does not apply
+    (nothing here can leak into a same-named different-quadrant building) for
+    a real recall loss. MEASURED 2026-09-12: 19 of 25,340 (key, property)
+    pairs are suppressed, 13 keys go empty and are dropped, and 0 properties
+    lose every address key as a result.
+    """
+    quadrant_bearing_properties: set[str] = set()
+    for key, properties in address.items():
+        if _ends_in_quadrant(key):
+            quadrant_bearing_properties |= properties
+
+    result: dict[str, set[str]] = {}
+    for key, properties in address.items():
+        if _ends_in_quadrant(key):
+            result[key] = properties
+            continue
+        kept = properties - quadrant_bearing_properties
+        if kept:
+            result[key] = kept
+    return result
+
+
 def _date_value(value: Any) -> date | None:
     text = _text(value)
     if not text:
@@ -468,6 +517,8 @@ class ResidentialIndex:
                 ssl.setdefault(_id_key(values["ssl"]), set()).add(property_key)
             for key in property_address_keys(values["premise_address"]):
                 address.setdefault(key, set()).add(property_key)
+
+        address = _drop_redundant_quadrantless_keys(address)
 
         self._by_property = {key: tuple(value) for key, value in by_property.items()}
         self._by_mar = {key: frozenset(value) for key, value in mar.items()}

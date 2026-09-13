@@ -579,6 +579,53 @@ def _recover_predirectional_street_name(parsed: dict) -> dict:
     return repaired
 
 
+# usaddress files a quadrant word into SubaddressIdentifier or PlaceName
+# instead of StreetNamePostDirectional when it arrives right after a comma:
+# "475 K ST NW, 1116, Washington, ..." tags "NW 1116" as one
+# SubaddressIdentifier, and "4410 Foote Street, Northeast, DC, ..." tags
+# "Northeast" as PlaceName. Both leave StreetNamePostDirectional empty while
+# StreetNamePostType stays filled. That combination is unambiguous: no DC
+# unit is named "NW" and no DC place is named "Northeast", so a bare quadrant
+# word heading either slot, with a street type already present and no
+# directional to hold it, can only be the quadrant. 7 of 35,296 stored
+# addresses take one of these two shapes (MEASURED 2026-09-12); an eighth
+# case with the same symptom has the quadrant in the right slot already and
+# is a table-lookup gap in abbreviate_directional instead (see there).
+_QUADRANT_WORDS = frozenset(
+    {"NW", "NE", "SW", "SE", "NORTHWEST", "NORTHEAST", "SOUTHWEST", "SOUTHEAST"}
+)
+
+
+def _recover_misfiled_quadrant(parsed: dict) -> dict:
+    """Pull a quadrant back out of SubaddressIdentifier or PlaceName.
+
+    Returns the repaired dict, or the input unchanged when the shape does not
+    match -- the same contract as `_recover_predirectional_street_name`.
+    """
+    if parsed.get("StreetNamePostDirectional") or not parsed.get("StreetNamePostType"):
+        return parsed
+
+    sub = str(parsed.get("SubaddressIdentifier", "")).strip(" ,;.")
+    sub_head, _, sub_rest = sub.partition(" ")
+    if sub_head.upper() in _QUADRANT_WORDS:
+        repaired = dict(parsed)
+        repaired["StreetNamePostDirectional"] = sub_head
+        if sub_rest:
+            repaired["SubaddressIdentifier"] = sub_rest
+        else:
+            del repaired["SubaddressIdentifier"]
+        return repaired
+
+    place = str(parsed.get("PlaceName", "")).strip(" ,;.")
+    if place.upper() in _QUADRANT_WORDS:
+        repaired = dict(parsed)
+        repaired["StreetNamePostDirectional"] = place
+        del repaired["PlaceName"]
+        return repaired
+
+    return parsed
+
+
 # A directional in the pre-directional slot is sometimes part of the street's
 # own name -- South Capitol St, East Capitol St, North/South Carolina Ave,
 # South Dakota Ave, West Virginia Ave -- and sometimes a source artifact that
@@ -702,8 +749,17 @@ def _abbreviate(token: str, table: dict) -> str:
 
 
 def abbreviate_directional(token: str) -> str:
-    """Normalize a directional token (e.g. 'Northwest', 'N.W.') to its 2-letter form."""
-    return _abbreviate(token, _DIRECTIONAL_ABBREV)
+    """Normalize a directional token (e.g. 'Northwest', 'N.W.') to its 2-letter form.
+
+    Periods are stripped before the lookup. ``normalize_whitespace_punctuation``
+    removes a *trailing* period before tagging, but not one in the middle of a
+    token, so "Nebraska Ave. N.W., ..." reaches this function as the bare
+    string ``"N.W"`` -- one character short of the ``"N.W."`` this table's
+    dotted entries expect, so it fell through to "no match" and the quadrant
+    stayed un-abbreviated in the key (MEASURED 2026-09-12, 1 of 35,296 stored
+    addresses: '5155 Nebraska Ave. N.W., ...').
+    """
+    return _abbreviate(token.replace(".", ""), _DIRECTIONAL_ABBREV)
 
 
 def abbreviate_street_type(token: str) -> str:
@@ -749,6 +805,7 @@ def parse_address(raw: str) -> dict:
         if recovered is not None:
             parsed = recovered
     parsed = _recover_predirectional_street_name(parsed)
+    parsed = _recover_misfiled_quadrant(parsed)
     if "AddressNumber" in parsed:
         parsed["AddressNumber"] = _ocr_correct_house_number(parsed["AddressNumber"])
 

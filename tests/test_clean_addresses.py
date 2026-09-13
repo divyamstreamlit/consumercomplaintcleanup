@@ -1,4 +1,5 @@
 from src.clean_addresses import (
+    abbreviate_directional,
     is_intersection_address,
     is_out_of_district,
     names_no_street,
@@ -847,3 +848,68 @@ def test_street_prefixes_conflict_ignores_unrelated_streets():
     assert not street_prefixes_conflict("N CAPITOL", "N CAPITOL")
     assert not street_prefixes_conflict("NORTH CAPITOL", "N CAPITOL")
     assert not street_prefixes_conflict("", "N CAPITOL")
+
+
+def test_recovers_a_quadrant_glued_to_a_unit_number_after_a_comma():
+    # usaddress reads "NW 1116" as one SubaddressIdentifier when it follows a
+    # comma; the unit survives the repair, only the quadrant moves.
+    parsed = parse_address("475 K St NW, 1116, Washington, DC, 20001")
+    assert parsed["StreetNamePostDirectional"] == "NW"
+    assert parsed["SubaddressIdentifier"] == "1116"
+
+
+def test_recovers_a_bare_quadrant_left_alone_in_subaddress_identifier():
+    parsed = parse_address("4006 7th St NW, Upper Unit")
+    assert parsed["StreetNamePostDirectional"] == "NW"
+    assert "SubaddressIdentifier" not in parsed
+
+
+def test_recovers_a_quadrant_that_usaddress_read_as_the_place_name():
+    parsed = parse_address("4410 Foote Street, Northeast, DC, 20019, USA")
+    assert parsed["StreetNamePostDirectional"] == "Northeast"
+    assert "PlaceName" not in parsed
+
+
+def test_does_not_treat_a_genuine_unit_number_as_a_misfiled_quadrant():
+    # No quadrant anywhere in this address -- "501" is a real unit number
+    # after a comma, and must stay exactly where usaddress put it.
+    parsed = parse_address("700 K St, 501, Washington, DC")
+    assert parsed["OccupancyIdentifier"] == "501"
+    assert "StreetNamePostDirectional" not in parsed
+
+
+def test_does_not_touch_a_quadrant_already_in_its_own_slot():
+    # The quadrant is already correctly placed here; nothing after the comma
+    # is a quadrant word, so the recovery function has nothing to do.
+    parsed = parse_address("4555 MacArthur Blvd NW, 00107")
+    assert parsed["StreetNamePostDirectional"] == "NW"
+    assert "SubaddressIdentifier" not in parsed
+
+
+def test_property_address_key_finds_the_recovered_quadrant_addresses():
+    from src.residential import property_address_key
+
+    assert property_address_key("475 K St NW, 1116, Washington, DC, 20001") == (
+        "475 K ST NW"
+    )
+    assert property_address_key("4006 7th St NW, Upper Unit") == "4006 7TH ST NW"
+    assert property_address_key(
+        "4410 Foote Street, Northeast, DC, 20019, USA"
+    ) == "4410 FOOTE ST NE"
+
+
+def test_abbreviate_directional_strips_an_internal_period():
+    # normalize_whitespace_punctuation only strips a *trailing* period, so
+    # "Ave. N.W.," followed by a comma reaches this function as "N.W" --
+    # one character short of the "N.W." table entry.
+    assert abbreviate_directional("N.W") == "NW"
+    assert abbreviate_directional("N.W.") == "NW"
+    assert abbreviate_directional("Northwest") == "NW"
+
+
+def test_property_address_key_abbreviates_a_dotted_quadrant():
+    from src.residential import property_address_key
+
+    assert property_address_key(
+        "5155 Nebraska Ave. N.W., Washington, DC, 20008, USA"
+    ) == "5155 NEBRASKA AVE NW"

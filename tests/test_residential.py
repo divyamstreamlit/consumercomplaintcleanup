@@ -448,3 +448,38 @@ def test_a_property_stored_under_a_doubled_address_is_findable_by_either_number(
         assert [c.party_id for c in candidates] == ["PARTY-ONE"], query
 
     assert index.lookup(address="2416 Elvans Rd SE", name="Park View") == []
+
+
+def test_a_quadrant_less_key_is_suppressed_when_the_property_has_a_quadrant_bearing_one():
+    # Two source rows for the same building: one spells out the quadrant, one
+    # drops it -- a source data inconsistency, not a parse defect (P5/B2).
+    # The quadrant-less key must not become a second, unguarded way in to a
+    # property that a correctly-typed address already reaches.
+    index = _index(
+        _relationship(
+            property_id="P-100",
+            party_id="PARTY-ONE",
+            party_role="owner",
+            premise_address="1000 14th Street NW",
+        ),
+        _relationship(
+            property_id="P-100",
+            party_id="PARTY-TWO",
+            party_role="registered_agent",
+            premise_address="1000 14th Street",
+        ),
+    )
+    with_quadrant = index.lookup(address="1000 14th St NW", name="Park View")
+    assert {c.party_id for c in with_quadrant} == {"PARTY-ONE", "PARTY-TWO"}
+    assert index.lookup(address="1000 14th St", name="Park View") == []
+
+
+def test_a_quadrant_less_key_survives_when_the_property_has_no_quadrant_anywhere():
+    # Suppressing this key would make the property unreachable by address at
+    # all -- a real recall loss for a safety gain that cannot apply, since
+    # there is no quadrant-bearing key for this property to leak into.
+    index = _index(_relationship(premise_address="2000 U Street"))
+
+    candidates = index.lookup(address="2000 U St", name="Park View")
+
+    assert [c.party_id for c in candidates] == ["PARTY-ONE"]
