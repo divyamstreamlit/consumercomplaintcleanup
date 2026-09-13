@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -173,6 +174,116 @@ def property_address_key(address: Any) -> str:
         _text(parsed.get("StreetNamePostDirectional"))
     ).upper()
     return " ".join(part for part in (number.upper(), street, street_type, quadrant) if part)
+
+
+# A DC building spanning several addresses is sometimes written with both its
+# leading house numbers, e.g. "2412 2420 Elvans Rd SE" -- a tenant types one
+# of the two, not both, and today's single key (built from whatever usaddress
+# calls AddressNumber) can miss it.  Matched against the *raw* string, before
+# any parse, so it never depends on which usaddress field the second number
+# lands in.  `[\s-]+` -- one or more of a space or a hyphen -- is mandatory
+# between the two digit groups, not optional: an ordinary single house number
+# like "2835" has no such separator inside it, so nothing here can split one
+# real number into two by choosing where the groups stop. (A first attempt
+# used `\s*-{0,2}\s*`, letting both groups touch with nothing between them;
+# `re.match(r"^\s*(\d+)\s*-{0,2}\s*(\d+)\b", "2835 Gainesville St SE304")`
+# backtracks to `("283", "5")` -- caught only because the second gate below
+# independently disagreed, not because the regex was sound.) A hyphen with
+# surrounding spaces is tolerated ("5047 - 5049 D ST SE", "5408 -5412 4TH ST
+# NW") alongside a bare space.
+_LEADING_TWO_NUMBERS_RE = re.compile(r"^\s*(\d+)[\s-]+(\d+)\b")
+
+
+def _double_house_number_endpoints(
+    raw_address: str, parsed: Mapping[str, str]
+) -> tuple[str, str] | None:
+    """Return the (first, second) house numbers of a doubled address, or None.
+
+    Fires only when two independent signals agree: the raw string's own first
+    two whitespace/hyphen-separated tokens are both pure digits, AND
+    usaddress's own ``AddressNumber`` field -- split on whitespace -- is
+    either exactly ``[second]`` alone (its usual home for the second number
+    in this corpus, with the first landing in ``SubaddressIdentifier``
+    instead) or exactly ``[first, second]`` together (the other shape
+    usaddress produces here). MEASURED against both residential relationship
+    exports: those two shapes cover 482 of 578 addresses whose raw string
+    starts with two leading numbers.
+
+    Anything else returns None rather than guess, which is a deliberate scope
+    narrowing, not an oversight:
+
+    * A single-number address whose street name happens to start with a
+      digit ("1010 25 ST NW") also has two leading numeric tokens, but
+      usaddress reads it as house number 1010 on "25th" Street --
+      ``parsed["StreetName"]`` comes back as the bare second token ("25"),
+      which this function checks for and excludes explicitly.
+    * A second number that leaks into ``StreetName`` instead of
+      ``AddressNumber`` or ``SubaddressIdentifier`` ("100 104 Irvington St
+      SW" -> StreetName "104 IRVINGTON") is excluded because reconstructing
+      the true street name needs the name checked against a gazetteer, not a
+      regex -- see docs/tasks/PLAN_2026-09-11_presentation_runway.md P4. It
+      stays a documented, unfixed residual rather than a guessed one.
+    * ``SubaddressIdentifier`` also legitimately holds a genuine unit number
+      appended after a comma ("4555 MacArthur Blvd NW, 00107" ->
+      SubaddressIdentifier "00107") -- unrelated to a second house number.
+      Gating on the raw string's *own* leading two tokens, rather than on
+      SubaddressIdentifier being numeric, is what keeps this function from
+      treating a real apartment number as an invented second address.
+    """
+    match = _LEADING_TWO_NUMBERS_RE.match(_text(raw_address))
+    if not match:
+        return None
+    first, second = match.group(1), match.group(2)
+    if _text(parsed.get("StreetName")) == second:
+        return None
+    number_tokens = _text(parsed.get("AddressNumber")).split()
+    if number_tokens in ([second], [first, second]):
+        return first, second
+    return None
+
+
+def property_address_keys(address: Any) -> tuple[str, ...]:
+    """Return every unit-insensitive key a *stored* property address should
+    be found under.
+
+    Usually the single key :func:`property_address_key` already returns. When
+    the stored address plainly names two house numbers (see
+    :func:`_double_house_number_endpoints`), a tenant types only one of them,
+    so the property is additionally registered under each endpoint's own key
+    -- in addition to, never instead of, the original key, so a query typed
+    exactly as stored (both numbers) still finds it. Only for the build side:
+    :func:`property_address_key` (singular) is unchanged and is what a query
+    address still resolves through, one key in, one key out.
+
+    Deliberately does not claim any number between the two endpoints: "100
+    104" may mean "100 and 104", and inventing 102 is the inference this lane
+    exists to refuse.
+    """
+    text = _text(address)
+    base_key = property_address_key(text)
+    if not base_key:
+        return ()
+    parsed = parse_address(text)
+    endpoints = _double_house_number_endpoints(text, parsed)
+    if endpoints is None:
+        return (base_key,)
+
+    street = _text(street_name_with_prefix(parsed)).upper()
+    street_type = abbreviate_street_type(_text(parsed.get("StreetNamePostType"))).upper()
+    quadrant = abbreviate_directional(
+        _text(parsed.get("StreetNamePostDirectional"))
+    ).upper()
+    tail = (street, street_type, quadrant)
+    endpoint_keys = tuple(
+        " ".join(part for part in (number.upper(), *tail) if part) for number in endpoints
+    )
+    # De-duplicate without reordering (a degenerate "1 1 River Rock Ct SE" has
+    # identical endpoints, and either endpoint can equal the base key).
+    keys: list[str] = []
+    for key in (base_key, *endpoint_keys):
+        if key not in keys:
+            keys.append(key)
+    return tuple(keys)
 
 
 def _date_value(value: Any) -> date | None:
@@ -355,8 +466,7 @@ class ResidentialIndex:
                 mar.setdefault(_id_key(values["mar_id"]), set()).add(property_key)
             if values["ssl"]:
                 ssl.setdefault(_id_key(values["ssl"]), set()).add(property_key)
-            key = property_address_key(values["premise_address"])
-            if key:
+            for key in property_address_keys(values["premise_address"]):
                 address.setdefault(key, set()).add(property_key)
 
         self._by_property = {key: tuple(value) for key, value in by_property.items()}

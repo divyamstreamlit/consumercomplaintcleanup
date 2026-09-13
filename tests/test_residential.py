@@ -14,6 +14,7 @@ from src.residential import (
     candidates_to_json,
     is_residential_complaint,
     property_address_key,
+    property_address_keys,
 )
 
 
@@ -365,3 +366,85 @@ def test_property_address_key_glued_quadrant_survives_the_predirectional_repair(
     # P1 non-regression: the two repairs now run over the same parse.
     assert property_address_key("2835 Gainesville St SE304") == "2835 GAINESVILLE ST SE"
     assert property_address_key("70 N St SE304") == "70 N ST SE"
+
+
+def test_property_address_keys_registers_a_doubled_address_under_both_endpoints():
+    # P4: a stored address naming two house numbers ("2412 2420 Elvans Rd
+    # SE") is one property, and a tenant types only one of the two numbers.
+    keys = property_address_keys("2412 2420 Elvans Rd SE")
+    assert keys == (
+        "2412 2420 ELVANS RD SE",
+        "2412 ELVANS RD SE",
+        "2420 ELVANS RD SE",
+    )
+
+
+def test_property_address_keys_handles_the_hyphenated_doubled_shape():
+    assert property_address_keys("5047 - 5049 D ST SE") == (
+        "5049 D ST SE",
+        "5047 D ST SE",
+    )
+    assert property_address_keys("5408 -5412 4TH ST NW") == (
+        "5412 4TH ST NW",
+        "5408 4TH ST NW",
+    )
+
+
+def test_property_address_keys_does_not_treat_a_glued_unit_as_a_doubled_address():
+    # P1's glued-quadrant-plus-unit shape ("...SE304") must never be read as
+    # a second house number -- this is the exact case the fixed regex must
+    # reject: "2835 Gainesville St SE304" backtracks to ("283", "5") under
+    # the looser `\s*-{0,2}\s*` separator, which is why the separator
+    # between the two digit groups is mandatory, not optional.
+    assert property_address_keys("2835 Gainesville St SE304") == (
+        "2835 GAINESVILLE ST SE",
+    )
+
+
+def test_property_address_keys_excludes_a_numeric_street_name():
+    # "1010 25 ST NW" has two leading numeric tokens, but usaddress reads
+    # the second as the street name ("25th St"), not a second house number.
+    assert property_address_keys("1010 25 ST NW") == ("1010 25 ST NW",)
+
+
+def test_property_address_keys_excludes_a_genuine_unit_after_a_comma():
+    # SubaddressIdentifier can legitimately hold a real unit number; gating
+    # on the raw string's own leading tokens (not on SubaddressIdentifier
+    # being numeric) keeps this from being read as an invented second house
+    # number.
+    assert property_address_keys("4555 MacArthur Blvd NW, 00107") == (
+        "4555 MACARTHUR BLVD NW",
+    )
+
+
+def test_property_address_keys_excludes_a_second_number_that_leaked_into_the_street_name():
+    # Documented residual (not fixed by design): usaddress sometimes folds
+    # the second house number into StreetName instead of AddressNumber or
+    # SubaddressIdentifier. Reconstructing the true street name needs a
+    # gazetteer, not a regex, so this stays a single key rather than a
+    # guessed pair.
+    assert property_address_keys("100 104 Irvington St SW") == (
+        "100 104 IRVINGTON ST SW",
+    )
+
+
+def test_property_address_keys_dedupes_identical_endpoints():
+    # A degenerate doubled address whose two numbers are the same must not
+    # produce a redundant duplicate key.
+    assert property_address_keys("2412 2412 Elvans Rd SE") == ("2412 ELVANS RD SE",)
+
+
+def test_a_property_stored_under_a_doubled_address_is_findable_by_either_number():
+    # Build-side integration: the property is stored once, under the address
+    # exactly as OTR wrote it, but a tenant typing only one of the two house
+    # numbers must still reach it. The query side is untouched --
+    # property_address_key (singular) still resolves one key in, one key
+    # out; the extra findability comes entirely from what the build side
+    # registered the property under.
+    index = _index(_relationship(premise_address="2412 2420 Elvans Rd SE"))
+
+    for query in ("2412 Elvans Rd SE", "2420 Elvans Rd SE", "2412 2420 Elvans Rd SE"):
+        candidates = index.lookup(address=query, name="Park View")
+        assert [c.party_id for c in candidates] == ["PARTY-ONE"], query
+
+    assert index.lookup(address="2416 Elvans Rd SE", name="Park View") == []
