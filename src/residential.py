@@ -296,8 +296,18 @@ def _ends_in_quadrant(key: str) -> bool:
 
 def _drop_unsafe_quadrantless_keys(
     address: dict[str, set[str]],
-) -> dict[str, set[str]]:
+) -> tuple[dict[str, set[str]], dict[str, tuple[str, ...]]]:
     """Suppress quadrant-less keys that can return an unsafe property lead.
+
+    Returns the surviving address map and, beside it, a record of what was
+    withheld: each withheld key mapped to the quadrant-bearing forms that
+    share its stem. The second value exists so a reviewer can be told which
+    of the two empty results they are looking at. Deleting the key alone
+    makes a deliberate refusal indistinguishable from absent data, and the
+    reviewer-facing message then blames the source for a decision this
+    function made -- see ``ResidentialIndex.quadrant_alternatives``, which
+    answers the reviewer's question from the surviving map rather than from
+    this record, and ``app.py::residential_empty_reason``, which words it.
 
     Some properties in the source data carry two premise-address rows for the
     same building, one with the quadrant and one without -- a source data
@@ -317,35 +327,59 @@ def _drop_unsafe_quadrantless_keys(
     manager. Such a key is irreducibly ambiguous, so it is removed rather than
     returning either property.
 
-    A quadrant-less key with neither relationship stays searchable. MEASURED
-    2026-09-12 over the combined residential index: 25 surviving
-    quadrant-less keys also occur as the stem of a canonical quadrant-bearing
-    key. They caused 25 quadrant-dropped trials to return 26 wrong properties.
-    The fail-closed pass removes those 25 keys and leaves the other 147
-    quadrant-less keys searchable. Those 25 keys were the only address keys
-    for all 26 properties they held; one property remains reachable by a MAR
-    or SSL locator and 25 have no stable locator in the assembled export. That
-    recall cost is deliberate: the index has no evidence that can safely select
-    those parties from an incomplete address.
+    A quadrant-less key with neither relationship stays searchable.
+
+    MEASURED 2026-09-13 by instrumenting this function during a real index
+    build over the combined residential sources, rather than by replicating
+    its rule: 25,335 address keys go in and 25,302 come out. **33 keys are
+    withheld** and no key is kept with a reduced property set. Those 33 hold
+    40 properties between them, of which 14 keep another surviving address
+    key and **26 lose every address key** -- the deliberate recall cost, since
+    the index has no evidence that can safely select those parties from an
+    incomplete address. **32 of the 33 name exactly one quadrant-bearing
+    form** and none names two, so the guidance a reviewer gets can be specific
+    rather than hedged; the remaining key omits its street type as well as its
+    quadrant, so nothing shares its stem and the message falls back to the
+    general under-specified wording.
+
+    The 2026-09-12 figures previously recorded here (25 keys, 19 suppressed
+    pairs, 13 keys emptied) do not reproduce against these sources: the stem
+    test runs before the same-property test and absorbs the cases the second
+    one used to catch, which is why the kept-but-shrunk count is now 0.
+    ``tests/test_residential.py::test_the_measured_suppression_figures_still_reproduce``
+    recomputes the key counts above -- 25,335 in, 25,302 out, 33 withheld, 32
+    nameable -- from a live index, so the next divergence there fails a test
+    instead of surviving as prose. The property-level figures in the paragraph
+    above (40 held, 14 still reachable, 26 losing every key) are not
+    recoverable from a built index and are not asserted; they were measured
+    once by instrumenting this function, and the 26 is the same figure row 73
+    recorded and an independent re-measurement confirmed.
     """
     quadrant_bearing_properties: set[str] = set()
-    quadrant_bearing_stems: set[str] = set()
+    quadrant_bearing_stems: dict[str, set[str]] = {}
     for key, properties in address.items():
         if _ends_in_quadrant(key):
             quadrant_bearing_properties |= properties
-            quadrant_bearing_stems.add(key.rpartition(" ")[0])
+            quadrant_bearing_stems.setdefault(key.rpartition(" ")[0], set()).add(key)
 
     result: dict[str, set[str]] = {}
+    withheld: dict[str, tuple[str, ...]] = {}
     for key, properties in address.items():
         if _ends_in_quadrant(key):
             result[key] = properties
             continue
+        # Recorded for both refusal branches, not just the stem collision. A
+        # reviewer cannot see which branch fired, and both leave them looking
+        # at an empty result that the source data did not cause.
         if key in quadrant_bearing_stems:
+            withheld[key] = tuple(sorted(quadrant_bearing_stems[key]))
             continue
         kept = properties - quadrant_bearing_properties
         if kept:
             result[key] = kept
-    return result
+        else:
+            withheld[key] = tuple(sorted(quadrant_bearing_stems.get(key, ())))
+    return result, withheld
 
 
 def _date_value(value: Any) -> date | None:
@@ -483,6 +517,8 @@ class ResidentialIndex:
         self._by_mar: dict[str, frozenset[str]] = {}
         self._by_ssl: dict[str, frozenset[str]] = {}
         self._by_address: dict[str, frozenset[str]] = {}
+        self._withheld_addresses: dict[str, tuple[str, ...]] = {}
+        self._quadrant_forms: dict[str, tuple[str, ...]] = {}
         self._build(frame)
 
     @classmethod
@@ -531,12 +567,25 @@ class ResidentialIndex:
             for key in property_address_keys(values["premise_address"]):
                 address.setdefault(key, set()).add(property_key)
 
-        address = _drop_unsafe_quadrantless_keys(address)
+        address, withheld = _drop_unsafe_quadrantless_keys(address)
 
         self._by_property = {key: tuple(value) for key, value in by_property.items()}
         self._by_mar = {key: frozenset(value) for key, value in mar.items()}
         self._by_ssl = {key: frozenset(value) for key, value in ssl.items()}
         self._by_address = {key: frozenset(value) for key, value in address.items()}
+        self._withheld_addresses = withheld
+
+        # Stem -> the quadrant-bearing keys that survived, so an empty result
+        # for an under-specified address can name what to type instead. Built
+        # from the final map, not the raw one: a form suppressed above must
+        # not be offered back as a suggestion.
+        forms: dict[str, set[str]] = {}
+        for key in self._by_address:
+            if _ends_in_quadrant(key):
+                forms.setdefault(key.rpartition(" ")[0], set()).add(key)
+        self._quadrant_forms = {
+            stem: tuple(sorted(value)) for stem, value in forms.items()
+        }
 
     @staticmethod
     def _prefer(candidate: _Relationship, incumbent: _Relationship) -> bool:
@@ -570,6 +619,44 @@ class ResidentialIndex:
         if not matches:
             return frozenset()
         return frozenset.intersection(*matches)
+
+    def quadrant_alternatives(self, address: Any) -> tuple[str, ...]:
+        """Quadrant-bearing forms this index holds for an address typed without one.
+
+        An empty residential result has three causes and a reviewer cannot
+        tell them apart: this index withheld an ambiguous key, or the
+        quadrant-less form was never a key while quadrant-bearing forms of it
+        exist, or the address is genuinely absent. Only the third is the
+        "manual research item" the UI used to report for all three. This
+        method separates them by the one question whose answer a reviewer can
+        act on -- is there a quadrant to add? -- and both empty-state messages
+        in ``app.py`` branch on it.
+
+        MEASURED 2026-09-13 over the combined residential sources: 24,857
+        quadrant-less forms have at least one quadrant-bearing key here. 32 of
+        them were withheld by ``_drop_unsafe_quadrantless_keys`` and the other
+        24,825 were never keys at all -- so the withheld map alone would have
+        explained 0.13% of the empty results this method explains, which is
+        why it is not the thing being consulted. The 33rd withheld key omits
+        its street type as well as its quadrant, shares a stem with nothing,
+        and correctly gets no suggestion. 297 stems carry more than one
+        quadrant, so a caller must handle a plural answer; ``1010
+        MASSACHUSETTS AVE`` resolves to both ``NE`` and ``NW``.
+
+        The forms returned are the shapes the source recognises, **not** a
+        promise that any of them holds the complaint's property. A
+        quadrant-less key naming one building while its quadrant-bearing form
+        names another is exactly the ambiguity this module refuses, so a
+        caller must offer these as an address to re-type, never as a lead to
+        act on. Returns an empty tuple for an address that already carries a
+        quadrant, and for one nothing in the index shares a stem with.
+        """
+        if not _text(address):
+            return ()
+        key = property_address_key(address)
+        if _ends_in_quadrant(key):
+            return ()
+        return self._quadrant_forms.get(key, ())
 
     def lookup(
         self,

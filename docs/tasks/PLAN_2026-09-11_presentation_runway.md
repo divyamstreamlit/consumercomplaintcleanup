@@ -488,7 +488,7 @@ re-checked before the 17th.
 | Can it touch our case records? | No. It reads a spreadsheet and returns a copy with columns added. `result = complaints_df.copy()` — every original column is preserved untouched. | `src/pipeline.py:636` |
 | Is it running on real complaint data? | Not in this version. Every evaluation set is synthetic. | `data/synthetic/`, `README.md` Data Handling |
 | Where does the reference list come from? | Public DC government downloads: DLCP Basic Business Licenses for the 18,048-row storefront registry, and DLCP BBL plus the DHCD Rent Registry for the residential lane. | `data/reference/SOURCE.md`, `RESIDENTIAL_SOURCE.md` |
-| Who maintains it? | Open question and a fair one — have an answer ready. The repo carries a governance file (`AGENTS.md`), a code map (`docs/CODEMAP.md`), 709 tests, and a pre-push gate that blocks a regression. That is the handover surface. |  |
+| Who maintains it? | Open question and a fair one — have an answer ready. The repo carries a governance file (`AGENTS.md`), a code map (`docs/CODEMAP.md`), 720 tests, and a pre-push gate that blocks a regression. That is the handover surface. |  |
 
 ### For the COO
 
@@ -497,7 +497,7 @@ re-checked before the 17th.
 | Can it corrupt a record? | No. It never overwrites an entry. It adds a suggested name, a suggested address and a confidence flag; a person decides. | `src/pipeline.py:636-648` |
 | Can it invent a business that does not exist? | No. Every `entity_id` it returns comes from the registry. Even the external API path cannot mint one — a Foursquare hit becomes an `entity_id` only if it independently re-matches a real `dc_businesses.csv` row, and that path is capped at `MEDIUM` confidence and never `HIGH`. | `src/api_resolve.py:1-14`, `:181`, `:215` |
 | What happens when it is wrong? | It is built to flag uncertainty rather than hide it. Four flags: `HIGH` safe to accept in bulk, `MEDIUM` a quick glance, `REVIEW` a human decides, `NO_MATCH` left alone. The design bias is toward admitting "no match" over asserting a wrong one. | `src/clean_names.py:390-403` |
-| How do you know it works? | A frozen regression suite of 201 labelled rows, currently **201/201**, plus 709 tests, both enforced by a pre-push gate. Every change is recorded per row, not by headline total — 74 scoreboard entries so far. | `EVAL.md`, `.githooks/pre-push` |
+| How do you know it works? | A frozen regression suite of 201 labelled rows, currently **201/201**, plus 720 tests, both enforced by a pre-push gate. Every change is recorded per row, not by headline total — 75 scoreboard entries so far. | `EVAL.md`, `.githooks/pre-push` |
 | How much time does it save? | **Do not quote a number.** A fabricated "Est. Review Hours Saved" statistic was built into the reviewer app and removed on 2026-07-27 precisely because it had no measured basis. Say what is measured — the share of rows that resolve without a human — and say the time saving has not been measured yet. | `ROADMAP.md` item 5 |
 | Does it work for tenant complaints? | Not through the storefront matcher, and say so first. See §1, consequence 3. The residential lane finds the building and surfaces the parties on record there; it does not name a responsible party and does not resolve the case. |  |
 
@@ -548,7 +548,7 @@ pre-push gate.
 | **Thu 11** *(part)* | This plan. Probe landed and run. Baseline recorded. | pytest 629, Tier A 201/201 |
 | **Fri 12** ✅ | **P1** — glued-unit normalisation. Tests. Re-run probe. | full gate + probe before/after — done, row 64 |
 | **Sat 13** | ~~**P3 decision** by per-row diff, then **P2**~~ — both built early, on the 12th (rows 65 and 66). Remaining: **verify the residential lane runs live from the main checkout**, the one item that can kill the demo rather than degrade it. | full gate + per-row Tier A diff |
-| **Sun 14** | **P4/P5**. Subagent writes the tenant corpus (sonnet/low) in parallel. Assemble the demo file and **pre-test every input to be typed live**. | full gate + probe re-run |
+| **Sun 14** | **P4/P5**. Subagent writes the tenant corpus (sonnet/low) in parallel. Assemble the demo file and **pre-test every input to be typed live**. Done 2026-09-13 through the real UI; the verified script is `docs/DEMO_INPUTS.md`. | full gate + probe re-run |
 | **Mon 15** | §6 Q&A sheet finalised. Data-flow page for IT. Scoreboard row. **Refactor only if everything above is green.** **Code freeze 18:00.** | full gate, branch merged to `main` |
 | **Tue 16** | Rehearsal only. Full dry run twice, including the failure cases. | no code changes |
 | **Wed 17** | Present, 2–3pm. | — |
@@ -567,7 +567,7 @@ this project is comfortable taking and has taken before.
 | A `parse_address` fix moves a Tier A row | Revert to the lane-local fix. Record the shared fix as a follow-up. Do not spend Sunday debugging it. |
 | The refactor breaks an import late | Every extraction is its own commit; revert the commit, not the day. |
 | The demo needs the residential lane live | Both source exports exist in the main checkout but are gitignored and absent from the worktree. **Verify the app runs the residential lane from the main checkout by Saturday**, not on the 16th. |
-| **A live input fails in front of IT** | Pre-test every input on Sunday and keep a captured run as backup. The probe names which typing styles break; do not discover them in the room. |
+| **A live input fails in front of IT** | Retired 2026-09-13. Nine inputs were typed into the real app and their results read off the page; `docs/DEMO_INPUTS.md` is the script, and four guards in `tests/test_app.py` fail if any of those behaviours moves. The quadrant-less address that was on this list as a hazard is now on the script as the demonstration. |
 | **An unmeasured efficiency claim** | See §6. Quote no time saving. This project removed a fabricated one from its own UI in July. |
 | Scope creep into P7 (party ranking) | It is named as a limitation in the writeup. It is not built. |
 | Rule 1 | Any session that changes `src/` appends a scoreboard row. Do not let this pile up to Monday. |

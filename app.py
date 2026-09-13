@@ -397,6 +397,7 @@ def attach_residential_evidence(result_df: pd.DataFrame) -> pd.DataFrame:
     routed = []
     candidate_counts = []
     candidate_payloads = []
+    quadrant_alternatives = []
     for _, row in out.iterrows():
         entity_id = row.get("entity_id")
         has_resolved_entity = (
@@ -412,9 +413,20 @@ def attach_residential_evidence(result_df: pd.DataFrame) -> pd.DataFrame:
         routed.append(is_residential)
         candidate_counts.append(len(candidates))
         candidate_payloads.append(candidates_to_json(candidates))
+        # Only an empty result needs explaining, and only the index can explain
+        # it: the quadrant-less key it refused, or never held, is gone by the
+        # time a renderer sees the row. Asked here, the answer travels with the
+        # row into the decision file and the batch reviewer alike.
+        alternatives: tuple[str, ...] = ()
+        if is_residential and index is not None and not candidates:
+            alternatives = index.quadrant_alternatives(
+                row.get("entered_address", row.get("premise_address", ""))
+            )
+        quadrant_alternatives.append("; ".join(alternatives))
     out["residential_routed"] = routed
     out["residential_candidate_count"] = candidate_counts
     out["residential_candidates"] = candidate_payloads
+    out["residential_quadrant_alternatives"] = quadrant_alternatives
     return out
 
 
@@ -680,10 +692,7 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
                     "separate, and nothing is selected automatically."
                 )
             else:
-                st.warning(
-                    "This was routed as residential, but no party in the local "
-                    "residential source matched the complaint property."
-                )
+                st.warning(residential_empty_reason(row))
         elif suggestions:
             # Nothing is pre-selected while both groups are on screen: a default
             # pick in either one reads as an answer the tool already has, and the
@@ -1162,6 +1171,46 @@ def render_address_leads(latest: dict):
     )
 
 
+def residential_empty_reason(row) -> str:
+    """Explain an empty residential result instead of blaming the source.
+
+    Three different causes produce no parties, and the reviewer used to be
+    told the same thing for all three: that nothing matched and the property
+    is a manual research item. For an address typed without its quadrant that
+    is false twice over -- the source does hold the building, and the reason
+    it was not returned is a decision this tool made, not a gap in the data.
+    Naming the quadrant-bearing forms turns a dead end into one more word to
+    type. MEASURED 2026-09-13: 24,857 quadrant-less address forms reach a
+    quadrant-bearing key this way, against the 33 that
+    ``src/residential.py::_drop_unsafe_quadrantless_keys`` withheld.
+
+    The forms are offered as an address to re-type, never as a lead. Two
+    quadrants of one street number are two different buildings, which is the
+    whole reason the lookup declined to pick one.
+    """
+    raw = row.get("residential_quadrant_alternatives", "")
+    alternatives = [form for form in str(raw or "").split("; ") if form]
+    if not alternatives:
+        return (
+            "No party in the local residential source matched this property. "
+            "This remains a manual research item."
+        )
+    if len(alternatives) == 1:
+        return (
+            f"No quadrant was given. The residential source holds this address "
+            f"only as **{alternatives[0]}**. Add the quadrant and search again "
+            f"— without one, a street number can name two different buildings, "
+            f"so this tool returns nothing rather than guess."
+        )
+    listed = ", ".join(f"**{form}**" for form in alternatives[:-1])
+    return (
+        f"No quadrant was given. The residential source holds this address as "
+        f"{listed} and **{alternatives[-1]}** — different buildings. Add the "
+        f"quadrant and search again; this tool returns nothing rather than "
+        f"guess between them."
+    )
+
+
 def render_residential_records(latest: dict):
     """Render property-scoped parties and their distinct legal roles."""
     if str(latest.get("residential_routed", "")).lower() != "true":
@@ -1175,10 +1224,7 @@ def render_residential_records(latest: dict):
         unsafe_allow_html=True,
     )
     if not candidates:
-        st.caption(
-            "No party in the local residential source matched this property. "
-            "This remains a manual research item."
-        )
+        st.caption(residential_empty_reason(latest))
         return
     for candidate in candidates:
         role = candidate.party_role.replace("_", " ").title()

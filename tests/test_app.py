@@ -464,3 +464,101 @@ def test_an_unscorable_party_does_not_put_a_traceback_on_the_page(residential_ap
     )
     texts = [m.value for m in at.markdown]
     assert any("Residential property records" in t for t in texts)
+
+
+# --- an empty residential result now says which empty it is (P6) ---------------
+
+
+def test_residential_empty_reason_separates_the_three_empty_results():
+    """The helper is pure, so its wording is pinned without a browser.
+
+    One message for all three causes was the defect: a refusal, an
+    under-specified address and genuinely absent data read identically, and
+    the two the reviewer could act on read like the one they could not.
+    """
+    absent = app.residential_empty_reason({"residential_quadrant_alternatives": ""})
+    assert "manual research item" in absent
+    assert "quadrant" not in absent
+
+    single = app.residential_empty_reason(
+        {"residential_quadrant_alternatives": "1000 14TH ST NW"}
+    )
+    assert "**1000 14TH ST NW**" in single
+    assert "Add the quadrant" in single
+    assert "manual research item" not in single
+
+    several = app.residential_empty_reason(
+        {"residential_quadrant_alternatives": "1000 14TH ST NE; 1000 14TH ST NW"}
+    )
+    assert "**1000 14TH ST NE**" in several
+    assert "**1000 14TH ST NW**" in several
+    assert "different buildings" in several
+    assert "manual research item" not in several
+
+
+def _ambiguous_quadrantless_address() -> str | None:
+    """A real address whose quadrant-less form resolves to two quadrants.
+
+    Derived from the live index rather than hard-coded, so a source rebuild
+    moves the fixture instead of quietly testing an address that no longer has
+    the shape under test. MEASURED 2026-09-13: 297 stems carry more than one
+    quadrant.
+    """
+    index = app.residential_index(app.residential_reference_version())
+    for stem, forms in index._quadrant_forms.items():
+        if len(forms) > 1 and not index.lookup(address=stem):
+            return stem
+    return None
+
+
+def test_an_address_missing_its_quadrant_is_told_which_quadrants_exist(residential_app):
+    """The message a reviewer sees must name the word they left out.
+
+    Before this, the page said the property was a manual research item -- a
+    claim about the source data, made about an address the source holds under
+    every quadrant it was asked about.
+    """
+    address = _ambiguous_quadrantless_address()
+    if address is None:
+        pytest.skip("no multi-quadrant ambiguous address in the current snapshot")
+
+    at = _resolve(residential_app, _RESIDENTIAL_TEST_NAME, address)
+
+    assert not at.exception, [str(e) for e in at.exception]
+    captions = [c.value for c in at.caption]
+    prompt = next((c for c in captions if "No quadrant was given" in c), None)
+    assert prompt is not None, captions
+    assert "manual research item" not in prompt
+    assert "different buildings" in prompt
+
+    index = app.residential_index(app.residential_reference_version())
+    for form in index.quadrant_alternatives(address):
+        assert f"**{form}**" in prompt
+
+
+def test_a_complete_address_still_returns_leads_and_no_quadrant_prompt(residential_app):
+    """The guard against fixing the empty state by emptying the full one."""
+    address = _high_lead_address()
+
+    at = _resolve(residential_app, _RESIDENTIAL_TEST_NAME, address)
+
+    assert not at.exception, [str(e) for e in at.exception]
+    rows = [m.value for m in at.markdown if 'class="sugg-row"' in m.value]
+    assert rows, "a high-lead address must still render parties"
+    assert not [c for c in at.caption if "No quadrant was given" in c.value]
+
+
+def test_a_genuinely_absent_address_still_reads_as_a_manual_research_item(
+    residential_app,
+):
+    """The guard against trading one blanket message for another.
+
+    This address carries no quadrant either, so it reaches the same branch as
+    the case above and separates on evidence rather than on shape.
+    """
+    at = _resolve(residential_app, _RESIDENTIAL_TEST_NAME, "99999 Nonexistent Ave")
+
+    assert not at.exception, [str(e) for e in at.exception]
+    captions = [c.value for c in at.caption]
+    assert any("manual research item" in c for c in captions), captions
+    assert not [c for c in captions if "No quadrant was given" in c]

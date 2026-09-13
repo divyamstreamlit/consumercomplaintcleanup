@@ -589,3 +589,126 @@ def test_an_unscorable_party_does_not_cost_its_neighbours_their_score():
     assert set(scores) == {"PARTY-PUNCT", "PARTY-NAMED"}
     assert scores["PARTY-PUNCT"] is None
     assert scores["PARTY-NAMED"] is not None and scores["PARTY-NAMED"] > 80
+
+
+# --- telling a refusal apart from absent data (P6) -----------------------------
+
+
+def test_an_address_typed_without_a_quadrant_names_the_form_the_source_holds():
+    # The reviewer's address is under-specified, not unknown. Saying only "no
+    # party matched" blames the source for a decision this index made, and
+    # hides the single word that would answer the lookup.
+    index = _index(_relationship(premise_address="1000 14th Street NW"))
+
+    assert index.lookup(address="1000 14th St") == []
+    assert index.quadrant_alternatives("1000 14th St") == ("1000 14TH ST NW",)
+
+
+def test_an_address_that_already_carries_its_quadrant_is_offered_nothing():
+    # Nothing is missing from this address, so an empty result really is an
+    # empty result and must keep reading as one.
+    index = _index(_relationship(premise_address="1000 14th Street NW"))
+
+    assert index.quadrant_alternatives("1000 14th St NW") == ()
+
+
+def test_an_address_the_source_never_held_is_offered_nothing():
+    index = _index(_relationship(premise_address="1000 14th Street NW"))
+
+    assert index.quadrant_alternatives("77 Nowhere Ave") == ()
+    assert index.quadrant_alternatives("") == ()
+
+
+def test_every_quadrant_of_one_street_number_is_offered_in_sorted_order():
+    # Two quadrants of one street number are two different buildings. Offering
+    # only the first would make the guess this lane exists to refuse, so the
+    # reviewer is shown both and asked which.
+    index = _index(
+        _relationship(
+            property_id="P-NE", party_id="PARTY-NE", premise_address="1000 14th Street NE"
+        ),
+        _relationship(
+            property_id="P-NW", party_id="PARTY-NW", premise_address="1000 14th Street NW"
+        ),
+    )
+
+    assert index.quadrant_alternatives("1000 14th St") == (
+        "1000 14TH ST NE",
+        "1000 14TH ST NW",
+    )
+
+
+def test_a_withheld_ambiguous_key_still_names_the_quadrant_that_survived():
+    # The fail-closed branch: the quadrant-less key named one property and its
+    # NW form names another, so the key was removed outright. The reviewer who
+    # typed it is the one person who can resolve it, and until now was the one
+    # person told nothing was there.
+    index = _index(
+        _relationship(
+            property_id="P-NW",
+            mar_id="MAR-NW",
+            ssl="SSL-NW",
+            premise_address="1000 14th Street NW",
+            party_id="PARTY-NW",
+        ),
+        _relationship(
+            property_id="P-BARE",
+            mar_id="MAR-BARE",
+            ssl="SSL-BARE",
+            premise_address="1000 14th Street",
+            party_id="PARTY-BARE",
+        ),
+    )
+
+    assert index.lookup(address="1000 14th St") == []
+    assert "1000 14TH ST" in index._withheld_addresses
+    assert index.quadrant_alternatives("1000 14th St") == ("1000 14TH ST NW",)
+
+
+def test_a_suppressed_form_is_never_offered_back_as_a_suggestion():
+    # The suggestion list is built from the surviving map, not the raw one. A
+    # form this pass just removed must not reappear as advice to type it.
+    index = _index(_relationship(premise_address="2000 U Street"))
+
+    for stem, forms in index._quadrant_forms.items():
+        assert all(form in index._by_address for form in forms), stem
+
+
+def test_the_measured_suppression_figures_still_reproduce():
+    """THE COMMENT IS THE ORACLE.
+
+    The figures these docstrings carried before 2026-09-13 did not reproduce
+    against the sources they described -- they survived a change to the very
+    function they documented. Every figure asserted here is recomputed from a
+    live index, so the next divergence fails a test rather than being read
+    aloud to the Head of IT.
+    """
+    from src.residential import _drop_unsafe_quadrantless_keys
+    from src.residential_sources import RESIDENTIAL_SOURCE_PATHS, build_index
+    from src.residential_sources import sources_version
+
+    if sources_version(RESIDENTIAL_SOURCE_PATHS) == "missing":
+        pytest.skip("residential reference sources are absent (gitignored)")
+
+    def flattened(text: str) -> str:
+        """Compare against the prose, not against its line breaks."""
+        return " ".join(text.split())
+
+    index = build_index(RESIDENTIAL_SOURCE_PATHS)
+    suppression_doc = flattened(_drop_unsafe_quadrantless_keys.__doc__)
+    alternatives_doc = flattened(ResidentialIndex.quadrant_alternatives.__doc__)
+
+    surviving = len(index._by_address)
+    withheld = len(index._withheld_addresses)
+    nameable = sum(1 for forms in index._withheld_addresses.values() if forms)
+    stems = len(index._quadrant_forms)
+    plural = sum(1 for forms in index._quadrant_forms.values() if len(forms) > 1)
+
+    assert f"{surviving:,}" in suppression_doc
+    assert f"{surviving + withheld:,}" in suppression_doc
+    assert f"**{withheld} keys are withheld**" in suppression_doc
+
+    assert f"{stems:,}" in alternatives_doc
+    assert f"{stems - nameable:,}" in alternatives_doc
+    assert f"{nameable} of" in alternatives_doc
+    assert f"{plural} stems" in alternatives_doc
