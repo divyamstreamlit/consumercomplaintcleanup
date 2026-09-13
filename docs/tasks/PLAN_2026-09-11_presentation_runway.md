@@ -482,22 +482,22 @@ re-checked before the 17th.
 
 | question | answer | verified at |
 |---|---|---|
-| Where does our data go? | Nowhere. The default mode is fully local and offline. Nothing leaves the machine unless `--use-foursquare` is explicitly passed on the command line. | `src/pipeline.py:1021`, `:1043` |
+| Where does our data go? | Nowhere, as you will see it. The app runs on this laptop and the browser reaches it over localhost, so no complaint text crosses a network. Both external fallbacks are opt-in CLI flags and the reviewer app calls neither. Streamlit's own usage reporting is off: `.streamlit/config.toml` sets `gatherUsageStats = false`. Say the limit before they find it — host this on a shared server later and browser-to-host traffic becomes a real boundary, which is a hosting decision for them. `docs/IT_DATA_FLOW.md` has the table. | `.streamlit/config.toml`, `src/pipeline.py:1021`, `:1043` |
 | What if we never pass that flag? | Then no external service is contacted at all, and no API key is needed. Both fallbacks — the local semantic search and the Foursquare lookup — are opt-in flags, off by default. | `src/pipeline.py:1016`, `:1021` |
 | What does it depend on? | Six packages: `rapidfuzz`, `usaddress`, `pandas`, `pytest`, `streamlit`, `requests`. Python 3.10+. No machine-learning stack in the default install — the embedding layer imports `sentence_transformers` lazily, inside a guarded check, and is not in `requirements.txt`. | `requirements.txt`, `src/embedding_resolve.py:122` |
 | Can it touch our case records? | No. It reads a spreadsheet and returns a copy with columns added. `result = complaints_df.copy()` — every original column is preserved untouched. | `src/pipeline.py:636` |
 | Is it running on real complaint data? | Not in this version. Every evaluation set is synthetic. | `data/synthetic/`, `README.md` Data Handling |
 | Where does the reference list come from? | Public DC government downloads: DLCP Basic Business Licenses for the 18,048-row storefront registry, and DLCP BBL plus the DHCD Rent Registry for the residential lane. | `data/reference/SOURCE.md`, `RESIDENTIAL_SOURCE.md` |
-| Who maintains it? | Open question and a fair one — have an answer ready. The repo carries a governance file (`AGENTS.md`), a code map (`docs/CODEMAP.md`), 682 tests, and a pre-push gate that blocks a regression. That is the handover surface. |  |
+| Who maintains it? | Open question and a fair one — have an answer ready. The repo carries a governance file (`AGENTS.md`), a code map (`docs/CODEMAP.md`), 709 tests, and a pre-push gate that blocks a regression. That is the handover surface. |  |
 
 ### For the COO
 
 | question | answer | verified at |
 |---|---|---|
-| Can it corrupt a record? | No. It never overwrites an entry. It adds a suggested name, a suggested address and a confidence flag; a person decides. | `src/pipeline.py:636-649` |
+| Can it corrupt a record? | No. It never overwrites an entry. It adds a suggested name, a suggested address and a confidence flag; a person decides. | `src/pipeline.py:636-648` |
 | Can it invent a business that does not exist? | No. Every `entity_id` it returns comes from the registry. Even the external API path cannot mint one — a Foursquare hit becomes an `entity_id` only if it independently re-matches a real `dc_businesses.csv` row, and that path is capped at `MEDIUM` confidence and never `HIGH`. | `src/api_resolve.py:1-14`, `:181`, `:215` |
 | What happens when it is wrong? | It is built to flag uncertainty rather than hide it. Four flags: `HIGH` safe to accept in bulk, `MEDIUM` a quick glance, `REVIEW` a human decides, `NO_MATCH` left alone. The design bias is toward admitting "no match" over asserting a wrong one. | `src/clean_names.py:390-403` |
-| How do you know it works? | A frozen regression suite of 201 labelled rows, currently **201/201**, plus 682 tests, both enforced by a pre-push gate. Every change is recorded per row, not by headline total — 66 scoreboard entries so far. | `EVAL.md`, `.githooks/pre-push` |
+| How do you know it works? | A frozen regression suite of 201 labelled rows, currently **201/201**, plus 709 tests, both enforced by a pre-push gate. Every change is recorded per row, not by headline total — 74 scoreboard entries so far. | `EVAL.md`, `.githooks/pre-push` |
 | How much time does it save? | **Do not quote a number.** A fabricated "Est. Review Hours Saved" statistic was built into the reviewer app and removed on 2026-07-27 precisely because it had no measured basis. Say what is measured — the share of rows that resolve without a human — and say the time saving has not been measured yet. | `ROADMAP.md` item 5 |
 | Does it work for tenant complaints? | Not through the storefront matcher, and say so first. See §1, consequence 3. The residential lane finds the building and surfaces the parties on record there; it does not name a responsible party and does not resolve the case. |  |
 

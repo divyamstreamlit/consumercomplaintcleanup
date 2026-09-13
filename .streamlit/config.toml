@@ -15,3 +15,16 @@ textColor = "#1C2024"
 # the button that commits a reviewer's decision -- and red reads there as a
 # warning about the action rather than as the ordinary way forward.
 primaryColor = "#1F6FB2"
+
+# Telemetry, off explicitly rather than by assumption.
+#
+# Streamlit's usage statistics are ON by default, and this file used to set only
+# the theme. `docs/tasks/PLAN_2026-09-11_presentation_runway.md` §6 answers the
+# Head of IT's "where does our data go?" with "nowhere", while
+# `docs/IT_DATA_FLOW.md` recorded the opposite -- that the checked-in
+# configuration "does not disable usage statistics". Two documents prepared for
+# the same reader gave that reader different answers, and the weaker one was the
+# one that would be said out loud. This line is what makes the spoken answer
+# true; `tests/test_data_flow_claims.py` is what keeps the two agreeing.
+[browser]
+gatherUsageStats = false

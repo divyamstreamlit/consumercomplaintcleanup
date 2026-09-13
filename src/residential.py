@@ -614,11 +614,40 @@ class ResidentialIndex:
                 if not self._active_on(relationship, as_of_date):
                     continue
                 names = (values["party_name"], *relationship.aliases)
-                score = (
-                    max(float(fuzz.WRatio(normalized_name, normalize_name(value))) for value in names if normalize_name(value))
+                # A party whose every name and alias normalizes to empty scores
+                # None rather than crashing this lookup. MEASURED 2026-09-13 over
+                # the combined residential index: 27 parties carry a party_name
+                # of "." or "," -- all of them registered_agent rows from the
+                # Rent Registry source -- and normalize_name reduces each to "".
+                # The comprehension below then filtered every name out and max()
+                # raised ValueError on an empty sequence, which surfaced as an
+                # unhandled traceback on the Streamlit page. 27 properties are
+                # reachable this way, among them 1000 NEW JERSEY AVE SE, the
+                # third-highest-lead address in the index at 188 leads. Latent
+                # since 66a5d8d (scoreboard row 49): the branch runs only when a
+                # complainant name was typed, and until 2026-09-13 nothing had
+                # driven the residential lane through the UI against the real
+                # sources. See tests/test_residential.py and tests/test_app.py.
+                #
+                # None rather than 0.0, deliberately. None is already what this
+                # field carries when no name was typed, and
+                # app.py::render_residential_records reads it as "no score to
+                # show" and omits the suffix. A 0.0 would render as a measured
+                # worst-possible match against a party whose name cannot be
+                # compared at all -- a claim about the party rather than about
+                # the source record. The candidate is still returned: a party
+                # the registry names badly is still a party on the record, and
+                # dropping it would hide a lead a reviewer is entitled to see.
+                scores = (
+                    [
+                        float(fuzz.WRatio(normalized_name, normalize_name(value)))
+                        for value in names
+                        if normalize_name(value)
+                    ]
                     if normalized_name
-                    else None
+                    else []
                 )
+                score = max(scores) if scores else None
                 candidates.append(
                     ResidentialCandidate(
                         property_id=values["property_id"],

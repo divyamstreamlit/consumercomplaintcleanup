@@ -1,0 +1,142 @@
+"""Bind the data-flow claims made to the Head of IT to the files they describe.
+
+WHY THIS FILE EXISTS. Two documents are prepared for the same reader and they
+disagreed. `docs/tasks/PLAN_2026-09-11_presentation_runway.md` §6 answers "where
+does our data go?" with "Nowhere. The default mode is fully local and offline",
+while `docs/IT_DATA_FLOW.md` recorded that the checked-in Streamlit
+configuration "does not disable usage statistics" -- which was true, because
+`.streamlit/config.toml` set only the theme and Streamlit collects usage
+statistics by default. The weaker answer was the one that would be said out
+loud, and the plan's own §1 argues that a limit the reader discovers for
+themselves "retroactively discredits everything shown beside it".
+
+THE ARTIFACT IS THE ORACLE, not a value transcribed into this file. Each test
+re-reads `.streamlit/config.toml` and asserts the prose quotes what the config
+actually holds. A copy of the expected setting here would introduce exactly the
+drift this file exists to catch: the copy and the config could diverge and the
+test would still pass. This is the idiom `tests/test_config_claims.py` already
+uses for `src/config.py`'s document-frequency comments.
+
+WHY A TEST AND NOT A PROOFREAD. §11 of the runway plan records these figures
+being corrected in place once already (629->682 tests, 62->66 scoreboard rows),
+and they had drifted again within a day. A claim nobody re-derives is a claim
+that goes stale between the writing and the reading.
+
+MEASURED 2026-09-13.
+"""
+
+import re
+import tomllib
+from pathlib import Path
+
+import pytest
+
+CONFIG_PATH = Path(".streamlit/config.toml")
+DATA_FLOW_PATH = Path("docs/IT_DATA_FLOW.md")
+HOOK_PATH = Path(".githooks/pre-push")
+PLAN_PATH = Path("docs/tasks/PLAN_2026-09-11_presentation_runway.md")
+
+# The phrasing the page carried while the config left telemetry at its default.
+# Kept here so the guard fails loudly if the correction is ever reverted rather
+# than quietly passing on a page that contradicts the config.
+_SUPERSEDED_TELEMETRY_PHRASE = "does not disable usage statistics"
+
+
+@pytest.fixture(scope="module")
+def streamlit_config() -> dict:
+    assert CONFIG_PATH.exists(), (
+        f"{CONFIG_PATH} is missing. The theme and the telemetry setting both "
+        "live there, and docs/IT_DATA_FLOW.md quotes it to the Head of IT."
+    )
+    return tomllib.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+
+
+def test_streamlit_usage_statistics_are_disabled_explicitly(streamlit_config):
+    """Telemetry must be off in the file, not merely assumed to be off.
+
+    Streamlit's `gatherUsageStats` defaults to true, so an absent key is not a
+    neutral state -- it is the collecting state. The distinction is the whole
+    reason this assertion checks for the key rather than for a falsy lookup.
+    """
+    browser = streamlit_config.get("browser")
+    assert browser is not None and "gatherUsageStats" in browser, (
+        f"{CONFIG_PATH} sets no [browser] gatherUsageStats. Streamlit defaults "
+        "it to true, so leaving it unset means usage statistics are collected "
+        "-- and docs/IT_DATA_FLOW.md plus the §6 Q&A both tell the Head of IT "
+        "otherwise. Set `gatherUsageStats = false` rather than removing the "
+        "claim, or correct both documents in the same commit."
+    )
+    assert browser["gatherUsageStats"] is False, (
+        f"{CONFIG_PATH} sets gatherUsageStats = {browser['gatherUsageStats']!r}. "
+        "Usage statistics are being collected while the documents prepared for "
+        "the Head of IT say they are not."
+    )
+
+
+def test_the_it_data_flow_page_quotes_the_config_it_describes(streamlit_config):
+    """The page must quote the setting as the config actually holds it."""
+    page = DATA_FLOW_PATH.read_text(encoding="utf-8")
+    value = streamlit_config["browser"]["gatherUsageStats"]
+    expected = f"gatherUsageStats = {str(value).lower()}"
+
+    assert expected in page, (
+        f"{DATA_FLOW_PATH} does not quote `{expected}`, which is what "
+        f"{CONFIG_PATH} currently holds. This page is read by the Head of IT as "
+        "the authority on what the tool sends; it has to name the setting and "
+        "its value, so a reader can check the file rather than trust the prose."
+    )
+    assert _SUPERSEDED_TELEMETRY_PHRASE not in page, (
+        f"{DATA_FLOW_PATH} still says the configuration "
+        f"{_SUPERSEDED_TELEMETRY_PHRASE!r}, but {CONFIG_PATH} now disables them. "
+        "That sentence was correct before the setting was added and is now the "
+        "drift this file exists to catch."
+    )
+
+
+def test_the_qa_sheet_quotes_the_governed_test_floor():
+    """§6's "how do you know it works" answer must quote the enforced floor.
+
+    The COO is told a test count. That count drifted from 629 to 682 once and
+    was corrected in place (§11), then drifted again the following day as P4, P5
+    and the residential guard landed. Binding it to `PYTEST_BASELINE` -- the
+    number the pre-push gate actually enforces -- makes the answer re-derivable
+    instead of re-typed.
+
+    Skips when the plan is gone: it is a dated document for one presentation,
+    and its removal is not a regression.
+    """
+    if not PLAN_PATH.exists():
+        pytest.skip(f"{PLAN_PATH} is absent; the dated plan has been retired")
+
+    hook = HOOK_PATH.read_text(encoding="utf-8")
+    match = re.search(r"^PYTEST_BASELINE=(\d+)$", hook, re.MULTILINE)
+    assert match, (
+        f"{HOOK_PATH} has no `PYTEST_BASELINE=<n>` assignment. That line is the "
+        "governed floor every quoted test count in the docs is derived from."
+    )
+    floor = int(match.group(1))
+
+    # §6 only. §11 is a revision log and quotes superseded figures on purpose
+    # ("629 -> 682"); reading the whole file would make correcting a number
+    # impossible without deleting the record that it was corrected.
+    plan = PLAN_PATH.read_text(encoding="utf-8")
+    section = re.search(
+        r"^## 6\..*?(?=^## 7\.)", plan, re.MULTILINE | re.DOTALL
+    )
+    assert section, (
+        f"{PLAN_PATH} has no '## 6.' section ending at '## 7.'. The Q&A sheet "
+        "was renumbered or removed -- re-aim this guard at wherever the COO's "
+        "test-count answer now lives rather than deleting it."
+    )
+    quoted = {int(n) for n in re.findall(r"(\d{3,4}) tests", section.group(0))}
+    assert quoted, (
+        f"{PLAN_PATH} §6 quotes no test count. It answers the COO's 'how do you "
+        "know it works' with one; if that answer was rewritten, update this "
+        "guard in the same commit rather than deleting it."
+    )
+    stale = sorted(n for n in quoted if n != floor)
+    assert not stale, (
+        f"{PLAN_PATH} quotes {stale} tests but {HOOK_PATH} enforces a floor of "
+        f"{floor}. The COO is being given a number the gate does not back. "
+        "Correct the prose; do not widen this assertion."
+    )

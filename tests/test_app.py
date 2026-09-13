@@ -328,3 +328,139 @@ def test_clean_a_large_file_mode_renders_without_exception():
 
     assert at.success, "should report a done summary once the chunk loop finishes"
     assert len(at.download_button) == 2
+
+
+# --------------------------------------------------------------------------
+# Residential lane through the UI (AppTest, real sources)
+#
+# WHY THIS EXISTS. Every other residential test in this repo builds a small
+# in-memory index, and the CLI probes read the index directly. Neither shape
+# drives app.py, so the residential lane had never once been rendered against
+# the real `data/reference/*.csv.gz` snapshots -- a gap
+# `docs/IT_DATA_FLOW.md` stated about itself ("the residential UI were not
+# exercised"). Exercising it on 2026-09-13 found an unhandled ValueError from
+# `src/residential.py`'s name scoring that put a traceback on the page for 27
+# real DC addresses; see tests/test_residential.py for the unit-level guards.
+#
+# These tests skip rather than fail when the sources are absent: both files are
+# gitignored, so a fresh clone and a bare worktree legitimately lack them.
+# Skipping keeps the suite honest about what it did not check instead of
+# pretending a missing source is a pass.
+#
+# Single-lookup mode only, deliberately. "Review a batch" writes a decision
+# file under output/ when a row is confirmed; single lookup writes nothing to
+# disk, so this file never touches real reviewer records.
+# --------------------------------------------------------------------------
+
+_RESIDENTIAL_TEST_NAME = "my landlord"
+
+
+def _residential_sources_present() -> bool:
+    return app.residential_reference_version() != "missing"
+
+
+@pytest.fixture(scope="module")
+def residential_app():
+    if AppTest is None:
+        pytest.skip("streamlit.testing.v1.AppTest is not available")
+    if not _residential_sources_present():
+        pytest.skip("residential reference sources are absent (gitignored)")
+    at = AppTest.from_file("app.py", default_timeout=300)
+    at.run()
+    at.sidebar.radio[0].set_value("Look up one business")
+    at.run()
+    assert not at.exception, [str(e) for e in at.exception]
+    return at
+
+
+def _resolve(at, name: str, address: str):
+    next(t for t in at.text_input if t.label == "Entered business name").set_value(name)
+    next(t for t in at.text_input if t.label == "Entered address").set_value(address)
+    next(b for b in at.button if b.label == "Resolve").click().run()
+    return at
+
+
+def _high_lead_address() -> str:
+    """An address the real index answers with many parties.
+
+    Derived from the index rather than hard-coded so a source rebuild moves the
+    fixture instead of silently testing an address that no longer resolves.
+    """
+    index = app.residential_index(app.residential_reference_version())
+    best, best_count = "", 0
+    for key in index._by_address:
+        count = len(index.lookup(address=key))
+        if count > best_count:
+            best, best_count = key, count
+    return best
+
+
+def _unscorable_party_address() -> str | None:
+    """An address reaching a party whose every name and alias normalizes away.
+
+    MEASURED 2026-09-13: 27 such parties exist, all `.` or `,` registered-agent
+    rows from the Rent Registry. Returns None once the source stops carrying
+    them, which is a reason to skip rather than to fail -- the unit guards in
+    tests/test_residential.py hold the behaviour regardless of the snapshot.
+    """
+    from src.clean_names import normalize_name
+
+    index = app.residential_index(app.residential_reference_version())
+    unscorable = {
+        property_id
+        for property_id, relationships in index._by_property.items()
+        for rel in relationships
+        if not any(normalize_name(v) for v in (rel.values["party_name"], *rel.aliases))
+    }
+    for key, properties in index._by_address.items():
+        if properties & unscorable:
+            return key
+    return None
+
+
+def test_residential_lane_renders_property_parties_through_the_ui(residential_app):
+    """The lane a tenant complaint lands in actually renders, end to end.
+
+    Routing is worth stating because it is not what a reader assumes: the
+    address never routes a complaint residential on its own. Only a declared
+    category or a residential-sounding *name* does
+    (`src/residential.py::is_residential_complaint`), and a name that resolves
+    to a storefront entity suppresses the lane by design. So "my landlord"
+    routes and "Park View Apartments" does not -- the latter matches a real
+    registry business at MEDIUM.
+    """
+    address = _high_lead_address()
+    at = _resolve(residential_app, _RESIDENTIAL_TEST_NAME, address)
+    assert not at.exception, [str(e) for e in at.exception]
+
+    texts = [m.value for m in at.markdown]
+    assert any("Residential property records" in t for t in texts), (
+        f"{_RESIDENTIAL_TEST_NAME!r} at {address!r} did not route to the "
+        "residential lane. Either is_residential_complaint stopped reading the "
+        "name, or the storefront pipeline now resolves an entity for it and the "
+        "escape in app.py::attach_residential_evidence suppressed the lane."
+    )
+    assert [t for t in texts if 'class="sugg-row"' in t], (
+        f"the residential block rendered for {address!r} but listed no party"
+    )
+
+
+def test_an_unscorable_party_does_not_put_a_traceback_on_the_page(residential_app):
+    """Regression: the ValueError that reached the Streamlit page on 2026-09-13.
+
+    `1000 NEW JERSEY AVE SE` -- 188 leads, the third-highest in the index -- was
+    one of the 27 addresses that raised. The unit guards cover the scoring rule;
+    this one covers the thing that was actually broken, which is that the
+    exception escaped `attach_residential_evidence` into the render.
+    """
+    address = _unscorable_party_address()
+    if address is None:
+        pytest.skip("no unscorable party in the current residential snapshot")
+
+    at = _resolve(residential_app, _RESIDENTIAL_TEST_NAME, address)
+    assert not at.exception, (
+        f"resolving {_RESIDENTIAL_TEST_NAME!r} at {address!r} raised on the page: "
+        + str([str(e) for e in at.exception])
+    )
+    texts = [m.value for m in at.markdown]
+    assert any("Residential property records" in t for t in texts)

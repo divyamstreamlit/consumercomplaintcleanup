@@ -44,9 +44,13 @@ are off by default, and the reviewer app calls neither fallback.
 **Deployment boundary.** A browser and Python host on different machines exchange
 uploads and results over their connection. “Local matching” therefore does not
 mean “no network traffic” in a hosted deployment. This page describes application
-code, not a packet-capture audit: Streamlit/framework telemetry, model downloads,
-server exposure and transport controls need deployment verification. The checked-in
-Streamlit configuration specifies the theme and does not disable usage statistics.
+code, not a packet-capture audit: model downloads, server exposure and transport
+controls still need deployment verification. Streamlit's own usage reporting is
+settled in the repository rather than left to its collecting default --
+`.streamlit/config.toml` sets `gatherUsageStats = false`, and
+`tests/test_data_flow_claims.py` fails if that file and this sentence ever stop
+agreeing. A deployment can still override it, which is a hosting decision to
+verify rather than an application one.
 
 Before live complaint use, IT must assign a system owner and decide hosting,
 access, transport protection, retention/deletion, backups and permitted outbound
@@ -57,4 +61,6 @@ production readiness or staff time savings.
 paths), `src/pipeline.py`, `src/review.py::DecisionStore`,
 `src/residential_sources.py`, `src/api_resolve.py`, `src/embedding_resolve.py`
 and `.streamlit/config.toml`. Reference scope: `README.md`. This is a code-reviewed
-data-flow draft; deployment traffic and the residential UI were not exercised.*
+data-flow draft and deployment traffic was not exercised. The residential UI was
+exercised against the real reference snapshots on 2026-09-13 through
+`tests/test_app.py`.*

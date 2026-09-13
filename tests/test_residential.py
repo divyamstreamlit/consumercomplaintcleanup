@@ -534,3 +534,58 @@ def test_ambiguous_address_does_not_disable_a_stable_locator_used_alone():
 
     assert index.property_ids(mar_id="MAR-UNSPECIFIED") == frozenset({"P-UNSPECIFIED"})
     assert index.property_ids(mar_id="MAR-UNSPECIFIED", address="1000 14th St") == frozenset()
+
+
+def test_a_party_named_only_with_punctuation_scores_none_instead_of_crashing():
+    # MEASURED 2026-09-13: 27 parties in the combined residential index carry a
+    # party_name of "." or "," from the Rent Registry source. normalize_name
+    # reduces each to "", so the scoring comprehension in lookup() filtered
+    # every candidate name out and max() raised ValueError on an empty
+    # sequence. The lane reached this only when a complainant name was typed,
+    # which is why no CLI probe had ever hit it and the Streamlit page did --
+    # 1000 NEW JERSEY AVE SE, 188 leads, is one of the 27 addresses that reach
+    # such a party. The lead must still come back: a party the registry names
+    # badly is still on the record, and dropping it would hide it from review.
+    index = _index(
+        _relationship(
+            party_id="PARTY-PUNCT",
+            party_name=".",
+            party_aliases="[]",
+            party_role="registered_agent",
+        )
+    )
+
+    candidates = index.lookup(address="1000 14th St NW", name="Park View")
+
+    assert [c.party_id for c in candidates] == ["PARTY-PUNCT"]
+    # None, not 0.0 -- the same value the field carries when no name was typed,
+    # which app.py::render_residential_records reads as "no score to show".
+    assert candidates[0].name_score is None
+
+
+def test_an_unscorable_party_does_not_cost_its_neighbours_their_score():
+    # The empty-name guard has to be per party. Computing the maximum across
+    # the whole property, or skipping the property once one party is
+    # unscorable, would drop the entered-name signal for every other party at
+    # the same address -- and these addresses carry hundreds of parties.
+    index = _index(
+        _relationship(
+            party_id="PARTY-PUNCT",
+            party_name=",",
+            party_aliases="[]",
+            party_role="registered_agent",
+        ),
+        _relationship(
+            party_id="PARTY-NAMED",
+            party_name="Park View Owner LLC",
+            party_aliases="[]",
+        ),
+    )
+
+    scores = {c.party_id: c.name_score for c in index.lookup(
+        address="1000 14th St NW", name="Park View Owner"
+    )}
+
+    assert set(scores) == {"PARTY-PUNCT", "PARTY-NAMED"}
+    assert scores["PARTY-PUNCT"] is None
+    assert scores["PARTY-NAMED"] is not None and scores["PARTY-NAMED"] > 80

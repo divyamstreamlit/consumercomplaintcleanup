@@ -8,7 +8,7 @@
 #
 # It blocks a push whose working tree does not meet the governed target:
 #
-#     pytest            702 passed, enforced as a FLOOR
+#     pytest            709 passed, enforced as a FLOOR
 #     Tier A target     201/201  across four suites (45, 45, 21, 90)
 #     current code      201/201  (C122 earned by challenger demotion)
 #
@@ -35,6 +35,12 @@
 # Raised to 690 by P4, which added 8 -- see scoreboard row 68. Raised to 700
 # by P5 (B1+B2), which added 10 -- see the scoreboard row appended with this
 # commit. Raised to 702 by the residential wrong-property guard, which added 2.
+# Raised to 709 on 2026-09-13 by the first pass that drove the residential
+# lane through the UI against the real sources: 2 unit guards for the
+# unscorable-party ValueError (tests/test_residential.py), 2 AppTest guards
+# for the traceback it put on the page (tests/test_app.py) and 3 data-flow
+# claim guards (tests/test_data_flow_claims.py) -- see the scoreboard row
+# appended with this commit.
 #
 # adversarial_cases_codex_4 is deliberately not scored -- all 50 of its rows are
 # exact content duplicates of codex_3 rows (EVAL.md Block 5, and
@@ -58,7 +64,7 @@ set -e
 # optional bookkeeping: the gap between this number and the live count is
 # exactly how many tests a change may silently delete, so leaving it behind
 # re-opens the hole the paragraph above describes.
-PYTEST_BASELINE=702
+PYTEST_BASELINE=709
 
 if [ "$OAG_EVAL_BASELINE_MOVED" = "1" ]; then
     echo "pre-push: baseline gate SKIPPED by OAG_EVAL_BASELINE_MOVED=1"
