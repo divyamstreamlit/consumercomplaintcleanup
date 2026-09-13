@@ -483,3 +483,54 @@ def test_a_quadrant_less_key_survives_when_the_property_has_no_quadrant_anywhere
     candidates = index.lookup(address="2000 U St", name="Park View")
 
     assert [c.party_id for c in candidates] == ["PARTY-ONE"]
+
+
+def test_an_ambiguous_quadrant_less_key_returns_no_property_lead():
+    # The incomplete address belongs to one source property, while its NW form
+    # belongs to another. Returning the incomplete property's party for a
+    # tenant who omitted NW would be a wrong-landlord suggestion, so the
+    # address-only lookup must fail closed until the quadrant is known.
+    index = _index(
+        _relationship(
+            property_id="P-NW",
+            mar_id="MAR-NW",
+            ssl="SSL-NW",
+            premise_address="1000 14th Street NW",
+            party_id="PARTY-NW",
+        ),
+        _relationship(
+            property_id="P-UNSPECIFIED",
+            mar_id="MAR-UNSPECIFIED",
+            ssl="SSL-UNSPECIFIED",
+            premise_address="1000 14th Street",
+            party_id="PARTY-UNSPECIFIED",
+        ),
+    )
+
+    assert index.lookup(address="1000 14th St", name="Park View") == []
+    assert [c.party_id for c in index.lookup(address="1000 14th St NW")] == ["PARTY-NW"]
+
+
+def test_ambiguous_address_does_not_disable_a_stable_locator_used_alone():
+    # Staff can still recover either property through a stable source ID. An
+    # ambiguous address supplied alongside that ID remains a conflict and
+    # therefore returns nothing under property_ids()'s intersection contract.
+    index = _index(
+        _relationship(
+            property_id="P-NW",
+            mar_id="MAR-NW",
+            ssl="SSL-NW",
+            premise_address="1000 14th Street NW",
+            party_id="PARTY-NW",
+        ),
+        _relationship(
+            property_id="P-UNSPECIFIED",
+            mar_id="MAR-UNSPECIFIED",
+            ssl="SSL-UNSPECIFIED",
+            premise_address="1000 14th Street",
+            party_id="PARTY-UNSPECIFIED",
+        ),
+    )
+
+    assert index.property_ids(mar_id="MAR-UNSPECIFIED") == frozenset({"P-UNSPECIFIED"})
+    assert index.property_ids(mar_id="MAR-UNSPECIFIED", address="1000 14th St") == frozenset()

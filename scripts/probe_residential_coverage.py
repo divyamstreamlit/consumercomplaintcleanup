@@ -20,8 +20,10 @@ Two directions, reported apart and never blended (EVAL.md Rule 3):
   RECALL   the retyped address must still find its own property. A miss here
            costs a reviewer the leads for a real building.
   SAFETY   a corrupted locator -- dropped quadrant, wrong quadrant, wrong house
-           number -- must NOT return the original property. A hit here hands a
-           reviewer another resident's landlord, which is worse than nothing.
+           number -- must NOT return the original property. The probe also
+           reports when it returns a different property; that second direction
+           used to be invisible even though it can hand a reviewer another
+           resident's landlord.
 
 The safety variants encode a decision already made in `property_address_key`:
 "a quadrant is never discarded, so an NW complaint cannot match a same-name SE
@@ -181,26 +183,49 @@ def main() -> int:
     recall_hits: dict[str, int] = {}
     recall_misses: dict[str, list[str]] = {}
     safety_leaks: dict[str, int] = {}
+    safety_wrong_property: dict[str, int] = {}
     safety_examples: dict[str, list[str]] = {}
+    safety_wrong_examples: dict[str, list[str]] = {}
     trials = 0
+    safety_trials = 0
+    safety_control_misses = 0
 
     for key, expected in sample:
         recall, safety = build_variants(key)
         if not recall:
             continue
         trials += 1
+        clean_source_found = False
         for name, typed in recall.items():
             found = index.property_ids(address=typed)
             if found & expected:
                 recall_hits[name] = recall_hits.get(name, 0) + 1
+                if name == "as_typed_clean":
+                    clean_source_found = True
             else:
                 recall_misses.setdefault(name, []).append(f"{typed!r} -> {property_address_key(typed)!r}")
+        # A corruption experiment has no valid source-property control when
+        # the clean rendering already misses that source key. Three malformed
+        # doubled-directional keys currently have this shape. Counting their
+        # variants as wrong-property returns would attribute the stored parse
+        # defect to the corruption the probe introduced.
+        if not clean_source_found:
+            safety_control_misses += 1
+            continue
+        safety_trials += 1
         for name, typed in safety.items():
             found = index.property_ids(address=typed)
             if found & expected:
                 safety_leaks[name] = safety_leaks.get(name, 0) + 1
                 safety_examples.setdefault(name, []).append(
                     f"{typed!r} -> {property_address_key(typed)!r} still returned the source property"
+                )
+            wrong = found - expected
+            if wrong:
+                safety_wrong_property[name] = safety_wrong_property.get(name, 0) + 1
+                safety_wrong_examples.setdefault(name, []).append(
+                    f"{typed!r} -> {property_address_key(typed)!r} returned different properties "
+                    + ", ".join(sorted(wrong))
                 )
 
     # Each variant carries its own denominator. street_type_spelled_out is only
@@ -215,11 +240,21 @@ def main() -> int:
         attempts = hits + len(recall_misses.get(name, ()))
         print(f"  {name:<28} {hits:>7,} {attempts:>7,} {100 * hits / attempts:>7.2f}%")
 
-    print(f"\nSAFETY -- corrupted locator must NOT return the source property  (n={trials:,} each)")
-    print(f"  {'variant':<28} {'leaked':>7} {'rate':>8}")
+    print(
+        "\nSAFETY -- corrupted locator must NOT return the source property  "
+        f"(n={safety_trials:,} each; {safety_control_misses:,} clean-control misses skipped)"
+    )
+    print(
+        f"  {'variant':<28} {'source':>7} {'source %':>9} "
+        f"{'different':>10} {'different %':>11}"
+    )
     for name in ("quadrant_dropped", "quadrant_wrong", "house_number_wrong"):
         leaks = safety_leaks.get(name, 0)
-        print(f"  {name:<28} {leaks:>7,} {100 * leaks / trials:>7.2f}%")
+        wrong = safety_wrong_property.get(name, 0)
+        print(
+            f"  {name:<28} {leaks:>7,} {100 * leaks / safety_trials:>8.2f}% "
+            f"{wrong:>10,} {100 * wrong / safety_trials:>10.2f}%"
+        )
 
     if args.show:
         shown = [(n, m) for n, m in sorted(recall_misses.items()) if m]
@@ -231,6 +266,10 @@ def main() -> int:
                     print(f"      {line}")
         for name, examples in sorted(safety_examples.items()):
             print(f"\nexample SAFETY leaks -- {name} ({len(examples):,}):")
+            for line in examples[:args.show]:
+                print(f"      {line}")
+        for name, examples in sorted(safety_wrong_examples.items()):
+            print(f"\nexample WRONG-PROPERTY returns -- {name} ({len(examples):,}):")
             for line in examples[:args.show]:
                 print(f"      {line}")
     return 0

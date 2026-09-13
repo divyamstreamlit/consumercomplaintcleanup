@@ -294,11 +294,10 @@ def _ends_in_quadrant(key: str) -> bool:
     return last in _QUADRANTS
 
 
-def _drop_redundant_quadrantless_keys(
+def _drop_unsafe_quadrantless_keys(
     address: dict[str, set[str]],
 ) -> dict[str, set[str]]:
-    """Suppress a quadrant-less address key for any property reachable by a
-    quadrant-bearing one instead.
+    """Suppress quadrant-less keys that can return an unsafe property lead.
 
     Some properties in the source data carry two premise-address rows for the
     same building, one with the quadrant and one without -- a source data
@@ -311,23 +310,37 @@ def _drop_redundant_quadrantless_keys(
     separately in ``src/clean_addresses.py`` (see the comment above
     ``_recover_misfiled_quadrant``).
 
-    A property that has no quadrant-bearing key anywhere in its own rows keeps
-    its quadrant-less key untouched -- suppressing it would make the property
-    unreachable by address at all, trading a safety gain that does not apply
-    (nothing here can leak into a same-named different-quadrant building) for
-    a real recall loss. MEASURED 2026-09-12: 19 of 25,340 (key, property)
-    pairs are suppressed, 13 keys go empty and are dropped, and 0 properties
-    lose every address key as a result.
+    A second unsafe shape remains after that same-property cleanup: a
+    quadrant-less key can name one property while its quadrant-bearing form
+    names another. Returning the quadrant-less property's parties for an
+    under-specified complaint can hand a reviewer the wrong landlord or
+    manager. Such a key is irreducibly ambiguous, so it is removed rather than
+    returning either property.
+
+    A quadrant-less key with neither relationship stays searchable. MEASURED
+    2026-09-12 over the combined residential index: 25 surviving
+    quadrant-less keys also occur as the stem of a canonical quadrant-bearing
+    key. They caused 25 quadrant-dropped trials to return 26 wrong properties.
+    The fail-closed pass removes those 25 keys and leaves the other 147
+    quadrant-less keys searchable. Those 25 keys were the only address keys
+    for all 26 properties they held; one property remains reachable by a MAR
+    or SSL locator and 25 have no stable locator in the assembled export. That
+    recall cost is deliberate: the index has no evidence that can safely select
+    those parties from an incomplete address.
     """
     quadrant_bearing_properties: set[str] = set()
+    quadrant_bearing_stems: set[str] = set()
     for key, properties in address.items():
         if _ends_in_quadrant(key):
             quadrant_bearing_properties |= properties
+            quadrant_bearing_stems.add(key.rpartition(" ")[0])
 
     result: dict[str, set[str]] = {}
     for key, properties in address.items():
         if _ends_in_quadrant(key):
             result[key] = properties
+            continue
+        if key in quadrant_bearing_stems:
             continue
         kept = properties - quadrant_bearing_properties
         if kept:
@@ -518,7 +531,7 @@ class ResidentialIndex:
             for key in property_address_keys(values["premise_address"]):
                 address.setdefault(key, set()).add(property_key)
 
-        address = _drop_redundant_quadrantless_keys(address)
+        address = _drop_unsafe_quadrantless_keys(address)
 
         self._by_property = {key: tuple(value) for key, value in by_property.items()}
         self._by_mar = {key: frozenset(value) for key, value in mar.items()}
