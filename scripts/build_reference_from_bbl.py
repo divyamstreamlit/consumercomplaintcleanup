@@ -10,12 +10,39 @@ Usage:
 
 What this does, and why (see data/reference/SOURCE.md for the full narrative):
 - Filters ~268K raw BBL records down to real, currently-operating DC
-  storefronts: LICENSESTATUS=Active, PREMISEINDC=Y (premise actually in DC,
-  not just a DC-licensed business with an out-of-district location),
-  LICENSETYPE=Business License (excludes individual/personal licenses), and
-  LICENSESUBTYPE not in {Housing: Residential, Housing: Transient} (DC
-  requires a Business License to rent out residential units — those aren't
-  consumer storefronts and dominate the raw data: ~37K rental-unit licenses).
+  storefronts: LICENSESTATUS=Active, LICENSETYPE=Business License (excludes
+  individual/personal licenses), LICENSESUBTYPE not in {Housing: Residential,
+  Housing: Transient} (DC requires a Business License to rent out residential
+  units — those aren't consumer storefronts and dominate the raw data: 36,999
+  rental-unit licenses), and a premise address that parses with state == DC.
+
+  CORRECTED 2026-09-14: this list read "PREMISEINDC=Y (premise actually in DC,
+  not just a DC-licensed business with an out-of-district location)" for the
+  life of the file. That filter does not exist and never did — see the comment
+  at `load_bbl_storefronts` below, which explains at length why PREMISEINDC is
+  deliberately NOT used (it reads N on real DC storefronts, the Google Store
+  Georgetown record among them). `data/reference/SOURCE.md` had it right; this
+  docstring contradicted both the code beneath it and that file. The
+  out-of-district exclusion is real, but it is `parse_premise_address`'s
+  `state.upper() != "DC"` test that performs it.
+
+- The funnel, MEASURED 2026-09-14 on the 2026-07-22 snapshot, because "why is
+  the registry 18,048 rows and not 68,205?" is the first question anyone asks
+  of it:
+
+      268,400  raw BBL records
+       70,788  LICENSESTATUS = Active
+       68,205  + LICENSETYPE = Business License
+       31,206  - Housing: Residential (31,820) and Transient (5,179)
+       31,054  - no usable name in ENTITYTRADENAME or ENTITYNAME (152)
+       20,294  - premise address not in DC or unreadable (10,760)
+       17,052  - duplicate name+premise: renewals, several licences per store (3,242)
+       16,080  - near-duplicates of an existing DSLBD D##### row (972)  = B rows
+
+  The 10,760 dropped at the address step are 96.7% genuinely out-of-district
+  premises (10,407); only 353 are lost to unreadable source data (250 zips
+  that are not a readable 5-digit code, 103 addresses with fewer than four
+  comma-separated parts). Nothing DC-shaped is being silently discarded.
   ROADMAP item 3 tried including these 2026-07-28 and reverted the same day
   — see `ROADMAP.md` and `EVAL.md` scoreboard block 3/4 — the ~3x larger,
   more heterogeneous registry it produced degraded WRatio candidate ranking

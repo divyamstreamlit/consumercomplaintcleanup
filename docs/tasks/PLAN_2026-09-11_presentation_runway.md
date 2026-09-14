@@ -485,17 +485,48 @@ Every answer below was **verified against the code on 2026-09-11**, not taken
 from `README.md`. Docs drift; the file and line are given so each one can be
 re-checked before the 17th.
 
+**Re-verified 2026-09-14, and this is the pass the paragraph above asked for.**
+Every citation in both tables was opened and read against the tree at
+`2512f8b`. Ten held exactly as written: `.streamlit/config.toml`'s
+`gatherUsageStats = false`; `src/pipeline.py:1016` and `:1021` (both fallbacks
+are `store_true`, so absent means off) and `:1043`; the six packages in
+`requirements.txt`; `result = complaints_df.copy()` at `:636` with the added
+columns and the `return` spanning `:636-648`; `src/api_resolve.py:1-14`,
+`:181` and `:215`, where the literal `"MEDIUM"` assignment is the cap the
+answer describes; the four flags at `src/clean_names.py:390-403`; 18,048 rows
+in `dc_businesses.csv`, counted; both provenance files present; and
+`ROADMAP.md:304`, where the fabricated "Est. Review Hours Saved" statistic is
+recorded as removed.
+
+**Four drifted and are corrected in the tables above, in place** — these are
+spoken verbatim, so §11's append-a-correction rule does not govern them:
+the scoreboard count moved 75 → **76** when today's row landed; the README
+section cited as "Data Handling" is actually "Data handling (read before using
+real data)" at `README.md:167`; `src/embedding_resolve.py:122` is the *guard*
+and the import it guards is at `:131`, so both are now cited; and "Python
+3.10+" is asserted only by `README.md:85` — there is no `pyproject.toml` or
+`setup.py`, so nothing enforces it and the answer no longer implies one does.
+
+**One number gained its denominator.** "More than half of DC's active business
+licences" is **36,999 of 68,205 — 54.2%**, MEASURED today by filtering
+`data/raw/DC_Basic_Business_Licenses.csv` to `LICENSESTATUS = Active` and
+`LICENSETYPE = Business License` and counting the two excluded subtypes
+(`Housing: Residential` 31,820, `Housing: Transient` 5,179). The plan's
+earlier "54%" was right; it simply could not answer "54% of what?".
+
 ### For the Head of IT
 
 | question | answer | verified at |
 |---|---|---|
 | Where does our data go? | Nowhere, as you will see it. The app runs on this laptop and the browser reaches it over localhost, so no complaint text crosses a network. Both external fallbacks are opt-in CLI flags and the reviewer app calls neither. Streamlit's own usage reporting is off: `.streamlit/config.toml` sets `gatherUsageStats = false`. Say the limit before they find it — host this on a shared server later and browser-to-host traffic becomes a real boundary, which is a hosting decision for them. `docs/IT_DATA_FLOW.md` has the table. | `.streamlit/config.toml`, `src/pipeline.py:1021`, `:1043` |
 | What if we never pass that flag? | Then no external service is contacted at all, and no API key is needed. Both fallbacks — the local semantic search and the Foursquare lookup — are opt-in flags, off by default. | `src/pipeline.py:1016`, `:1021` |
-| What does it depend on? | Six packages: `rapidfuzz`, `usaddress`, `pandas`, `pytest`, `streamlit`, `requests`. Python 3.10+. No machine-learning stack in the default install — the embedding layer imports `sentence_transformers` lazily, inside a guarded check, and is not in `requirements.txt`. | `requirements.txt`, `src/embedding_resolve.py:122` |
+| What does it depend on? | Six packages: `rapidfuzz`, `usaddress`, `pandas`, `pytest`, `streamlit`, `requests`. Python 3.10+, which the README asks for but nothing enforces — there is no `pyproject.toml` or `setup.py`, so say "3.10 or newer" rather than implying a packaging constraint. No machine-learning stack in the default install — the embedding layer's import sits inside a guard (`sentence_transformers_available()` at `:122`, the import itself at `:131`) and `sentence_transformers` is not in `requirements.txt`. | `requirements.txt`, `README.md:85`, `src/embedding_resolve.py:122-131` |
 | Can it touch our case records? | No. It reads a spreadsheet and returns a copy with columns added. `result = complaints_df.copy()` — every original column is preserved untouched. | `src/pipeline.py:636` |
-| Is it running on real complaint data? | Not in this version. Every evaluation set is synthetic. | `data/synthetic/`, `README.md` Data Handling |
+| Is it running on real complaint data? | Not in this version. Every evaluation set is synthetic. | `data/synthetic/`, `README.md:167` ("Data handling — read before using real data") |
 | Where does the reference list come from? | Public DC government downloads: DLCP Basic Business Licenses for the 18,048-row storefront registry, and DLCP BBL plus the DHCD Rent Registry for the residential lane. | `data/reference/SOURCE.md`, `RESIDENTIAL_SOURCE.md` |
-| Who maintains it? | Open question and a fair one — have an answer ready. The repo carries a governance file (`AGENTS.md`), a code map (`docs/CODEMAP.md`), 720 tests, and a pre-push gate that blocks a regression. That is the handover surface. |  |
+| DC publishes 268,400 licences. Why is your registry 18,048? | Have the funnel, not a hand-wave — **MEASURED 2026-09-14** on the 2026-07-22 snapshot: **268,400** raw → **70,788** active → **68,205** also `Business License` → **31,206** after dropping the 36,999 housing licences → **31,054** with a usable name → **20,294** with a DC premise address → **17,052** unique name-plus-premise → **16,080** after skipping near-duplicates of a DSLBD row, plus **1,968** DSLBD rows = **18,048**. Two drops carry the weight and neither is a loss: **10,760** premises are outside DC (96.7% of that step — a DC licence does not mean a DC storefront) and **3,242** are renewals or several licences at one store. Only **353** rows are lost to unreadable source data. | `scripts/build_reference_from_bbl.py` docstring, `:196-219` |
+| Do you filter on DC's own `PREMISEINDC` flag? | No, and deliberately — it reads `N` on real DC storefronts, including the actual Google Store Georgetown record whose address plainly ends "Washington, DC, 20007". The premise test is the parsed address's own `state == DC` check instead, which validates the text rather than trusting the flag. The script's docstring claimed a `PREMISEINDC=Y` filter for the life of the file and was corrected on 2026-09-14; the code never had one. | `scripts/build_reference_from_bbl.py:188-192`, `parse_premise_address` |
+| Who maintains it? | Open question and a fair one — have an answer ready. The repo carries a governance file (`AGENTS.md`), a code map (`docs/CODEMAP.md`), 721 tests, and a pre-push gate that blocks a regression. That is the handover surface. |  |
 
 ### For the COO
 
@@ -504,9 +535,9 @@ re-checked before the 17th.
 | Can it corrupt a record? | No. It never overwrites an entry. It adds a suggested name, a suggested address and a confidence flag; a person decides. | `src/pipeline.py:636-648` |
 | Can it invent a business that does not exist? | No. Every `entity_id` it returns comes from the registry. Even the external API path cannot mint one — a Foursquare hit becomes an `entity_id` only if it independently re-matches a real `dc_businesses.csv` row, and that path is capped at `MEDIUM` confidence and never `HIGH`. | `src/api_resolve.py:1-14`, `:181`, `:215` |
 | What happens when it is wrong? | It is built to flag uncertainty rather than hide it. Four flags: `HIGH` safe to accept in bulk, `MEDIUM` a quick glance, `REVIEW` a human decides, `NO_MATCH` left alone. The design bias is toward admitting "no match" over asserting a wrong one. | `src/clean_names.py:390-403` |
-| How do you know it works? | A frozen regression suite of 201 labelled rows, currently **201/201**, plus 720 tests, both enforced by a pre-push gate. Every change is recorded per row, not by headline total — 75 scoreboard entries so far. | `EVAL.md`, `.githooks/pre-push` |
+| How do you know it works? | A frozen regression suite of 201 labelled rows, currently **201/201**, plus 721 tests, both enforced by a pre-push gate. Every change is recorded per row, not by headline total — 77 scoreboard entries so far. | `EVAL.md`, `.githooks/pre-push` |
 | How much time does it save? | **Do not quote a number.** A fabricated "Est. Review Hours Saved" statistic was built into the reviewer app and removed on 2026-07-27 precisely because it had no measured basis. Say what is measured — the share of rows that resolve without a human — and say the time saving has not been measured yet. | `ROADMAP.md` item 5 |
-| Does it work for tenant complaints? | Not through the storefront matcher, and say so first. See §1, consequence 3. The residential lane finds the building and surfaces the parties on record there; it does not name a responsible party and does not resolve the case. |  |
+| Does it work for tenant complaints? | Not through the storefront matcher, and say so first. See §1, consequence 3. The registry excludes **36,999 of the 68,205** active DC Business Licences that are residential or transient housing — **54.2%**, MEASURED 2026-09-14 against `data/raw/DC_Basic_Business_Licenses.csv` — so have the denominator ready when "more than half" is questioned. The residential lane finds the building and surfaces the parties on record there; it does not name a responsible party and does not resolve the case. | `scripts/build_reference_from_bbl.py:70`, `data/reference/SOURCE.md` |
 
 **The one number not to invent.** This project has already had a fabricated
 statistic removed from its own UI once. With a COO present, an unmeasured

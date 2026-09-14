@@ -140,3 +140,56 @@ def test_the_qa_sheet_quotes_the_governed_test_floor():
         f"{floor}. The COO is being given a number the gate does not back. "
         "Correct the prose; do not widen this assertion."
     )
+
+
+def test_the_qa_sheet_quotes_the_real_scoreboard_length():
+    """§6's "how do you know it works" answer must quote the real row count.
+
+    The sibling guard above binds the test count to `PYTEST_BASELINE`. The
+    scoreboard count beside it was left unbound and has drifted on every
+    occasion anyone checked it: 62 -> 66 (§11), 66 -> 75 (rows 67-75), and
+    75 -> 76 the next day. It is the last number in §6 that was re-typed
+    rather than re-derived.
+
+    `EVAL.md` is the oracle, per Rule 1 -- the highest row number in it is how
+    many scoreboard entries exist, and appending a row is what makes the
+    previous answer stale.
+
+    Skips when the plan is gone, for the reason the sibling guard gives.
+    """
+    if not PLAN_PATH.exists():
+        pytest.skip(f"{PLAN_PATH} is absent; the dated plan has been retired")
+
+    eval_md = Path("EVAL.md")
+    assert eval_md.exists(), (
+        "EVAL.md is missing. It is the project's status and measurement "
+        "authority and the source of the row count quoted to the COO."
+    )
+
+    rows = [int(n) for n in re.findall(r"^\|\s*(\d+)\s*\|", eval_md.read_text(encoding="utf-8"), re.MULTILINE)]
+    assert rows, (
+        "EVAL.md has no numbered scoreboard rows matching '| <n> |'. The "
+        "table format changed -- re-aim this guard rather than deleting it."
+    )
+    latest = max(rows)
+
+    # §6 only, for the reason the sibling guard documents: §11 and §12 quote
+    # superseded figures on purpose as a record of their correction.
+    plan = PLAN_PATH.read_text(encoding="utf-8")
+    section = re.search(r"^## 6\..*?(?=^## 7\.)", plan, re.MULTILINE | re.DOTALL)
+    assert section, (
+        f"{PLAN_PATH} has no '## 6.' section ending at '## 7.'. Re-aim this "
+        "guard at wherever the COO's answer now lives."
+    )
+    quoted = {int(n) for n in re.findall(r"(\d{1,4}) scoreboard entries", section.group(0))}
+    assert quoted, (
+        f"{PLAN_PATH} §6 quotes no scoreboard entry count. If that answer was "
+        "rewritten, update this guard in the same commit rather than deleting it."
+    )
+
+    stale = sorted(n for n in quoted if n != latest)
+    assert not stale, (
+        f"{PLAN_PATH} §6 quotes {stale} scoreboard entries but EVAL.md's "
+        f"highest row is {latest}. A row was appended without correcting the "
+        "answer the COO is given. Correct the prose; do not widen this assertion."
+    )
