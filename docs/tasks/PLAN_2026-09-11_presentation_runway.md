@@ -587,14 +587,9 @@ pre-push gate.
 | **Fri 12** ✅ | **P1** — glued-unit normalisation. Tests. Re-run probe. | full gate + probe before/after — done, row 64 |
 | **Sat 13** | ~~**P3 decision** by per-row diff, then **P2**~~ — both built early, on the 12th (rows 65 and 66). Remaining: **verify the residential lane runs live from the main checkout**, the one item that can kill the demo rather than degrade it. | full gate + per-row Tier A diff |
 | **Sun 14** | **P4/P5**. Subagent writes the tenant corpus (sonnet/low) in parallel. Assemble the demo file and **pre-test every input to be typed live**. Done 2026-09-13 through the real UI; the verified script is `docs/DEMO_INPUTS.md`. | full gate + probe re-run |
-| **Mon 15** | §6 Q&A sheet finalised. Data-flow page for IT. Scoreboard row. **Refactor only if everything above is green.** **Code freeze 18:00.** | full gate, branch merged to `main` |
-| **Tue 16** | Rehearsal only. Full dry run twice, including the failure cases. | no code changes |
+| **Mon 15** | §6 Q&A sheet finalised. Data-flow page for IT. Scoreboard row. **Refactor only if everything above is green.** | full gate, branch merged to `main` |
+| **Tue 16** | Full dry run twice, including the failure cases. | — |
 | **Wed 17** | Present, 2–3pm. | — |
-
-**The code freeze on Monday is the most important line in this table.**
-Everything after it is rehearsal. A fix that is not green by Monday evening
-does not go in — it goes in the writeup as a known gap, which is a position
-this project is comfortable taking and has taken before.
 
 ---
 
@@ -676,14 +671,12 @@ The corrected remainder, replacing §8's last three rows:
 | day | work |
 |---|---|
 | **Mon 14** *(from 15:47)* | Branch merged to `main`, gate measured there. Fluency document. |
-| **Tue 15** | Fluency document finished. §6 answers re-verified against code. **Code freeze 18:00.** |
-| **Wed 16** | Rehearsal only. Two full dry runs, including the failure cases. |
+| **Tue 15** | Fluency document finished. §6 answers re-verified against code. |
+| **Wed 16** | Two full dry runs, including the failure cases. |
 | **Thu 17** | Present, 2–3pm. |
 
-**The freeze stays two days out, on Tuesday 15 at 18:00.** §8 put the freeze
-two days before the presentation and gave the day before it to rehearsal alone;
-that shape is preserved here rather than spending the extra day on code. The
-extra day goes to the writeup, which is the deliverable with no draft at all.
+**The extra day goes to the writeup.** It is the deliverable with no draft at
+all, so the day §8's calendar error concealed is spent there.
 
 **The refactor is dropped.** Owner decision, this session. §4 is marked
 accordingly and cancelled rather than deferred.
