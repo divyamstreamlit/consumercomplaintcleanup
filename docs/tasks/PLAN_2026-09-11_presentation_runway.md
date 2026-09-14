@@ -1,7 +1,8 @@
 # Plan — six days to the 17 September presentation
 
 **Written:** 2026-09-11
-**Presentation:** Wednesday 17 September, 2–3pm
+**Presentation:** **Thursday** 17 September, 2–3pm — the weekday was wrong
+here and in §8; corrected 2026-09-14, see §12.
 **Working days available:** 11 (part), 12, 13, 14, 15, 16 — then present.
 **Status authority:** `EVAL.md` remains the project's status and measurement
 authority. This file plans work; it never says whether work is done.
@@ -403,6 +404,12 @@ Say it out loud in the presentation instead — the lane is lead-only by design.
 
 ## 4. Task 2 — the refactor, narrow and behaviour-preserving
 
+**DROPPED 2026-09-14 by the owner. Do not start this section.** It is
+cancelled, not deferred to later in the week — the decision ratifies the
+demotion §1 consequence 2 had already applied, and `EVAL.md` row 76 records
+it. Nothing below was begun; no extraction exists. What follows is kept for
+the measured seam table, which stays useful after the 17th.
+
 **Demoted 2026-09-11 by §1.** Neither the COO nor the Head of IT will read
 7,541 lines in an hour, and nothing in this section is visible from the room.
 It now sits below the P1/P2/P4 fixes and below the writeup, and it is the first
@@ -617,3 +624,53 @@ record of a day that already happened — §11's append-a-correction rule
 governs the day-by-day table, not this table. §0's baseline row is untouched:
 `629 passed` there is what pytest measured on 2026-09-11, and stays correct as
 a dated record.
+
+---
+
+## 12. Revision note — 2026-09-14
+
+Appended rather than written into the days above, per §11. Three things
+changed, and one of them gives the week a day back.
+
+**The weekday labels in §8 are wrong, and the dates are right.** 17 September
+2026 is a **Thursday**. The header said Wednesday and §8's table runs one day
+early throughout — 11 September was a Friday, 12 a Saturday, 13 a Sunday, and
+today, 14 September, is a **Monday**. Every date recorded in `EVAL.md` rows
+63–75 is correct and the work landed as dated, so nothing about what was built
+moves; only the day names were wrong. Because the presentation is a day later
+than the table assumed, **one more build day remains** than §8 implies.
+
+The corrected remainder, replacing §8's last three rows:
+
+| day | work |
+|---|---|
+| **Mon 14** *(from 15:47)* | Branch merged to `main`, gate measured there. Fluency document. |
+| **Tue 15** | Fluency document finished. §6 answers re-verified against code. **Code freeze 18:00.** |
+| **Wed 16** | Rehearsal only. Two full dry runs, including the failure cases. |
+| **Thu 17** | Present, 2–3pm. |
+
+**The freeze stays two days out, on Tuesday 15 at 18:00.** §8 put the freeze
+two days before the presentation and gave the day before it to rehearsal alone;
+that shape is preserved here rather than spending the extra day on code. The
+extra day goes to the writeup, which is the deliverable with no draft at all.
+
+**The refactor is dropped.** Owner decision, this session. §4 is marked
+accordingly and cancelled rather than deferred.
+
+**`main` now carries everything measured.** `worktree-demo-runway-fixes`
+fast-forwarded onto `main` (`4a70ecf` → `297b073`), and the gate was re-run on
+`main` itself rather than inherited from the worktree: **720 passed**, Tier A
+**201/201** across all four suites. The pytest floor on `main` rose 702 → 720.
+The risk row "the demo needs the residential lane live" is fully closed — the
+reference snapshots are present in both checkouts and row 67 timed the live
+build at 4.7s.
+
+**One measurement found stale, and left that way deliberately.**
+`scripts/diagnose_tenant_cases.py`, rerun read-only on the merged tree, reports
+two of its own expected buckets stale: `T008` expects empty and now returns 6
+candidates, `T009` expects empty and returns 4. Both are P1 and P4 working —
+addresses that used to find no property now find the building. The corpus was
+authored 2026-09-07, before those fixes, so it under-reports the lane it
+measures. `data/synthetic/tenant_cases_v1.csv` is a protected path and was not
+edited; §7's rewrite of it remains unbuilt and is now below the writeup in
+priority. Recorded in `EVAL.md` row 76.
