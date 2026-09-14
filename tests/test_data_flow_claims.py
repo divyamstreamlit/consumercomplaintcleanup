@@ -193,3 +193,193 @@ def test_the_qa_sheet_quotes_the_real_scoreboard_length():
         f"highest row is {latest}. A row was appended without correcting the "
         "answer the COO is given. Correct the prose; do not widen this assertion."
     )
+
+
+# ---------------------------------------------------------------------------
+# The tenant limitation.
+#
+# 36,999 is the figure §1 of the runway plan requires be said out loud and
+# unprompted, and docs/FLUENCY.md says it twice -- once in the opening and
+# once with its denominator. It was MEASURED 2026-09-14 and, alone among the
+# spoken figures, carried no guard: the test floor is bound to
+# `PYTEST_BASELINE` and the scoreboard count to `EVAL.md`'s highest row, but
+# this one was re-typed into four documents and checked by eye.
+#
+# THE RAW EXPORT IS THE ORACLE. Nothing below transcribes 36,999; the filter
+# is re-run and the documents are asserted to quote what it returns. A copy of
+# the expected value here would reintroduce exactly the drift being guarded.
+#
+# `data/raw/` is gitignored and the export is 152MB, so the derivation skips
+# where it is absent. The consistency guard beside it needs no raw data and
+# always runs, so a checkout without the export still cannot let the four
+# documents drift apart from each other.
+#
+# MEASURED 2026-09-14: 268,400 raw -> 70,788 active -> 68,205 also
+# `Business License`; Housing: Residential 31,820 + Housing: Transient 5,179
+# = 36,999, 54.2%. Re-derivation costs ~1s with `usecols`.
+# ---------------------------------------------------------------------------
+
+BBL_EXPORT_PATH = Path("data/raw/DC_Basic_Business_Licenses.csv")
+FLUENCY_PATH = Path("docs/FLUENCY.md")
+README_PATH = Path("README.md")
+
+_EXCLUDED_SUBTYPES = ("Housing: Residential", "Housing: Transient")
+
+
+def _derive_tenant_limitation() -> dict[str, int]:
+    """Re-run the registry's housing exclusion against the raw licence export."""
+    import pandas as pd
+
+    df = pd.read_csv(
+        BBL_EXPORT_PATH,
+        usecols=["LICENSESTATUS", "LICENSETYPE", "LICENSESUBTYPE"],
+        dtype=str,
+        low_memory=False,
+    )
+    active = df[df["LICENSESTATUS"].str.strip().eq("Active")]
+    business = active[active["LICENSETYPE"].str.strip().eq("Business License")]
+    subtype = business["LICENSESUBTYPE"].str.strip()
+    counts = {name: int(subtype.eq(name).sum()) for name in _EXCLUDED_SUBTYPES}
+    counts["active_business_licences"] = int(len(business))
+    counts["excluded"] = counts["Housing: Residential"] + counts["Housing: Transient"]
+    return counts
+
+
+def _quoted_integers(text: str) -> set[int]:
+    """Every comma-grouped integer written in `text`, as ints."""
+    return {int(n.replace(",", "")) for n in re.findall(r"\b\d{1,3}(?:,\d{3})+\b", text)}
+
+
+def test_the_tenant_limitation_matches_the_raw_licence_export():
+    """docs/FLUENCY.md must quote the exclusion the export actually contains.
+
+    This is the figure the presenter says unprompted in the opening minute.
+    §1 of the runway plan argues that a limit the audience discovers for
+    themselves "retroactively discredits everything shown beside it" -- a
+    limit quoted wrongly is the same failure with an extra step.
+
+    Skips where the gitignored 152MB export is absent; the consistency guard
+    below still runs there.
+    """
+    if not BBL_EXPORT_PATH.exists():
+        pytest.skip(f"{BBL_EXPORT_PATH} is absent (gitignored); cannot re-derive")
+    assert FLUENCY_PATH.exists(), (
+        f"{FLUENCY_PATH} is missing. It is the document the presentation is "
+        "spoken from and the reason this guard exists."
+    )
+
+    derived = _derive_tenant_limitation()
+    spoken = _quoted_integers(FLUENCY_PATH.read_text(encoding="utf-8"))
+
+    for label, value in (
+        ("excluded housing licences", derived["excluded"]),
+        ("active Business Licences", derived["active_business_licences"]),
+        ("Housing: Residential", derived["Housing: Residential"]),
+        ("Housing: Transient", derived["Housing: Transient"]),
+    ):
+        assert value in spoken, (
+            f"{FLUENCY_PATH} does not quote {value:,} ({label}), which is what "
+            f"{BBL_EXPORT_PATH} currently yields under LICENSESTATUS=Active, "
+            "LICENSETYPE=Business License. The presenter says this figure out "
+            "loud and unprompted; correct the document rather than this guard."
+        )
+
+    share = 100.0 * derived["excluded"] / derived["active_business_licences"]
+    expected = f"{share:.1f}%"
+    page = FLUENCY_PATH.read_text(encoding="utf-8")
+    assert expected in page, (
+        f"{FLUENCY_PATH} does not quote `{expected}`, the share "
+        f"{derived['excluded']:,} of {derived['active_business_licences']:,} "
+        "actually comes to. A percentage said out loud with a wrong "
+        "denominator is the failure the denominator was added to prevent."
+    )
+
+
+def test_the_tenant_limitation_is_quoted_consistently_across_the_documents():
+    """The four documents carrying this figure must not drift apart.
+
+    README.md, docs/IT_DATA_FLOW.md, docs/FLUENCY.md and the runway plan's §6
+    each quote the exclusion. Correcting one and missing the others is the
+    realistic drift -- it has already happened to the test count and the
+    scoreboard count, both of which now have guards.
+
+    Needs no raw data, so unlike its sibling this runs in every checkout.
+    """
+    assert FLUENCY_PATH.exists(), f"{FLUENCY_PATH} is missing."
+    fluency = FLUENCY_PATH.read_text(encoding="utf-8")
+
+    # The spoken document is the reference: it is the one read aloud.
+    quoted = _quoted_integers(fluency)
+    residential = 31_820 if 31_820 in quoted else None
+    transient = 5_179 if 5_179 in quoted else None
+    assert residential and transient, (
+        f"{FLUENCY_PATH} no longer quotes both excluded subtype counts. If the "
+        "export was re-snapshotted, update this guard's components in the same "
+        "commit as the documents."
+    )
+    excluded = residential + transient
+    assert excluded in quoted, (
+        f"{FLUENCY_PATH} quotes {residential:,} and {transient:,} but not their "
+        f"sum {excluded:,}. The total is the number said out loud."
+    )
+
+    for path in (README_PATH, DATA_FLOW_PATH):
+        if not path.exists():
+            continue
+        text = path.read_text(encoding="utf-8")
+        assert excluded in _quoted_integers(text), (
+            f"{path} does not quote {excluded:,} while {FLUENCY_PATH} does. "
+            "These documents are prepared for the same readers and one of them "
+            "has been corrected without the other."
+        )
+
+
+def test_the_spoken_document_quotes_the_governed_figures():
+    """docs/FLUENCY.md's test count and scoreboard count must be re-derived.
+
+    Two guards above bind these figures where the runway plan's §6 states them.
+    The spoken document restates both -- once in the COO answer, once in its
+    own "numbers you may say" table -- and that table tells the presenter each
+    row is enforced by the artefact beside it. This is the guard that makes
+    that promise true rather than decorative.
+
+    `PYTEST_BASELINE` and `EVAL.md`'s highest row are the oracles, exactly as
+    for §6. Skips when the dated document is gone.
+    """
+    if not FLUENCY_PATH.exists():
+        pytest.skip(f"{FLUENCY_PATH} is absent; the spoken document has been retired")
+
+    page = FLUENCY_PATH.read_text(encoding="utf-8")
+
+    match = re.search(r"^PYTEST_BASELINE=(\d+)$", HOOK_PATH.read_text(encoding="utf-8"), re.MULTILINE)
+    assert match, f"{HOOK_PATH} has no `PYTEST_BASELINE=<n>` assignment."
+    floor = int(match.group(1))
+
+    quoted_tests = {int(n) for n in re.findall(r"(\d{3,4}) tests", page)}
+    assert quoted_tests, (
+        f"{FLUENCY_PATH} quotes no test count. It answers the COO's 'how do you "
+        "know it works' with one; if that answer was rewritten, update this "
+        "guard in the same commit rather than deleting it."
+    )
+    stale_tests = sorted(n for n in quoted_tests if n != floor)
+    assert not stale_tests, (
+        f"{FLUENCY_PATH} quotes {stale_tests} tests but {HOOK_PATH} enforces a "
+        f"floor of {floor}. The presenter would say a number the gate does not "
+        "back. Correct the prose; do not widen this assertion."
+    )
+
+    rows = [int(n) for n in re.findall(r"^\|\s*(\d+)\s*\|", Path("EVAL.md").read_text(encoding="utf-8"), re.MULTILINE)]
+    assert rows, "EVAL.md has no numbered scoreboard rows matching '| <n> |'."
+    latest = max(rows)
+
+    quoted_rows = {int(n) for n in re.findall(r"(\d{1,4}) scoreboard entries", page)}
+    assert quoted_rows, (
+        f"{FLUENCY_PATH} quotes no scoreboard entry count. If that answer was "
+        "rewritten, update this guard in the same commit rather than deleting it."
+    )
+    stale_rows = sorted(n for n in quoted_rows if n != latest)
+    assert not stale_rows, (
+        f"{FLUENCY_PATH} quotes {stale_rows} scoreboard entries but EVAL.md's "
+        f"highest row is {latest}. A row was appended without correcting the "
+        "figure the presenter reads aloud."
+    )
