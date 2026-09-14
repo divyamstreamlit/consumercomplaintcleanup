@@ -8,6 +8,19 @@ current `data/reference/` snapshots, through `streamlit.testing.v1.AppTest` in
 and the three guards beside it; those pin the behaviour, this file pins the
 script.
 
+Every row was then re-verified on 2026-09-14 in a real browser, driving
+`streamlit run app.py` on port 8501 rather than calling the script through
+`AppTest`, and every figure below reproduced exactly. That pass is the one that
+proves Streamlit boots and renders on this machine; `AppTest` exercises the
+script without ever starting a server, so it cannot.
+
+Two operational facts came out of that run and belong in the runbook. The
+server needs **15-20 seconds** from launch before it answers on 8501, and the
+residential index is built on the **first lookup** rather than at boot, so the
+first search of the day costs a further **~10 seconds** and shows
+`Running residential_index(...)` while it works. Launch the app and spend one
+throwaway lookup before the room is watching.
+
 Lead counts move when the sources are rebuilt. Treat them as "many / some /
 none", not as numbers to say out loud.
 
