@@ -8,7 +8,7 @@
 #
 # It blocks a push whose working tree does not meet the governed target:
 #
-#     pytest            720 passed, enforced as a FLOOR
+#     pytest            724 passed, enforced as a FLOOR
 #     Tier A target     201/201  across four suites (45, 45, 21, 90)
 #     current code      201/201  (C122 earned by challenger demotion)
 #
@@ -46,7 +46,13 @@
 # that recomputes the suppression figures from a live index instead of
 # trusting the docstring, and 4 in tests/test_app.py, of which 2 are controls
 # that pass against the old code on purpose -- they hold the two behaviours
-# the change had to leave alone.
+# the change had to leave alone. Raised to 721 on 2026-09-14 by row 77, which
+# added 1. Raised to 724 on 2026-09-14 by the tenant-corpus relabel, which
+# added 3 to tests/test_diagnose_tenant_cases.py: two pinning the Q2 table's
+# staleness guard in both directions (it must suppress every percentage while
+# a bucket disagrees with its measurement, and must NOT suppress otherwise),
+# and one pinning that no authored bucket can sit in the table's denominator
+# while matching none of its rows -- see scoreboard row 79.
 #
 # adversarial_cases_codex_4 is deliberately not scored -- all 50 of its rows are
 # exact content duplicates of codex_3 rows (EVAL.md Block 5, and
@@ -70,7 +76,7 @@ set -e
 # optional bookkeeping: the gap between this number and the live count is
 # exactly how many tests a change may silently delete, so leaving it behind
 # re-opens the hole the paragraph above describes.
-PYTEST_BASELINE=721
+PYTEST_BASELINE=724
 
 if [ "$OAG_EVAL_BASELINE_MOVED" = "1" ]; then
     echo "pre-push: baseline gate SKIPPED by OAG_EVAL_BASELINE_MOVED=1"

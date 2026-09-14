@@ -162,3 +162,58 @@ def test_tenant_cases_csv_non_control_rows_never_invent_an_entity_id():
     df = pd.read_csv(dtc.CASES_PATH, keep_default_na=False)
     non_controls = df[df["anchor_source"] != "n/a"]
     assert (non_controls["expected_entity_id"] == "").all()
+
+
+# --- Q2 table staleness guard -------------------------------------------------
+
+def _q2_row(bucket):
+    return {"expected_q2_bucket": bucket}
+
+
+def test_q2_table_suppresses_every_percentage_when_a_bucket_is_stale():
+    """Fails under ablation of the `if mismatches` arm of q2_table_lines.
+
+    The table counts authored buckets, not measured n_candidates, so a stale
+    bucket prints a clean-looking percentage that is wrong in the tool's own
+    disfavour. T008/T009 held the [] row at 27.8% when 16.7% was measured.
+    """
+    rows = [_q2_row("correct_useful")] * 13 + [_q2_row("empty_absent")] * 3
+    lines = dtc.q2_table_lines(rows, mismatches=1)
+    assert any("SUPPRESSED" in line for line in lines)
+    assert not any("%" in line for line in lines), (
+        "a percentage survived suppression -- it is quotable and may be wrong"
+    )
+
+
+def test_q2_table_renders_percentages_when_no_bucket_is_stale():
+    """Fails under ablation that makes q2_table_lines suppress unconditionally.
+
+    A guard that fires always is as useless as one that never fires: it would
+    remove the Q2 figures permanently rather than only while they are unsound.
+    """
+    rows = [_q2_row("correct_useful")] * 13 + [_q2_row("empty_absent")] * 3
+    lines = dtc.q2_table_lines(rows, mismatches=0)
+    assert not any("SUPPRESSED" in line for line in lines)
+    assert any("81.2%" in line for line in lines), lines
+
+
+def test_every_authored_bucket_is_either_reported_or_explicitly_excluded():
+    """Fails if a bucket value in the CSV is in neither Q2 set.
+
+    Such a value still counts toward len(reportable_rows) -- the denominator --
+    while matching no label, so it silently deflates every percentage in the
+    table instead of raising.
+    """
+    df = pd.read_csv(dtc.CASES_PATH, keep_default_na=False)
+    known = set(dtc.Q2_EXCLUDED)
+    for buckets in dtc.Q2_REPORTABLE.values():
+        known.update(buckets)
+    unknown = set(df["expected_q2_bucket"]) - known
+    assert not unknown, f"bucket(s) counted in no table row but in the denominator: {unknown}"
+
+    reportable = [b for b in df["expected_q2_bucket"] if b not in dtc.Q2_EXCLUDED]
+    counted = sum(
+        1 for b in reportable
+        for buckets in dtc.Q2_REPORTABLE.values() if b in buckets
+    )
+    assert counted == len(reportable), "table rows do not sum to the table's own denominator"

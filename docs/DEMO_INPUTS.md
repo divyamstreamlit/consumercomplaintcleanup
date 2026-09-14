@@ -77,6 +77,22 @@ will not assert, which is the confidence model working rather than failing.
 Accepting or rejecting it is the reviewer's call, which is the entire point of
 the screen.
 
+## If the app will not start
+
+An offline capture of all eight rows below sits at
+`output/demo_capture/demo_capture.html` -- a self-contained page, openable
+straight from `file://` with no server and no network. It holds what the app
+rendered on 2026-09-14: every count, every message verbatim, and the first 12
+records of each populated address in the order the app ranked them.
+
+It is a fallback, not a substitute. Nothing in it recomputes, and the live
+quadrant prompt is the demo's strongest thirty seconds -- prefer the real app
+whenever it starts. Rebuild the page after any change to the sources or the
+lane with `python output/demo_capture/build.py`.
+
+It stays under `output/`, which is gitignored, because it carries real
+residents' names beside their unit numbers. Do not move it into the tree.
+
 ## Do not type live
 
 - **"Review a batch" against a file you have not pre-run.** Single lookup

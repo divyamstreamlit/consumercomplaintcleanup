@@ -223,6 +223,49 @@ def run_q2_row(row, index) -> dict:
     return {"candidates": candidates, "router": router}
 
 
+Q2_REPORTABLE = {
+    "correct property, useful party candidates": ["correct_useful"],
+    "correct property, candidates unhelpfully ordered": ["correct_unhelpful_order"],
+    "property found, but wrong one": ["wrong_property"],
+    "[] -- no property found": ["empty_absent", "empty_key_mismatch", "empty_unit_noise",
+                                 "no_locator_supplied"],
+}
+Q2_EXCLUDED = {"not_applicable_router_test", "not_applicable_storefront_control"}
+
+
+def q2_table_lines(reportable_rows, mismatches: int) -> list[str]:
+    """Render the Q2 table body, or refuse to render it.
+
+    This table counts authored `expected_q2_bucket` values, never the measured
+    `n_candidates` printed beside them, because the useful/unhelpful/wrong
+    distinction is a human judgement no lookup can supply. That makes it
+    vulnerable in one direction: a bucket that has gone stale prints a
+    clean-looking percentage that is wrong, and wrong in the tool's own
+    disfavour -- a row the code has since fixed keeps its authored "empty"
+    bucket and is still counted as a failure.
+
+    T008 and T009 did exactly that between 2026-09-07 and 2026-09-14. P1 and P4
+    fixed both addresses; nobody re-labelled them; the table held the [] row at
+    5/18 = 27.8% when 3/18 = 16.7% was what the index actually returned, while
+    the MEASURED "[] rows and why" section below it listed only 3 rows. These
+    figures get spoken in a room, so print none of them while any bucket
+    disagrees with its own measurement.
+    """
+    if mismatches:
+        return [
+            f"  SUPPRESSED -- {mismatches} authored bucket(s) disagree with the measured",
+            "  lookup, listed above. Every percentage in this table is derived from those",
+            "  buckets, not from n_candidates, so the whole table is unquotable until they",
+            "  are adjudicated. Re-label the rows (data/synthetic/*.csv is protected: ask",
+            "  the project owner) or explain each mismatch, then re-run.",
+        ]
+    lines = [f"{'outcome':46s} {'rows':>5s} {'%':>7s}"]
+    for label, buckets in Q2_REPORTABLE.items():
+        n = sum(1 for row in reportable_rows if row["expected_q2_bucket"] in buckets)
+        lines.append(f"{label:46s} {n:5d} {100*n/len(reportable_rows):6.1f}%")
+    return lines
+
+
 def main():
     cases = pd.read_csv(CASES_PATH, keep_default_na=False)
     reference_df = pd.read_csv(REFERENCE_PATH)
@@ -386,18 +429,9 @@ def main():
         print("  none -- every authored bucket's empty/non-empty shape matches the measured lookup.")
 
     print(f"\nQ2 table (all {len(cases)} cases, storefront controls included as the n=0 baseline):")
-    print(f"{'outcome':46s} {'rows':>5s} {'%':>7s}")
-    reportable = {
-        "correct property, useful party candidates": ["correct_useful"],
-        "correct property, candidates unhelpfully ordered": ["correct_unhelpful_order"],
-        "property found, but wrong one": ["wrong_property"],
-        "[] -- no property found": ["empty_absent", "empty_key_mismatch", "empty_unit_noise", "no_locator_supplied"],
-    }
-    excluded = {"not_applicable_router_test", "not_applicable_storefront_control"}
-    reportable_rows = [row for row in q2_rows if row["expected_q2_bucket"] not in excluded]
-    for label, buckets in reportable.items():
-        n = sum(1 for row in reportable_rows if row["expected_q2_bucket"] in buckets)
-        print(f"{label:46s} {n:5d} {100*n/len(reportable_rows):6.1f}%")
+    reportable_rows = [row for row in q2_rows if row["expected_q2_bucket"] not in Q2_EXCLUDED]
+    for line in q2_table_lines(reportable_rows, mismatches):
+        print(line)
 
     print(f"\n(excluded from the Q2 table above, {len(q2_rows) - len(reportable_rows)} rows: "
           f"3 routing-boundary rows testing is_residential_complaint, not property lookup, and "
