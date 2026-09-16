@@ -331,6 +331,67 @@ def test_clean_a_large_file_mode_renders_without_exception():
 
 
 # --------------------------------------------------------------------------
+# Column-mapping UI (docs/tasks/PRE_ROADMAP_SALESFORCE_INTEGRATION.md §3)
+#
+# A differently-named export (Salesforce-ish headers, everything else
+# byte-identical) must not be rejected outright: the reviewer maps its
+# columns to entered_business_name/entered_address instead of renaming them
+# in a spreadsheet first. Losslessness itself is checked at the
+# column_mapping.apply_mapping() level and via a scripts/clean_batch.py
+# --input diff against a Tier A corpus (not repeated here, since an AppTest
+# fixture this small can't exercise the same registry-scale diff); this
+# guards only that the UI path renders a result and raises no exception.
+# --------------------------------------------------------------------------
+
+_SALESFORCE_FIXTURE_CSV = b"""complaint_id,Business_Name__c,Street__c
+C1,Tatte Vaker,Wisconsin Ave SE
+C2,CVS Pharmacy,1403 14th St NW
+"""
+
+
+def test_column_mapping_ui_lets_a_renamed_file_reach_review_a_batch():
+    """Ablation companion: scripts/clean_batch.py still rejects this same
+    renamed file outright (require_columns() is untouched -- see the CHECK
+    section's step 3). Only the app-layer mapping UI lets it through."""
+    if AppTest is None:
+        pytest.skip("streamlit.testing.v1.AppTest is not available")
+    at = AppTest.from_file("app.py", default_timeout=180)
+    at.run()
+    at.sidebar.radio[0].set_value("Review a batch")
+    at.run()
+    at.sidebar.file_uploader[0].set_value(("salesforce.csv", _SALESFORCE_FIXTURE_CSV, "text/csv"))
+    at.run()
+    assert not at.exception, [str(e) for e in at.exception]
+    assert at.warning, "should tell the reviewer the required columns are missing"
+
+    at.selectbox(key="batch_name_col").set_value("Business_Name__c")
+    at.selectbox(key="batch_address_col_single").set_value("Street__c")
+    at.button(key="batch_apply").click()
+    at.run()
+    assert not at.exception, [str(e) for e in at.exception]
+
+
+def test_column_mapping_ui_lets_a_renamed_file_reach_clean_a_large_file():
+    if AppTest is None:
+        pytest.skip("streamlit.testing.v1.AppTest is not available")
+    at = AppTest.from_file("app.py", default_timeout=180)
+    at.run()
+    at.sidebar.radio[0].set_value("Clean a large file")
+    at.run()
+    at.file_uploader[0].set_value(("salesforce.csv", _SALESFORCE_FIXTURE_CSV, "text/csv"))
+    at.run()
+    assert not at.exception, [str(e) for e in at.exception]
+    assert at.warning, "should tell the reviewer the required columns are missing"
+
+    at.selectbox(key="bulk_name_col").set_value("Business_Name__c")
+    at.selectbox(key="bulk_address_col_single").set_value("Street__c")
+    at.button(key="bulk_apply").click()
+    at.run()
+    assert not at.exception, [str(e) for e in at.exception]
+    assert at.success, "should report a done summary once mapping lets the run finish"
+
+
+# --------------------------------------------------------------------------
 # Residential lane through the UI (AppTest, real sources)
 #
 # WHY THIS EXISTS. Every other residential test in this repo builds a small

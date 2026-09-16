@@ -33,6 +33,7 @@ import pandas as pd
 import streamlit as st
 from rapidfuzz import fuzz, process
 
+from column_mapping import apply_mapping, missing_required_columns
 from src.clean_names import normalize_name
 from src.pipeline import (
     NUM_ALTERNATES,
@@ -544,6 +545,76 @@ def pick_source():
         return handle.read(), choice
 
 
+def render_column_mapping_ui(payload: bytes, source_name: str, key_prefix: str):
+    """Let the reviewer map a file's own columns to entered_business_name /
+    entered_address instead of renaming them in Excel first.
+
+    Mirrors the adapter contract's business-name and business-address
+    fields (docs/tasks/PRE_ROADMAP_SALESFORCE_INTEGRATION.md §3) -- it does
+    not invent a mapping shape of its own. `column_mapping.apply_mapping()`
+    does the actual (lossless) rename/compose; this function is presentation
+    only, same division as the rest of this file.
+
+    Returns the file's bytes unchanged when the required columns are
+    already present. Otherwise returns the remapped CSV bytes once the
+    reviewer confirms a mapping, or None while the mapping form is still
+    being filled in -- callers should stop rendering for this upload until
+    they get bytes back.
+    """
+    from io import BytesIO
+
+    columns = list(pd.read_csv(BytesIO(payload), nrows=0).columns)
+    if not missing_required_columns(columns):
+        return payload
+
+    cache_key = (source_name, hash(payload))
+    mapped_key = f"{key_prefix}_mapped_bytes"
+    mapped_key_id = f"{key_prefix}_mapped_key"
+    if st.session_state.get(mapped_key_id) == cache_key:
+        return st.session_state[mapped_key]
+
+    st.warning(
+        f"**{source_name}** doesn't have the columns this tool expects "
+        "(**entered_business_name** and **entered_address**). Map its own "
+        "columns below instead of renaming them in a spreadsheet first."
+    )
+    name_col = st.selectbox(
+        "Which column holds the business name?",
+        columns,
+        key=f"{key_prefix}_name_col",
+    )
+    compose = st.checkbox(
+        "The address is split across more than one column",
+        key=f"{key_prefix}_compose",
+    )
+    if compose:
+        address_cols = st.multiselect(
+            "Which columns make up the address, in the order they should "
+            "be joined?",
+            columns,
+            key=f"{key_prefix}_address_cols_multi",
+        )
+    else:
+        single = st.selectbox(
+            "Which column holds the address?",
+            columns,
+            key=f"{key_prefix}_address_col_single",
+        )
+        address_cols = [single] if single else []
+
+    if not st.button("Use this mapping", key=f"{key_prefix}_apply"):
+        return None
+    if not address_cols:
+        st.error("Pick at least one address column.")
+        return None
+
+    mapped_df = apply_mapping(pd.read_csv(BytesIO(payload)), name_col, tuple(address_cols))
+    mapped_bytes = mapped_df.to_csv(index=False).encode("utf-8")
+    st.session_state[mapped_key] = mapped_bytes
+    st.session_state[mapped_key_id] = cache_key
+    return mapped_bytes
+
+
 def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1):
     """The decision panel for one queued row, as two panes.
 
@@ -952,6 +1023,10 @@ def review_batch(reference_df, reviewer):
             "a **complaint_id** column is recommended so your review can be "
             "resumed later."
         )
+        return
+
+    payload = render_column_mapping_ui(payload, source_name, key_prefix="batch")
+    if payload is None:
         return
 
     try:
@@ -1395,6 +1470,10 @@ def bulk_clean(reference_df):
         return
 
     payload = uploaded.getvalue()
+    payload = render_column_mapping_ui(payload, uploaded.name, key_prefix="bulk")
+    if payload is None:
+        return
+
     cache_key = (uploaded.name, hash(payload))
 
     # Guard against re-grinding the whole file: st.download_button below
@@ -1405,7 +1484,7 @@ def bulk_clean(reference_df):
         from io import BytesIO
 
         complaints_df = pd.read_csv(BytesIO(payload))
-        missing = {"entered_business_name", "entered_address"} - set(complaints_df.columns)
+        missing = missing_required_columns(complaints_df.columns)
         if missing:
             st.error(
                 f"{uploaded.name} is missing required column(s): {', '.join(sorted(missing))}. "

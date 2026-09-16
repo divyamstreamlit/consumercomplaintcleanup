@@ -105,7 +105,7 @@ reproduce it. It verifies only — it cannot edit an eval file.
 .venv/bin/python -m pytest -q
 ```
 
-Baseline **729 passed** (MEASURED 2026-09-15, matching `.githooks/pre-push`'s
+Baseline **739 passed** (MEASURED 2026-09-16, matching `.githooks/pre-push`'s
 `PYTEST_BASELINE`). This line has drifted twice now: it said 595 until
 2026-09-12, 87 tests behind rows 55-66, and 682 until 2026-09-15, 47 behind
 rows 71-82. The hook is the oracle whenever the two disagree, and `docs/FLUENCY.md`

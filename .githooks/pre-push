@@ -8,7 +8,7 @@
 #
 # It blocks a push whose working tree does not meet the governed target:
 #
-#     pytest            724 passed, enforced as a FLOOR
+#     pytest            739 passed, enforced as a FLOOR
 #     Tier A target     201/201  across four suites (45, 45, 21, 90)
 #     current code      201/201  (C122 earned by challenger demotion)
 #
@@ -52,7 +52,12 @@
 # staleness guard in both directions (it must suppress every percentage while
 # a bucket disagrees with its measurement, and must NOT suppress otherwise),
 # and one pinning that no authored bucket can sit in the table's denominator
-# while matching none of its rows -- see scoreboard row 79.
+# while matching none of its rows -- see scoreboard row 79. This narrative
+# comment then fell behind the baseline for two raises (727 by row 81, 729 by
+# row 82) before anyone updated it -- both are recorded in EVAL.md's own rows,
+# just not echoed here. Raised to 739 on 2026-09-16 by the Salesforce-header
+# column-mapping UI (scoreboard row 83), which added 10: 8 in the new
+# tests/test_column_mapping.py and 2 AppTest guards in tests/test_app.py.
 #
 # adversarial_cases_codex_4 is deliberately not scored -- all 50 of its rows are
 # exact content duplicates of codex_3 rows (EVAL.md Block 5, and
@@ -76,7 +81,7 @@ set -e
 # optional bookkeeping: the gap between this number and the live count is
 # exactly how many tests a change may silently delete, so leaving it behind
 # re-opens the hole the paragraph above describes.
-PYTEST_BASELINE=729
+PYTEST_BASELINE=739
 
 if [ "$OAG_EVAL_BASELINE_MOVED" = "1" ]; then
     echo "pre-push: baseline gate SKIPPED by OAG_EVAL_BASELINE_MOVED=1"
