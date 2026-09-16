@@ -1,7 +1,7 @@
 # TASK 11 — September BBL refresh: pre-adoption stop
 
 **Date:** 2026-09-16  
-**Status:** Housing-split implementation completed in the follow-up below; registry adoption remains blocked on individual Tier A adjudications.
+**Status:** Housing split and item 3 business_type completed in the follow-ups below; registry adoption remains blocked on individual Tier A adjudications.
 **Authorisation:** the owner's TASK 11 brief permits registry replacement and local residential regeneration, freezes labels, and requires a stop when the real missing Tier A IDs are known.
 
 ## 0. Decision
@@ -351,3 +351,54 @@ merge mode, local output regeneration, source-document adoption and spoken-figur
 update remain unfinished. No `data/` files changed. The July spoken-figure guard
 still describes the live July registry. Tier B's 142 missing candidate IDs remain
 known open from row 88, outside this stage. No push was performed.
+
+
+## Item 3 follow-up — business_type (2026-09-16)
+
+The owner chose **BUSINESSACTIVITY with the current first-record value** in this
+session. The housing commit `d39fe9d` already implemented that assignment;
+this stage confirms its semantics and documents the choice beside the code.
+No executable behavior changes in this stage.
+
+BUSINESSACTIVITY describes a licensed activity and exists in both exports.
+CATEGORYSERVICETYPE is September-only and groups distinct activities into broad
+service categories. A fresh read of the raw exports found **83 distinct activities
+among 31,241 July storefront licence rows** and **81 among 33,414 September
+storefront licence rows**, with no blank activities in either selected slice.
+September's Food Services category alone contains 18 distinct selected activities.
+These are licence counts before address parsing and deduplication, not registry
+row counts. The eight blank September activities still produce the shared
+classifier's warning and remain quarantined.
+
+The field preserves the published activity value. It is neither a canonical
+industry taxonomy nor a claim about the business's primary activity. A business
+may hold several licences; the existing name/address deduplication keeps the
+first source record and its activity. No aggregation, sorting, or
+PRIMARYACTIVITYFLAG preference is introduced. Source reordering can therefore
+change this descriptive value without changing business identity. July and
+September vocabulary differences, such as General Business Licenses versus
+General Business, are preserved rather than silently harmonized.
+
+A fresh repository search confirms **no business_type consumer in src/**.
+`build_entity_group_review_queue.py` carries it into the displayed
+`business_types` column; it does not use it to form groups or choose a canonical
+entity. `diagnose_cvs_regression.py` selects and prints it for diagnosis.
+The DSLBD builder independently supplies Certified Business Enterprise (DSLBD);
+that source-specific description stays intact. `src/entity_ids.py` derives IDs
+from name and address, without business_type. Existing B rows retain their
+shipped values under the current additive builder, so this decision does not
+claim to migrate the live registry. Replacement/adoption remains a later stage.
+
+The existing `test_activity_splits_lanes_without_subtype[storefront]` asserts
+Restaurant and General Business outputs. No new tests are added for an unchanged
+assignment; the housing-stage old-code failure evidence remains in
+`housing_old_code_tests.txt`. No data, labels, scorer, thresholds or src files
+changed. Item 4, parser repair, adoption and item 5 remain pending. The three
+Tier A adjudications and the 142 missing Tier B IDs remain open; neither census
+was repeated here.
+
+Validation: full pytest **811 passed, 62 warnings, 117.74s**. Tier A before and
+after: **45/45, 45/45, 21/21, 90/90**. The per-row comparison found **0 of 201
+changed** across entity ID, suggested ID/name/address, confidence and notes.
+The adjacent `business_type_*` evidence files retain the gate output and diff.
+The test floor remains 811. EVAL row 90 records this bounded stage.

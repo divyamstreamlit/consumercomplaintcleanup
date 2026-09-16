@@ -233,6 +233,9 @@ def load_bbl_storefronts(path: str) -> pd.DataFrame:
     filtered["city"] = [p[1] for p in parsed]
     filtered["state"] = [p[2] for p in parsed]
     filtered["zip"] = [p[3] for p in parsed]
+    # Descriptive licensed activity, not a canonical industry or primary activity.
+    # Present in both snapshots; CATEGORYSERVICETYPE is broader and September-only.
+    # Deduplication below keeps the first source record and its activity together.
     filtered["business_type"] = filtered["BUSINESSACTIVITY"]
 
     # Drop duplicates within BBL itself (e.g. renewal records, or multiple

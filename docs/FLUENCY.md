@@ -310,7 +310,7 @@ uncertainty rather than hide it, and section 3b is what that looks like.
 **How do you know it works?** A frozen regression suite of 201 labelled rows,
 currently **201/201**, plus **811 tests**, both enforced by a pre-push gate
 that blocks a regression from landing. Every change is recorded per row rather
-than by headline total — **89 scoreboard entries** so far.
+than by headline total — **90 scoreboard entries** so far.
 
 **How much time does it save?** Not measured. See section 4. Do not quote a
 number.
@@ -373,7 +373,7 @@ figure drifts. That is the point of the column.
 |---|---|---|
 | tests | **811** | `PYTEST_BASELINE` in `.githooks/pre-push` |
 | Tier A | **201/201** | the four counted suites |
-| scoreboard entries | **89** | `EVAL.md`'s highest row |
+| scoreboard entries | **90** | `EVAL.md`'s highest row |
 | excluded housing licences | **36,999** of **68,205**, **54.2%** | re-derived from the raw export |
 | registry rows | **18,048** | counted in `dc_businesses.csv` |
 
