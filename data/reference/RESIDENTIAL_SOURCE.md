@@ -84,3 +84,33 @@ documented rule. Staleness is instead handled the same way the schema already
 handles it elsewhere -- the export's registration expiry date is carried in
 `valid_to`, and `ResidentialIndex._active_on` drops an expired row whenever a
 caller supplies `as_of`.
+
+## September BBL contact schema (builder ready; adoption pending)
+
+The 2026-09-16 export has 278,616 raw rows. The current builder selects active
+`Business License` rows using the reviewed `BUSINESSACTIVITY` housing vocabulary
+in `scripts/bbl_activity.py`: 37,007 rows before address parsing. The subtype
+filter above describes the earlier source build, not the current builder.
+
+September removes `BILLINGENTITY` and `BUSINESSOWNERADDRESS`, with no equivalent
+replacement columns. The builder reports these unavailable sources in a warning
+and in `unavailable_contact_fields` in its build summary. It omits the billing
+entity name/alias source and the owner-address fallback. It retains `ENTITYNAME`,
+`BUSINESSOWNER*NAME`, `ENTITYTRADENAME` and `BILLINGADDRESS` in their existing
+precedence. Registered agents remain separate contact evidence.
+
+`mailing_address` remains an output column; it is empty when no retained source
+supplies an address. `relationships_without_mailing_address` counts such emitted
+relationships. The missing-column report also appears when address parsing emits
+no relationships, so zero output cannot conceal schema loss. July inputs retain
+the two legacy fallbacks when those columns are present.
+
+On July's current activity-selected housing slice, 23,508 rows had a billing
+entity and 2,641 selected it ahead of the remaining name fallbacks. No row had a
+nonblank owner address. These are historical exposure counts, not September
+relationship losses. A changed selected name or mailing address can change a
+source-scoped party ID; a removed billing alias can reduce name coverage.
+
+This stage does not regenerate or adopt residential files. The country-suffix
+parser repair remains pending. Generated relationship files must stay local,
+gitignored, and uncommitted; only aggregate diagnostics are recorded here.

@@ -1,7 +1,7 @@
 # TASK 11 — September BBL refresh: pre-adoption stop
 
 **Date:** 2026-09-16  
-**Status:** Housing split and item 3 business_type completed in the follow-ups below; registry adoption remains blocked on individual Tier A adjudications.
+**Status:** Housing split, item 3 business_type and item 4 contact-field reporting completed in the follow-ups below; registry adoption remains blocked on individual Tier A adjudications.
 **Authorisation:** the owner's TASK 11 brief permits registry replacement and local residential regeneration, freezes labels, and requires a stop when the real missing Tier A IDs are known.
 
 ## 0. Decision
@@ -402,3 +402,68 @@ after: **45/45, 45/45, 21/21, 90/90**. The per-row comparison found **0 of 201
 changed** across entity ID, suggested ID/name/address, confidence and notes.
 The adjacent `business_type_*` evidence files retain the gate output and diff.
 The test floor remains 811. EVAL row 90 records this bounded stage.
+
+## Item 4 follow-up — residential contact-field loss (2026-09-16)
+
+The owner requested item 4. Header inspection finds no equivalent replacement
+for `BILLINGENTITY` or `BUSINESSOWNERADDRESS`. The two added columns describe
+activity categories and primary-activity flags, not contact identities or
+addresses. No cross-snapshot join or registered-agent substitution is justified.
+
+The builder now warns about absent contact columns before parsing and returns
+`unavailable_contact_fields` in its printed build summary. Billing-name selection
+and aliases are explicitly unavailable without `BILLINGENTITY`; the owner-address
+fallback is explicitly unavailable without `BUSINESSOWNERADDRESS`. The existing
+legal/contact/trade names and billing address retain their precedence. July inputs
+still use the legacy fields. The output schema remains compatible; an absent
+mailing address is counted in `relationships_without_mailing_address` among emitted
+relationships. The warning and missing-column list distinguish a missing source
+column from a blank value in a supplied column.
+
+Fresh aggregate measurements, before parsing, use the current housing rule:
+
+| Measurement | July | September |
+|---|---:|---:|
+| Raw rows | 268,400 | 278,616 |
+| Active housing licence rows | 36,964 | 37,007 |
+| Nonblank BILLINGENTITY | 23,508 | Column absent |
+| Selected billing-name fallback | 2,641 | Source unavailable |
+| Nonblank BUSINESSOWNERADDRESS | 0 | Column absent |
+| Selected owner-address fallback | 0 | Source unavailable |
+| Nonblank BILLINGADDRESS | 32,158 | 34,183 |
+| Nonblank ENTITYNAME | 24,460 | 25,948 |
+
+These are source exposure counts, not linked estimates of lost September parties.
+Loss of a selected billing name can change a party ID or remove a relationship;
+loss of an alias can reduce name coverage. Mailing addresses also participate in
+source-scoped IDs. Existing role and property-first semantics remain unchanged.
+
+The unmodified production parser emits only 374 September relationships and
+rejects 36,633 premise addresses. Its emitted rows have zero missing mailing
+addresses; that count cannot describe the rejected population. Before parsing,
+2,824 September housing rows lack a billing address and 12 have no remaining
+legal/contact/trade name. These deficiencies remain distinct from missing columns.
+Parser item 1 remains pending. This stage builds in memory only and does not
+regenerate, adopt, commit, or redistribute relationship files. Committed evidence
+contains headers, aggregate counts and synthetic test output only.
+
+Evidence is in `TASK_11_registry_refresh_2026-09-16_evidence/contact_fields_*`
+and `measure_contact_fields.py`. The new missing-column regression fails on old
+code because no warning is emitted; the legacy fallback control passes on purpose
+(**1 failed, 1 passed**). Focused builder tests pass **17/17**. Starting full pytest
+passes **811 tests, 62 warnings, 113.03s**. Both Tier A runs earn **45/45, 45/45,
+21/21, 90/90**; the six decision fields are identical for all 201 rows.
+
+Registry adoption still awaits the three owner adjudications. Tier B's **142
+missing IDs remain KNOWN OPEN**, inherited from row 88 and not remeasured here.
+No frozen labels, scorer, storefront registry, or src code changed. No push.
+
+An intermediate full run caught two scoreboard-count documentation failures
+(**2 failed, 811 passed, 65 warnings, 110.65s**): prose was updated to row 91
+before its append existed. Appending row 91 resolved both; all seven documentation
+guards pass. The final full run below validates the completed state.
+
+Final full pytest: **813 passed, 65 warnings, 110.62s**. The three additional
+warnings expose missing contact columns in existing minimal housing fixtures.
+The floor and its documentation now read 813. EVAL row 91 is an append only
+(1 added, 0 removed; 12 split fields, matching row 90).

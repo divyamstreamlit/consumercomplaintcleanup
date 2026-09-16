@@ -21,6 +21,7 @@ import hashlib
 import json
 import re
 import sys
+import warnings
 from pathlib import Path
 
 import pandas as pd
@@ -201,6 +202,21 @@ def build_residential_reference(bbl_path: str, corporate_path: str | None = None
     if missing:
         raise ValueError(f"BBL export missing required columns: {sorted(missing)}")
 
+    # These July contact sources have no equivalent in the September schema.
+    # Preserve them when supplied, but report their loss even if no rows parse.
+    unavailable_contact_fields = [
+        field for field in ("BILLINGENTITY", "BUSINESSOWNERADDRESS")
+        if field not in bbl.columns
+    ]
+    if unavailable_contact_fields:
+        warnings.warn(
+            "Unavailable BBL contact fields: " + ", ".join(unavailable_contact_fields)
+            + "; their name/alias and mailing-address fallbacks are omitted. "
+            "Remaining published sources are retained; no equivalents inferred.",
+            UserWarning,
+            stacklevel=2,
+        )
+
     filtered = bbl[active_business_lanes(bbl).eq("housing")]
     corporate_matches = load_unique_corporate_matches(corporate_path)
     records = []
@@ -273,6 +289,8 @@ def build_residential_reference(bbl_path: str, corporate_path: str | None = None
 
     result = pd.DataFrame(records, columns=OUTPUT_COLUMNS).fillna("")
     stats = {
+        "unavailable_contact_fields": unavailable_contact_fields,
+        "relationships_without_mailing_address": int(result["mailing_address"].eq("").sum()),
         "bbl_rows": len(bbl),
         "active_housing_license_rows": len(filtered),
         "unparseable_premise_addresses": unparseable_addresses,

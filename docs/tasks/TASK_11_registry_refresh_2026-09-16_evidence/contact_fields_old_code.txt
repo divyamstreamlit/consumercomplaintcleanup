@@ -1,0 +1,24 @@
+F.                                                                       [100%]
+=================================== FAILURES ===================================
+_____ test_missing_contact_columns_report_loss_and_keep_remaining_sources ______
+
+tmp_path = PosixPath('/private/var/folders/6d/93k61mnd75gd8t4dwct_tsw40000gn/T/pytest-of-divyams/pytest-17/test_missing_contact_columns_r0')
+
+    def test_missing_contact_columns_report_loss_and_keep_remaining_sources(tmp_path):
+        """September lacks two contact sources; never silently discard that fact."""
+        import pytest
+    
+        rows = [_bbl_row(ENTITYNAME=""), _bbl_row(BILLINGADDRESS="", GLOBALID="{second}")]
+        for row in rows:
+            del row["BILLINGENTITY"]
+            del row["BUSINESSOWNERADDRESS"]
+        bbl = _write_csv(tmp_path / "bbl.csv", rows)
+>       with pytest.warns(UserWarning, match="BILLINGENTITY.*BUSINESSOWNERADDRESS"):
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT WARN. No warnings of type (<class 'UserWarning'>,) were emitted.
+E        Emitted warnings: [].
+
+tests/test_build_residential_reference.py:262: Failed
+=========================== short test summary info ============================
+FAILED tests/test_build_residential_reference.py::test_missing_contact_columns_report_loss_and_keep_remaining_sources
+1 failed, 1 passed, 7 deselected in 0.11s

@@ -248,3 +248,30 @@ def test_a_zip_that_is_not_five_digits_is_still_dropped_not_truncated(tmp_path):
 
     assert built.empty
     assert stats["unparseable_premise_addresses"] == 4
+
+
+def test_missing_contact_columns_report_loss_and_keep_remaining_sources(tmp_path):
+    """September lacks two contact sources; never silently discard that fact."""
+    import pytest
+
+    rows = [_bbl_row(ENTITYNAME=""), _bbl_row(BILLINGADDRESS="", GLOBALID="{second}")]
+    for row in rows:
+        del row["BILLINGENTITY"]
+        del row["BUSINESSOWNERADDRESS"]
+    bbl = _write_csv(tmp_path / "bbl.csv", rows)
+    with pytest.warns(UserWarning, match="BILLINGENTITY.*BUSINESSOWNERADDRESS"):
+        built, stats = residential_builder.build_residential_reference(bbl)
+    assert stats["unavailable_contact_fields"] == ["BILLINGENTITY", "BUSINESSOWNERADDRESS"]
+    assert stats["relationships_without_mailing_address"] == 1
+    assert built.party_name.tolist() == ["Ada M. Owner", "Acme Property LLC"]
+    assert built.mailing_address.tolist() == ["PO Box 2, Washington, DC 20002", ""]
+    assert all("Acme Billing LLC" not in aliases for aliases in built.party_aliases)
+    assert built.party_role.tolist() == ["housing_licensee", "housing_licensee"]
+
+
+def test_legacy_contact_fallbacks_remain_available(tmp_path):
+    """Old-code passing control: July billing name and owner address survive."""
+    bbl = _write_csv(tmp_path / "bbl.csv", [_bbl_row(ENTITYNAME="", BILLINGADDRESS="")])
+    built, _ = residential_builder.build_residential_reference(bbl)
+    assert built.iloc[0].party_name == "Acme Billing LLC"
+    assert built.iloc[0].mailing_address == "PO Box 1, Washington, DC 20001"

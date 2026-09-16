@@ -1,0 +1,174 @@
+........................................................................ [  8%]
+........................................................................ [ 17%]
+........................................................................ [ 26%]
+........................................................................ [ 35%]
+..........................F..F.......................................... [ 44%]
+........................................................................ [ 53%]
+........................................................................ [ 61%]
+........................................................................ [ 70%]
+........................................................................ [ 79%]
+........................................................................ [ 88%]
+........................................................................ [ 97%]
+.....................                                                    [100%]
+=================================== FAILURES ===================================
+_____________ test_the_qa_sheet_quotes_the_real_scoreboard_length ______________
+
+    def test_the_qa_sheet_quotes_the_real_scoreboard_length():
+        """§6's "how do you know it works" answer must quote the real row count.
+    
+        The sibling guard above binds the test count to `PYTEST_BASELINE`. The
+        scoreboard count beside it was left unbound and has drifted on every
+        occasion anyone checked it: 62 -> 66 (§11), 66 -> 75 (rows 67-75), and
+        75 -> 76 the next day. It is the last number in §6 that was re-typed
+        rather than re-derived.
+    
+        `EVAL.md` is the oracle, per Rule 1 -- the highest row number in it is how
+        many scoreboard entries exist, and appending a row is what makes the
+        previous answer stale.
+    
+        Skips when the plan is gone, for the reason the sibling guard gives.
+        """
+        if not PLAN_PATH.exists():
+            pytest.skip(f"{PLAN_PATH} is absent; the dated plan has been retired")
+    
+        eval_md = Path("EVAL.md")
+        assert eval_md.exists(), (
+            "EVAL.md is missing. It is the project's status and measurement "
+            "authority and the source of the row count quoted to the COO."
+        )
+    
+        rows = [int(n) for n in re.findall(r"^\|\s*(\d+)\s*\|", eval_md.read_text(encoding="utf-8"), re.MULTILINE)]
+        assert rows, (
+            "EVAL.md has no numbered scoreboard rows matching '| <n> |'. The "
+            "table format changed -- re-aim this guard rather than deleting it."
+        )
+        latest = max(rows)
+    
+        # §6 only, for the reason the sibling guard documents: §11 and §12 quote
+        # superseded figures on purpose as a record of their correction.
+        plan = PLAN_PATH.read_text(encoding="utf-8")
+        section = re.search(r"^## 6\..*?(?=^## 7\.)", plan, re.MULTILINE | re.DOTALL)
+        assert section, (
+            f"{PLAN_PATH} has no '## 6.' section ending at '## 7.'. Re-aim this "
+            "guard at wherever the COO's answer now lives."
+        )
+        quoted = {int(n) for n in re.findall(r"(\d{1,4}) scoreboard entries", section.group(0))}
+        assert quoted, (
+            f"{PLAN_PATH} §6 quotes no scoreboard entry count. If that answer was "
+            "rewritten, update this guard in the same commit rather than deleting it."
+        )
+    
+        stale = sorted(n for n in quoted if n != latest)
+>       assert not stale, (
+            f"{PLAN_PATH} §6 quotes {stale} scoreboard entries but EVAL.md's "
+            f"highest row is {latest}. A row was appended without correcting the "
+            "answer the COO is given. Correct the prose; do not widen this assertion."
+        )
+E       AssertionError: docs/tasks/PLAN_2026-09-11_presentation_runway.md §6 quotes [91] scoreboard entries but EVAL.md's highest row is 90. A row was appended without correcting the answer the COO is given. Correct the prose; do not widen this assertion.
+E       assert not [91]
+
+tests/test_data_flow_claims.py:191: AssertionError
+_____________ test_the_spoken_document_quotes_the_governed_figures _____________
+
+    def test_the_spoken_document_quotes_the_governed_figures():
+        """docs/FLUENCY.md's test count and scoreboard count must be re-derived.
+    
+        Two guards above bind these figures where the runway plan's §6 states them.
+        The spoken document restates both -- once in the COO answer, once in its
+        own "numbers you may say" table -- and that table tells the presenter each
+        row is enforced by the artefact beside it. This is the guard that makes
+        that promise true rather than decorative.
+    
+        `PYTEST_BASELINE` and `EVAL.md`'s highest row are the oracles, exactly as
+        for §6. Skips when the dated document is gone.
+        """
+        if not FLUENCY_PATH.exists():
+            pytest.skip(f"{FLUENCY_PATH} is absent; the spoken document has been retired")
+    
+        page = FLUENCY_PATH.read_text(encoding="utf-8")
+    
+        match = re.search(r"^PYTEST_BASELINE=(\d+)$", HOOK_PATH.read_text(encoding="utf-8"), re.MULTILINE)
+        assert match, f"{HOOK_PATH} has no `PYTEST_BASELINE=<n>` assignment."
+        floor = int(match.group(1))
+    
+        quoted_tests = {int(n) for n in re.findall(r"(\d{3,4}) tests", page)}
+        assert quoted_tests, (
+            f"{FLUENCY_PATH} quotes no test count. It answers the COO's 'how do you "
+            "know it works' with one; if that answer was rewritten, update this "
+            "guard in the same commit rather than deleting it."
+        )
+        stale_tests = sorted(n for n in quoted_tests if n != floor)
+        assert not stale_tests, (
+            f"{FLUENCY_PATH} quotes {stale_tests} tests but {HOOK_PATH} enforces a "
+            f"floor of {floor}. The presenter would say a number the gate does not "
+            "back. Correct the prose; do not widen this assertion."
+        )
+    
+        rows = [int(n) for n in re.findall(r"^\|\s*(\d+)\s*\|", Path("EVAL.md").read_text(encoding="utf-8"), re.MULTILINE)]
+        assert rows, "EVAL.md has no numbered scoreboard rows matching '| <n> |'."
+        latest = max(rows)
+    
+        quoted_rows = {int(n) for n in re.findall(r"(\d{1,4}) scoreboard entries", page)}
+        assert quoted_rows, (
+            f"{FLUENCY_PATH} quotes no scoreboard entry count. If that answer was "
+            "rewritten, update this guard in the same commit rather than deleting it."
+        )
+        stale_rows = sorted(n for n in quoted_rows if n != latest)
+>       assert not stale_rows, (
+            f"{FLUENCY_PATH} quotes {stale_rows} scoreboard entries but EVAL.md's "
+            f"highest row is {latest}. A row was appended without correcting the "
+            "figure the presenter reads aloud."
+        )
+E       AssertionError: docs/FLUENCY.md quotes [91] scoreboard entries but EVAL.md's highest row is 90. A row was appended without correcting the figure the presenter reads aloud.
+E       assert not [91]
+
+tests/test_data_flow_claims.py:381: AssertionError
+=============================== warnings summary ===============================
+tests/test_bbl_housing_split.py::test_activity_splits_lanes_without_subtype[residential]
+  /Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/tests/test_bbl_housing_split.py:31: UserWarning: Unavailable BBL contact fields: BILLINGENTITY, BUSINESSOWNERADDRESS; their name/alias and mailing-address fallbacks are omitted. Remaining published sources are retained; no equivalents inferred.
+    result, stats = residential.build_residential_reference(path)
+
+tests/test_bbl_housing_split.py::test_unknown_activity_stops_build_and_names_value[residential]
+  /Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/tests/test_bbl_housing_split.py:41: UserWarning: Unavailable BBL contact fields: BILLINGENTITY, BUSINESSOWNERADDRESS; their name/alias and mailing-address fallbacks are omitted. Remaining published sources are retained; no equivalents inferred.
+    build(path)
+
+tests/test_bbl_housing_split.py::test_blank_activity_is_reported_and_in_neither_lane[residential]
+  /Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/tests/test_bbl_housing_split.py:49: UserWarning: Unavailable BBL contact fields: BILLINGENTITY, BUSINESSOWNERADDRESS; their name/alias and mailing-address fallbacks are omitted. Remaining published sources are retained; no equivalents inferred.
+    result = build(path)
+
+tests/test_clean_batch.py::test_auto_review_split
+tests/test_clean_batch.py::test_explicit_residential_override_is_the_only_source
+tests/test_clean_batch.py::test_default_residential_paths_are_the_full_shared_source_list
+tests/test_clean_batch.py::test_chunking_produces_same_row_count_as_single_pass
+tests/test_clean_batch.py::test_resume_skips_already_completed_chunks
+tests/test_clean_batch.py::test_resume_skips_already_completed_chunks
+  /Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/scripts/clean_batch.py:102: ApprovedMappingLoadWarning: Approved entity-group mapping disabled: '/Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/data/reference/approved_entity_group_mapping.csv' references canonical_entity_id(s) ['B07b834941e9c', 'B07c278289d77', 'B1202672884b7', 'B13ea9083af71', 'B19384c24b901', 'B2c8910378707', 'B34831e2c6ded', 'B35c200bff877', 'B449eb9869b04', 'B55e68aa1b40a', 'B57557b4e0ade', 'B5eff0076da90', 'B60670c59971e', 'B7599b8d3d8a1', 'B8ce7997bb841', 'B8d1b88163f1f', 'B9c02780afe71', 'Bca0b5627afdf', 'Bd258aaa107c2', 'Bd2eda04e9525', 'Bdc2a2ef86a7f', 'Be718fc1bbf6f', 'Bf713623b295b', 'Bfcc0473e7b66', 'Bfefcf4313064', 'D0f43cda281f3', 'D1752bcc043f0'] absent from the supplied reference registry -- the mapping is stale relative to this run's registry. Approved-group address-tie resolution will not run for this call; affected rows keep their current REVIEW/NO_MATCH classification.
+    approved_mapping = load_approved_mapping(mapping_path, reference_df)
+
+tests/test_clean_batch.py: 1 warning
+tests/test_pipeline.py: 45 warnings
+tests/test_run_versioning.py: 3 warnings
+  /Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/src/pipeline.py:244: ApprovedMappingLoadWarning: Approved entity-group mapping disabled: '/Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/data/reference/approved_entity_group_mapping.csv' references canonical_entity_id(s) ['B07b834941e9c', 'B07c278289d77', 'B1202672884b7', 'B13ea9083af71', 'B19384c24b901', 'B2c8910378707', 'B34831e2c6ded', 'B35c200bff877', 'B449eb9869b04', 'B55e68aa1b40a', 'B57557b4e0ade', 'B5eff0076da90', 'B60670c59971e', 'B7599b8d3d8a1', 'B8ce7997bb841', 'B8d1b88163f1f', 'B9c02780afe71', 'Bca0b5627afdf', 'Bd258aaa107c2', 'Bd2eda04e9525', 'Bdc2a2ef86a7f', 'Be718fc1bbf6f', 'Bf713623b295b', 'Bfcc0473e7b66', 'Bfefcf4313064', 'D0f43cda281f3', 'D1752bcc043f0'] absent from the supplied reference registry -- the mapping is stale relative to this run's registry. Approved-group address-tie resolution will not run for this call; affected rows keep their current REVIEW/NO_MATCH classification.
+    approved_mapping = load_approved_mapping(mapping_path, reference_df)
+
+tests/test_pipeline.py::test_process_complaints_clustered
+tests/test_pipeline.py::test_clustered_members_keep_their_own_identity_not_the_representatives
+tests/test_pipeline.py::test_clustered_output_preserves_row_count_and_order
+tests/test_pipeline.py::test_use_clustering_flag_can_be_disabled
+tests/test_pipeline.py::test_aliased_name_produces_identical_suggestions_through_both_paths
+  /Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/src/pipeline.py:838: ApprovedMappingLoadWarning: Approved entity-group mapping disabled: '/Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/data/reference/approved_entity_group_mapping.csv' references canonical_entity_id(s) ['B07b834941e9c', 'B07c278289d77', 'B1202672884b7', 'B13ea9083af71', 'B19384c24b901', 'B2c8910378707', 'B34831e2c6ded', 'B35c200bff877', 'B449eb9869b04', 'B55e68aa1b40a', 'B57557b4e0ade', 'B5eff0076da90', 'B60670c59971e', 'B7599b8d3d8a1', 'B8ce7997bb841', 'B8d1b88163f1f', 'B9c02780afe71', 'Bca0b5627afdf', 'Bd258aaa107c2', 'Bd2eda04e9525', 'Bdc2a2ef86a7f', 'Be718fc1bbf6f', 'Bf713623b295b', 'Bfcc0473e7b66', 'Bfefcf4313064', 'D0f43cda281f3', 'D1752bcc043f0'] absent from the supplied reference registry -- the mapping is stale relative to this run's registry. Approved-group address-tie resolution will not run for this call; affected rows keep their current REVIEW/NO_MATCH classification.
+    approved_mapping = load_approved_mapping(mapping_path, reference_df)
+
+tests/test_pipeline.py::test_process_complaints_accepts_precomputed_indexes
+  /Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/tests/test_pipeline.py:1715: ApprovedMappingLoadWarning: Approved entity-group mapping disabled: '/Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/data/reference/approved_entity_group_mapping.csv' references canonical_entity_id(s) ['B07b834941e9c', 'B07c278289d77', 'B1202672884b7', 'B13ea9083af71', 'B19384c24b901', 'B2c8910378707', 'B34831e2c6ded', 'B35c200bff877', 'B449eb9869b04', 'B55e68aa1b40a', 'B57557b4e0ade', 'B5eff0076da90', 'B60670c59971e', 'B7599b8d3d8a1', 'B8ce7997bb841', 'B8d1b88163f1f', 'B9c02780afe71', 'Bca0b5627afdf', 'Bd258aaa107c2', 'Bd2eda04e9525', 'Bdc2a2ef86a7f', 'Be718fc1bbf6f', 'Bf713623b295b', 'Bfcc0473e7b66', 'Bfefcf4313064', 'D0f43cda281f3', 'D1752bcc043f0'] absent from the supplied reference registry -- the mapping is stale relative to this run's registry. Approved-group address-tie resolution will not run for this call; affected rows keep their current REVIEW/NO_MATCH classification.
+    approved_mapping = load_approved_mapping(DEFAULT_MAPPING_PATH, reference_df)
+
+tests/test_pipeline.py::test_process_complaints_clustered_builds_each_index_exactly_once
+  /Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/tests/test_pipeline.py:1772: ApprovedMappingLoadWarning: Approved entity-group mapping disabled: '/Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/data/reference/approved_entity_group_mapping.csv' references canonical_entity_id(s) ['B07b834941e9c', 'B07c278289d77', 'B1202672884b7', 'B13ea9083af71', 'B19384c24b901', 'B2c8910378707', 'B34831e2c6ded', 'B35c200bff877', 'B449eb9869b04', 'B55e68aa1b40a', 'B57557b4e0ade', 'B5eff0076da90', 'B60670c59971e', 'B7599b8d3d8a1', 'B8ce7997bb841', 'B8d1b88163f1f', 'B9c02780afe71', 'Bca0b5627afdf', 'Bd258aaa107c2', 'Bd2eda04e9525', 'Bdc2a2ef86a7f', 'Be718fc1bbf6f', 'Bf713623b295b', 'Bfcc0473e7b66', 'Bfefcf4313064', 'D0f43cda281f3', 'D1752bcc043f0'] absent from the supplied reference registry -- the mapping is stale relative to this run's registry. Approved-group address-tie resolution will not run for this call; affected rows keep their current REVIEW/NO_MATCH classification.
+    return real_fn(*args, **kwargs)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_data_flow_claims.py::test_the_qa_sheet_quotes_the_real_scoreboard_length
+FAILED tests/test_data_flow_claims.py::test_the_spoken_document_quotes_the_governed_figures
+2 failed, 811 passed, 65 warnings in 110.65s (0:01:50)

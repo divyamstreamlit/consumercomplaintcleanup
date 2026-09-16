@@ -1,0 +1,58 @@
+........................................................................ [  8%]
+........................................................................ [ 17%]
+........................................................................ [ 26%]
+........................................................................ [ 35%]
+........................................................................ [ 44%]
+........................................................................ [ 53%]
+........................................................................ [ 61%]
+........................................................................ [ 70%]
+........................................................................ [ 79%]
+........................................................................ [ 88%]
+........................................................................ [ 97%]
+.....................                                                    [100%]
+=============================== warnings summary ===============================
+tests/test_bbl_housing_split.py::test_activity_splits_lanes_without_subtype[residential]
+  /Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/tests/test_bbl_housing_split.py:31: UserWarning: Unavailable BBL contact fields: BILLINGENTITY, BUSINESSOWNERADDRESS; their name/alias and mailing-address fallbacks are omitted. Remaining published sources are retained; no equivalents inferred.
+    result, stats = residential.build_residential_reference(path)
+
+tests/test_bbl_housing_split.py::test_unknown_activity_stops_build_and_names_value[residential]
+  /Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/tests/test_bbl_housing_split.py:41: UserWarning: Unavailable BBL contact fields: BILLINGENTITY, BUSINESSOWNERADDRESS; their name/alias and mailing-address fallbacks are omitted. Remaining published sources are retained; no equivalents inferred.
+    build(path)
+
+tests/test_bbl_housing_split.py::test_blank_activity_is_reported_and_in_neither_lane[residential]
+  /Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/tests/test_bbl_housing_split.py:49: UserWarning: Unavailable BBL contact fields: BILLINGENTITY, BUSINESSOWNERADDRESS; their name/alias and mailing-address fallbacks are omitted. Remaining published sources are retained; no equivalents inferred.
+    result = build(path)
+
+tests/test_clean_batch.py::test_auto_review_split
+tests/test_clean_batch.py::test_explicit_residential_override_is_the_only_source
+tests/test_clean_batch.py::test_default_residential_paths_are_the_full_shared_source_list
+tests/test_clean_batch.py::test_chunking_produces_same_row_count_as_single_pass
+tests/test_clean_batch.py::test_resume_skips_already_completed_chunks
+tests/test_clean_batch.py::test_resume_skips_already_completed_chunks
+  /Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/scripts/clean_batch.py:102: ApprovedMappingLoadWarning: Approved entity-group mapping disabled: '/Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/data/reference/approved_entity_group_mapping.csv' references canonical_entity_id(s) ['B07b834941e9c', 'B07c278289d77', 'B1202672884b7', 'B13ea9083af71', 'B19384c24b901', 'B2c8910378707', 'B34831e2c6ded', 'B35c200bff877', 'B449eb9869b04', 'B55e68aa1b40a', 'B57557b4e0ade', 'B5eff0076da90', 'B60670c59971e', 'B7599b8d3d8a1', 'B8ce7997bb841', 'B8d1b88163f1f', 'B9c02780afe71', 'Bca0b5627afdf', 'Bd258aaa107c2', 'Bd2eda04e9525', 'Bdc2a2ef86a7f', 'Be718fc1bbf6f', 'Bf713623b295b', 'Bfcc0473e7b66', 'Bfefcf4313064', 'D0f43cda281f3', 'D1752bcc043f0'] absent from the supplied reference registry -- the mapping is stale relative to this run's registry. Approved-group address-tie resolution will not run for this call; affected rows keep their current REVIEW/NO_MATCH classification.
+    approved_mapping = load_approved_mapping(mapping_path, reference_df)
+
+tests/test_clean_batch.py: 1 warning
+tests/test_pipeline.py: 45 warnings
+tests/test_run_versioning.py: 3 warnings
+  /Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/src/pipeline.py:244: ApprovedMappingLoadWarning: Approved entity-group mapping disabled: '/Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/data/reference/approved_entity_group_mapping.csv' references canonical_entity_id(s) ['B07b834941e9c', 'B07c278289d77', 'B1202672884b7', 'B13ea9083af71', 'B19384c24b901', 'B2c8910378707', 'B34831e2c6ded', 'B35c200bff877', 'B449eb9869b04', 'B55e68aa1b40a', 'B57557b4e0ade', 'B5eff0076da90', 'B60670c59971e', 'B7599b8d3d8a1', 'B8ce7997bb841', 'B8d1b88163f1f', 'B9c02780afe71', 'Bca0b5627afdf', 'Bd258aaa107c2', 'Bd2eda04e9525', 'Bdc2a2ef86a7f', 'Be718fc1bbf6f', 'Bf713623b295b', 'Bfcc0473e7b66', 'Bfefcf4313064', 'D0f43cda281f3', 'D1752bcc043f0'] absent from the supplied reference registry -- the mapping is stale relative to this run's registry. Approved-group address-tie resolution will not run for this call; affected rows keep their current REVIEW/NO_MATCH classification.
+    approved_mapping = load_approved_mapping(mapping_path, reference_df)
+
+tests/test_pipeline.py::test_process_complaints_clustered
+tests/test_pipeline.py::test_clustered_members_keep_their_own_identity_not_the_representatives
+tests/test_pipeline.py::test_clustered_output_preserves_row_count_and_order
+tests/test_pipeline.py::test_use_clustering_flag_can_be_disabled
+tests/test_pipeline.py::test_aliased_name_produces_identical_suggestions_through_both_paths
+  /Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/src/pipeline.py:838: ApprovedMappingLoadWarning: Approved entity-group mapping disabled: '/Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/data/reference/approved_entity_group_mapping.csv' references canonical_entity_id(s) ['B07b834941e9c', 'B07c278289d77', 'B1202672884b7', 'B13ea9083af71', 'B19384c24b901', 'B2c8910378707', 'B34831e2c6ded', 'B35c200bff877', 'B449eb9869b04', 'B55e68aa1b40a', 'B57557b4e0ade', 'B5eff0076da90', 'B60670c59971e', 'B7599b8d3d8a1', 'B8ce7997bb841', 'B8d1b88163f1f', 'B9c02780afe71', 'Bca0b5627afdf', 'Bd258aaa107c2', 'Bd2eda04e9525', 'Bdc2a2ef86a7f', 'Be718fc1bbf6f', 'Bf713623b295b', 'Bfcc0473e7b66', 'Bfefcf4313064', 'D0f43cda281f3', 'D1752bcc043f0'] absent from the supplied reference registry -- the mapping is stale relative to this run's registry. Approved-group address-tie resolution will not run for this call; affected rows keep their current REVIEW/NO_MATCH classification.
+    approved_mapping = load_approved_mapping(mapping_path, reference_df)
+
+tests/test_pipeline.py::test_process_complaints_accepts_precomputed_indexes
+  /Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/tests/test_pipeline.py:1715: ApprovedMappingLoadWarning: Approved entity-group mapping disabled: '/Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/data/reference/approved_entity_group_mapping.csv' references canonical_entity_id(s) ['B07b834941e9c', 'B07c278289d77', 'B1202672884b7', 'B13ea9083af71', 'B19384c24b901', 'B2c8910378707', 'B34831e2c6ded', 'B35c200bff877', 'B449eb9869b04', 'B55e68aa1b40a', 'B57557b4e0ade', 'B5eff0076da90', 'B60670c59971e', 'B7599b8d3d8a1', 'B8ce7997bb841', 'B8d1b88163f1f', 'B9c02780afe71', 'Bca0b5627afdf', 'Bd258aaa107c2', 'Bd2eda04e9525', 'Bdc2a2ef86a7f', 'Be718fc1bbf6f', 'Bf713623b295b', 'Bfcc0473e7b66', 'Bfefcf4313064', 'D0f43cda281f3', 'D1752bcc043f0'] absent from the supplied reference registry -- the mapping is stale relative to this run's registry. Approved-group address-tie resolution will not run for this call; affected rows keep their current REVIEW/NO_MATCH classification.
+    approved_mapping = load_approved_mapping(DEFAULT_MAPPING_PATH, reference_df)
+
+tests/test_pipeline.py::test_process_complaints_clustered_builds_each_index_exactly_once
+  /Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/tests/test_pipeline.py:1772: ApprovedMappingLoadWarning: Approved entity-group mapping disabled: '/Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/data/reference/approved_entity_group_mapping.csv' references canonical_entity_id(s) ['B07b834941e9c', 'B07c278289d77', 'B1202672884b7', 'B13ea9083af71', 'B19384c24b901', 'B2c8910378707', 'B34831e2c6ded', 'B35c200bff877', 'B449eb9869b04', 'B55e68aa1b40a', 'B57557b4e0ade', 'B5eff0076da90', 'B60670c59971e', 'B7599b8d3d8a1', 'B8ce7997bb841', 'B8d1b88163f1f', 'B9c02780afe71', 'Bca0b5627afdf', 'Bd258aaa107c2', 'Bd2eda04e9525', 'Bdc2a2ef86a7f', 'Be718fc1bbf6f', 'Bf713623b295b', 'Bfcc0473e7b66', 'Bfefcf4313064', 'D0f43cda281f3', 'D1752bcc043f0'] absent from the supplied reference registry -- the mapping is stale relative to this run's registry. Approved-group address-tie resolution will not run for this call; affected rows keep their current REVIEW/NO_MATCH classification.
+    return real_fn(*args, **kwargs)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+813 passed, 65 warnings in 110.62s (0:01:50)
