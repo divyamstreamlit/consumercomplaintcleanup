@@ -105,14 +105,18 @@ reproduce it. It verifies only — it cannot edit an eval file.
 .venv/bin/python -m pytest -q
 ```
 
-Baseline **739 passed** (MEASURED 2026-09-16, matching `.githooks/pre-push`'s
-`PYTEST_BASELINE`). This line has drifted twice now: it said 595 until
-2026-09-12, 87 tests behind rows 55-66, and 682 until 2026-09-15, 47 behind
-rows 71-82. The hook is the oracle whenever the two disagree, and `docs/FLUENCY.md`
-and the runway plan's §6 carry the same number under a drift guard in
-`tests/test_data_flow_claims.py`. This file has no such guard, so a session
-that raises the floor updates this line by hand. One pre-existing
-`ApprovedMappingLoadWarning` is expected and is not your fault.
+Baseline **750 passed** (MEASURED 2026-09-16, matching `.githooks/pre-push`'s
+`PYTEST_BASELINE`). This line has drifted three times now: it said 595 until
+2026-09-12, 87 tests behind rows 55-66; 682 until 2026-09-15, 47 behind rows
+71-82; and this session found it still said 739 while a from-scratch run of
+the prior checkout (before this session's own 6 new tests) actually passed
+**744** -- a 5-test gap nobody had caught because `pre-push` only enforces a
+floor (`-lt`), and 744 clears a floor of 739 silently. The hook is the oracle
+whenever the two disagree, and `docs/FLUENCY.md` and the runway plan's §6
+carry the same number under a drift guard in `tests/test_data_flow_claims.py`.
+This file has no such guard, so a session that raises the floor updates this
+line by hand. One pre-existing `ApprovedMappingLoadWarning` is expected and is
+not your fault.
 
 That number is a floor the `pre-push` hook enforces, not a decoration: a change
 that removes tests fails the gate even when what remains is green. Moving it down

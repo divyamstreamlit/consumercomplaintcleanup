@@ -21,7 +21,11 @@ by seeing the right answer sitting right there as an alternate.
 """
 
 import argparse
+import functools
+import hashlib
 import os
+import subprocess
+import uuid
 from collections import defaultdict
 from typing import Optional
 
@@ -77,6 +81,50 @@ MAX_ADDRESS_LEADS = 6  # cap co-located businesses listed for one address (busy 
 # together just because they currently share a value.
 NUM_SUGGESTIONS = 3
 _SUGGESTION_FIELDS = ("entity_id", "name", "address", "reason", "rank_evidence")
+
+
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+@functools.lru_cache(maxsize=1)
+def pipeline_version() -> str:
+    """Short git commit SHA this process is running, memoized once per process.
+
+    Identifies the code that produced a run's suggestions
+    (`docs/tasks/PRE_ROADMAP_SALESFORCE_INTEGRATION.md` §3/§2.8) without a
+    manually-bumped version constant that a session could forget to move.
+    Falls back to "unknown" outside a git checkout -- a packaged deploy with
+    no `.git` directory, or `git` missing -- rather than raising.
+    """
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--short=12", "HEAD"],
+            cwd=_REPO_ROOT,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+    sha = result.stdout.strip()
+    return sha if result.returncode == 0 and sha else "unknown"
+
+
+def reference_version(reference_df: pd.DataFrame) -> str:
+    """Content hash of the registry snapshot behind a run's suggestions.
+
+    Deliberately NOT an mtime-based key like `src/residential_sources.py`'s
+    `sources_version()` -- that function keys a cache on file `size:mtime_ns`,
+    which is the right tradeoff for deciding whether to rebuild an in-memory
+    index, but wrong here: `reference_df` is already a loaded DataFrame with
+    no path attached, the registry is regenerable (a rebuild with unchanged
+    content must NOT move this value), and a reviewer comparing two runs needs
+    to know whether the registry content actually differs, not merely whether
+    someone touched the file. `pd.util.hash_pandas_object` hashes cell values,
+    so it moves only when a value does.
+    """
+    row_hashes = pd.util.hash_pandas_object(reference_df, index=False).values
+    return hashlib.sha256(row_hashes.tobytes()).hexdigest()[:12]
 
 
 def _empty_suggestion_columns() -> dict[str, list]:
@@ -634,6 +682,14 @@ def process_complaints(
                 alt_columns[f"alt_entity_id_{i}"].append(None)
 
     result = complaints_df.copy()
+    # Run-identifying columns (`docs/tasks/PRE_ROADMAP_SALESFORCE_INTEGRATION.md`
+    # §3): one fresh run_id per call so two calls on identical input are still
+    # distinguishable, but pipeline_version/reference_version are pure
+    # functions of the running code and the registry content, so they read
+    # identically across calls until one of those actually changes.
+    result["run_id"] = uuid.uuid4().hex
+    result["pipeline_version"] = pipeline_version()
+    result["reference_version"] = reference_version(reference_df)
     result["entity_id"] = entity_ids
     result["suggested_entity_id"] = suggested_entity_ids
     result["suggested_name"] = suggested_names

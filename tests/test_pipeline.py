@@ -1730,7 +1730,12 @@ def test_process_complaints_accepts_precomputed_indexes(reference_df):
         approved_mapping=approved_mapping,
         exact_token_entity_index=exact_token_entity_index,
     )
-    pd.testing.assert_frame_equal(baseline, precomputed)
+    # run_id is a fresh uuid4 per call by design (see tests/test_run_versioning.py)
+    # so it is excluded here on purpose -- this test's job is proving the
+    # precomputed-index path computes the same *resolution*, not the same run.
+    pd.testing.assert_frame_equal(
+        baseline.drop(columns=["run_id"]), precomputed.drop(columns=["run_id"])
+    )
 
 
 def test_process_complaints_clustered_builds_each_index_exactly_once(reference_df, monkeypatch):
