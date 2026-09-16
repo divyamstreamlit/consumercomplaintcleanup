@@ -1,8 +1,7 @@
 # TASK 10 — measure row-path versus clustered-path agreement
 
 **Date:** 2026-09-16
-**Status:** measurement complete; recommend owner approval for a separate
-wiring task.
+**Status:** measurement extended to Tier B; do not wire.
 **Scope:** measurement and recommendation only. This task does not authorise
 changes to `src/`, `app.py`, `scripts/clean_batch.py`, labels, or scorers.
 
@@ -118,18 +117,100 @@ spot-check calls. The measurement disabled approved-group address-tie
 resolution for neither path, so an uneven stale-mapping effect cannot explain
 the agreement.
 
-## 7. Recommendation
+## 7. Limitations of the Tier A result
 
-**Recommend that the owner approve wiring the clustered path in a separate
-task, because it caused zero harmful disagreements across the 201
-authoritative rows and the duplicate-inclusive 251-row run; do not change a
-call site until that approval arrives.**
+The original run satisfied the task's process criterion, but its fixtures did
+not exercise representative propagation deeply enough to settle the wiring
+decision. A direct census reproduced this sub-cluster distribution:
 
-This recommendation is limited to correctness on the instrument's synthetic
-population. It makes no performance claim and does not use the ordinary Tier A
-gate as evidence for clustered-path safety.
+| set | rows | sub-cluster histogram | propagated rows | vetoed merges |
+|---|---:|---:|---:|---:|
+| `eval_dirty_cases_1` | 45 | `{1: 45}` | 0 | 2 |
+| `eval_dirty_cases_2` | 45 | `{1: 45}` | 0 | 6 |
+| `eval_dirty_cases_3` | 21 | `{1: 17, 2: 2}` | 2 | 0 |
+| `adversarial_codex_3` | 90 | `{1: 84, 2: 3}` | 3 | 3 |
+| `adversarial_codex_4` | 50 | `{1: 50}` | 0 | 3 |
+| **Total** | **251** | **`{1: 241, 2: 5}`** | **5** | **14** |
 
-## 8. Repository effect
+Only 5 of 251 rows received a result propagated from another row. Two scored
+suites, containing 90 rows, and the 50-row duplicate suite exercised
+propagation zero times. Agreement on a singleton means that the clustered path
+resolved that row itself; it does not test propagation safety. The empty
+directional buckets in section 5 remain an honest account of the run, but Tier
+A cannot settle the wiring question on its own.
+
+`data/reference/approved_brand_merges.csv` does not exist. Stage 0a therefore
+left all 14 low-margin merge proposals unapplied: 2, 6, 0, 3, and 3 by set.
+The Tier A result describes only the no-decisions state. An approved merge
+could enlarge a cluster and create propagation that this run never exercised.
+
+## 8. Tier B path agreement
+
+The same unchanged acceptance criterion was applied to
+`data/eval/cluster_labels_v1.csv`. This frozen Tier B population contains 1,605
+rows and carries `true_location_entity_id`, which adjudicates an entity-id
+disagreement directly. A blank truth value was treated as the correct absence
+of a resolved entity, matching the Tier B scorer's location contract.
+
+The measurement produced 1,568 location sub-clusters with this histogram:
+
+| sub-cluster size | number of sub-clusters | rows represented |
+|---:|---:|---:|
+| 1 | 1,531 | 1,531 |
+| 2 | 37 | 74 |
+
+No sub-cluster exceeded two rows. The clustered path resolved one
+representative in each sub-cluster and propagated results to **37 rows**. Thus
+74 rows occupied multi-row sub-clusters, while 1,531 rows remained singletons.
+Stage 0a also vetoed 43 low-margin merge proposals because the decisions file
+remained absent.
+
+The paths agreed on both entity id and confidence for 1,544 of 1,605 rows.
+That blended figure is descriptive only. The unchanged directional buckets
+decide the gate:
+
+1. **Clustered path right, row path wrong — 1 row:** `R01509`.
+2. **Clustered path wrong, row path right — 60 rows:**
+
+   ```text
+   R00034 R00041 R00042 R00043 R00056 R00057 R00288 R00289 R00307 R00315
+   R00342 R00346 R00349 R00350 R00354 R00357 R00362 R00363 R00417 R00418
+   R00429 R00430 R00438 R00444 R00445 R00448 R00453 R00454 R00459 R00460
+   R00474 R00475 R00479 R00480 R00563 R00564 R00565 R00567 R00730 R00731
+   R00782 R00783 R00840 R00841 R00910 R00915 R00931 R00971 R00974 R01017
+   R01018 R01020 R01022 R01033 R01034 R01071 R01073 R01080 R01229 R01236
+   ```
+
+3. **Both wrong, or the label does not adjudicate — 0 rows:** none.
+
+For all 60 harmful disagreements, the row path returned the labelled entity at
+`HIGH`, while the clustered path returned no entity at `REVIEW`. The single
+beneficial disagreement moved `R01509` from an incorrect `HIGH` entity to the
+labelled absence of an entity at `REVIEW`. The harmful bucket is non-empty, so
+the pre-registered zero-tolerance criterion fails and blocks wiring.
+
+The 37 propagated row ids were:
+
+```text
+R00041 R00043 R00057 R00289 R00342 R00346 R00350 R00357 R00363 R00418
+R00430 R00445 R00448 R00454 R00460 R00475 R00480 R00563 R00565 R00567
+R00731 R00783 R00839 R00841 R00931 R00929 R00974 R00981 R01018 R01022
+R01034 R01073 R01081 R01602 R01605 R01236 R01565
+```
+
+## 9. Recommendation
+
+**Do not wire the clustered path. Tier A does not decide the question, and
+Tier B fails the unchanged criterion with 60 harmful disagreements.**
+
+A future approval would require a separate task to diagnose and correct the
+multi-row sub-cluster behavior, followed by a clean Tier B rerun in which the
+harmful bucket is empty. If reviewer decisions later populate
+`approved_brand_merges.csv`, that exact decided configuration must also clear
+the same gate because approved merges can change the clusters. This record
+makes no performance claim.
+
+## 10. Repository effect
 
 This measurement changed no code, evaluation label, scorer, source data,
 generated output, call site, or prior `EVAL.md` row. It therefore adds no
@@ -139,3 +220,11 @@ scoreboard row: this was a path-agreement investigation, not a build session.
 112.29s`. The four scored Tier A suites passed `45/45`, `45/45`, `21/21`, and
 `90/90`, for `201/201`. These gates show that the investigation left no
 executable residue; they are not evidence for clustered-path safety.
+
+**Tier B extension gates:** before the extension, pytest passed `803 passed,
+62 warnings in 110.30s`, and the four Tier A suites passed `45/45`, `45/45`,
+`21/21`, and `90/90`. After the extension, pytest passed `803 passed, 62
+warnings in 108.75s`, and the same suites again passed `45/45`, `45/45`,
+`21/21`, and `90/90`. The Tier B probe and its full output remained in the
+scratch directory. This extension changed no executable or generated
+repository file and therefore adds no scoreboard row.
