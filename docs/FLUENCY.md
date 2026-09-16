@@ -308,9 +308,9 @@ is a literal `"MEDIUM"` in `src/api_resolve.py`.
 uncertainty rather than hide it, and section 3b is what that looks like.
 
 **How do you know it works?** A frozen regression suite of 201 labelled rows,
-currently **201/201**, plus **750 tests**, both enforced by a pre-push gate
+currently **201/201**, plus **777 tests**, both enforced by a pre-push gate
 that blocks a regression from landing. Every change is recorded per row rather
-than by headline total — **84 scoreboard entries** so far.
+than by headline total — **85 scoreboard entries** so far.
 
 **How much time does it save?** Not measured. See section 4. Do not quote a
 number.
@@ -357,7 +357,7 @@ storefront — and **3,242** are renewals or several licences at one store. Only
 
 **Who maintains it after the contract ends?** A fair question and an open one,
 so do not bluff it. The handover surface is real: a governance file, a code
-map, 750 tests, and a pre-push gate that blocks a regression. The owner and the
+map, 777 tests, and a pre-push gate that blocks a regression. The owner and the
 hosting decision are theirs to make, and `docs/IT_DATA_FLOW.md` closes with the
 list of what they need to decide — system owner, hosting, access, transport,
 retention, backups, permitted outbound services.
@@ -371,9 +371,9 @@ figure drifts. That is the point of the column.
 
 | say | value | what enforces it |
 |---|---|---|
-| tests | **750** | `PYTEST_BASELINE` in `.githooks/pre-push` |
+| tests | **777** | `PYTEST_BASELINE` in `.githooks/pre-push` |
 | Tier A | **201/201** | the four counted suites |
-| scoreboard entries | **84** | `EVAL.md`'s highest row |
+| scoreboard entries | **85** | `EVAL.md`'s highest row |
 | excluded housing licences | **36,999** of **68,205**, **54.2%** | re-derived from the raw export |
 | registry rows | **18,048** | counted in `dc_businesses.csv` |
 

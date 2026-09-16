@@ -128,6 +128,25 @@ try:
 except ImportError:  # pragma: no cover
     AppTest = None
 
+
+@pytest.fixture(autouse=True)
+def _clear_reviewer_alias_overlay():
+    """app.py installs reviewer aliases into a PROCESS-GLOBAL overlay.
+
+    Caught by a real failure: the teach-a-nickname AppTest below taught
+    "Tatte Vaker", app.py installed it, and the entry was still installed when
+    `tests/test_pipeline.py::test_tatte_vaker_wrong_house_number_never_resolves_to_tatte`
+    ran later in the same session -- a test in another module failing on a
+    lesson this module taught. The overlay is global for the same reason
+    BUSINESS_ALIASES is (ten modules import `expand_business_alias` by name),
+    so any test that runs app.py has to hand it back.
+    """
+    import src.aliases as _aliases
+
+    _aliases.clear_reviewer_aliases()
+    yield
+    _aliases.clear_reviewer_aliases()
+
 _FIXTURE_CSV = b"""complaint_id,entered_business_name,entered_address
 C1,Tatte Vaker,Wisconsin Ave SE
 C2,CVS Pharmacy,1403 14th St NW
@@ -705,3 +724,109 @@ def test_undecodable_upload_shows_an_error_not_a_traceback():
     assert not at.exception, [str(e) for e in at.exception]
     assert at.error, "should tell the reviewer the file couldn't be read"
     assert any("bad_encoding.csv" in e.value for e in at.error)
+
+
+# --------------------------------------------------------------------------
+# Reviewer-taught aliases: the app wiring
+# --------------------------------------------------------------------------
+
+
+def test_teaching_an_alias_busts_the_run_pipeline_cache(tmp_path, monkeypatch):
+    """`run_pipeline` is @st.cache_data'd on the uploaded bytes.
+
+    Without the alias table in its cache key, a reviewer teaches a nickname,
+    the file re-runs, and the cache hands back the result computed before the
+    alias existed -- the feature appears to do nothing, which is the failure
+    this parameter exists to prevent. Asserted by running the same bytes
+    twice across an install and requiring the answer to change.
+    """
+    import src.aliases as aliases
+    from src.reviewer_aliases import ReviewerAliasStore
+
+    payload = (
+        b"complaint_id,entered_business_name,entered_address\n"
+        b"A1,BB,1341 H St NE\n"
+    )
+    store = ReviewerAliasStore(str(tmp_path / "aliases.json"))
+
+    aliases.clear_reviewer_aliases()
+    try:
+        before = app.run_pipeline(payload, "cache_probe.csv", "", store.fingerprint())
+        assert before.iloc[0]["entity_id"] is None, "precondition: BB is unresolved today"
+
+        store.add("BB", "BULLFROG BAGELS/BAR BULLFROG")
+        aliases.install_reviewer_aliases(store.as_table())
+        after = app.run_pipeline(payload, "cache_probe.csv", "", store.fingerprint())
+
+        assert after.iloc[0]["entity_id"] == "B226d2b0b3798"
+    finally:
+        aliases.clear_reviewer_aliases()
+
+
+def test_run_pipeline_with_an_unchanged_alias_table_still_hits_the_cache(tmp_path):
+    """The cache key must not churn on its own.
+
+    A fingerprint that changed per call would re-run the whole file on every
+    rerun of the script, which for a real export is the difference between an
+    instant redraw and a minute of spinner per click.
+    """
+    from src.reviewer_aliases import ReviewerAliasStore
+
+    store = ReviewerAliasStore(str(tmp_path / "aliases.json"))
+    store.add("BB", "BULLFROG BAGELS/BAR BULLFROG")
+    assert store.fingerprint() == store.fingerprint()
+    assert ReviewerAliasStore(str(tmp_path / "aliases.json")).fingerprint() == store.fingerprint()
+
+
+def test_reviewer_alias_store_is_reused_within_a_session(monkeypatch, tmp_path):
+    """app.reviewer_alias_store() caches in session_state, not per call."""
+    monkeypatch.setattr(app, "REVIEWER_ALIASES_PATH", str(tmp_path / "aliases.json"))
+    app.st.session_state.pop("alias_store", None)
+    first = app.reviewer_alias_store()
+    assert app.reviewer_alias_store() is first
+    app.st.session_state.pop("alias_store", None)
+
+
+def test_teach_this_nickname_writes_the_alias_the_reviewer_typed(tmp_path, monkeypatch):
+    """The reviewer-facing half of the loop, driven through the real UI.
+
+    Everything below the button is covered elsewhere; what this asserts is
+    that the button is reachable and wired -- the failure mode being a control
+    that renders, accepts a click, and writes nothing.
+    """
+    if AppTest is None:
+        pytest.skip("streamlit.testing.v1.AppTest is not available")
+    from src.reviewer_aliases import ReviewerAliasStore
+
+    alias_path = tmp_path / "reviewer_aliases.json"
+    monkeypatch.setenv("OAG_REVIEWER_ALIASES_PATH", str(alias_path))
+
+    at = AppTest.from_file("app.py", default_timeout=180)
+    at.run()
+    at.sidebar.radio[0].set_value("Review a batch")
+    at.run()
+    at.sidebar.file_uploader[0].set_value(("fixture.csv", _FIXTURE_CSV, "text/csv"))
+    at.run()
+    assert not at.exception, [str(e) for e in at.exception]
+
+    # Pick a candidate so the row has an answer; the control is offered only
+    # once the reviewer has one.
+    suggestion_radios = [r for r in at.radio if r.label == "Address-aware suggestion"]
+    assert suggestion_radios, "precondition: the REVIEW row offers a suggestion to pick"
+    suggestion_radios[0].set_value(suggestion_radios[0].options[0])
+    at.run()
+
+    alias_inputs = [t for t in at.text_input if t.label == "When a complaint says"]
+    assert alias_inputs, "the teach-a-nickname control did not render for a picked row"
+    alias_inputs[0].set_value("Tatte Vaker")
+    at.run()
+
+    save = [b for b in at.button if b.label == "Save nickname"]
+    assert save, "the teach-a-nickname control rendered without its save button"
+    save[0].click()
+    at.run()
+    assert not at.exception, [str(e) for e in at.exception]
+
+    stored = ReviewerAliasStore(str(alias_path))
+    assert len(stored) == 1
+    assert stored.get("Tatte Vaker").canonical

@@ -67,6 +67,7 @@ Holds the core entity resolution pipeline, normalization rules, clustering logic
 | `entity_ids.py` | Generates deterministic, content-derived hexadecimal entity identifiers from business names and addresses to maintain stable IDs across registry rebuilds. | Do not decrease the 12-digit hash length, sized to prevent collisions across large registry rebuilds. |
 | `pipeline.py` | Orchestrates complaint resolution across fuzzy matching, clustering, address disambiguation, fallback nets, and output generation. | Never overwrites original complaint name and address columns; suggestion columns must not be copied across sub-clusters. |
 | `residential.py` | Defines the separate residential relationship schema, one-time property indexes, residential routing, and property-first candidate lookup. | Never search party names globally or infer common control from shared agents, addresses, or fuzzy similarity. |
+| `reviewer_aliases.py` | Stores reviewer-taught nickname expansions as JSON and installs them as an overlay on the curated alias table. | Stores names only, never entity_ids: an expansion still has to clear the fuzzy match and both address nets, so its guarantee is never-AUTO rather than always-REVIEW. |
 | `review.py` | Implements review-queue logic, decision storage, candidate preparation, and English explanations for the reviewer application. | Contains queue business logic separate from Streamlit UI to enable headless unit testing under pytest. |
 | `suggestions.py` | Computes deterministic, display-only branch suggestions ranked by address proximity for human review of held-back complaints. | Strictly display-only; outputs must never feed back into automated resolver decisions or mutate resolver state. |
 
@@ -124,6 +125,7 @@ Contains automated pytest unit and regression test suites protecting the entity 
 | `test_pipeline.py` | Protects end-to-end pipeline execution, clustered member resolution, alternate column generation, and display-only suggestion isolation. | — |
 | `test_residential.py` | Protects property-first lookup, locator intersection, alias ranking, temporal fields, role preservation, and residential routing. | A party name alone must not retrieve an unrelated property. |
 | `test_build_residential_reference.py` | Protects BBL housing filtering, conservative party fallback, exact-only corporate linking, stable IDs, and no shell collapse. | BBL party/contact fields must not become ownership or control evidence. |
+| `test_reviewer_aliases.py` | Gates reviewer-taught aliases on the hostile case first: a deliberately wrong alias must never reach AUTO, proven against an ablation of both address nets. | — |
 | `test_review.py` | Protects review queue bucketing, decision persistence, export generation, candidate ordering, and jargon-free explanations. | — |
 | `test_suggestions.py` | Protects display-only brand branch suggestion ranking, direction conflict formatting, evidence serialization, and registry shuffle invariance. | — |
 

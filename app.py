@@ -27,6 +27,7 @@ for the script's own directory resolves `from src...` imports correctly.
 import glob
 import os
 import time
+from datetime import datetime, timezone
 from html import escape
 from io import BytesIO
 
@@ -74,12 +75,24 @@ from src.review import (
     queue_metrics,
     text_leads,
 )
+from src.aliases import expand_business_alias, install_reviewer_aliases
+from src.reviewer_aliases import ReviewerAliasError, ReviewerAliasStore
 
 REFERENCE_PATH = "data/reference/dc_businesses.csv"
 # Kept for back-compat/display; the sources actually loaded live in
 # src/residential_sources.RESIDENTIAL_SOURCE_PATHS.
 RESIDENTIAL_REFERENCE_PATH = RESIDENTIAL_SOURCE_PATHS[0]
 DECISIONS_DIR = "output/review_decisions"
+# Reviewer-taught nickname expansions. One file for the deployment, not one per
+# uploaded batch: a nickname a reviewer expanded while working last month's
+# complaints is the same nickname in this month's, and scoping it to the batch
+# would throw the lesson away exactly when it starts paying off.
+# Overridable so a test (and a deployment that keeps state elsewhere) can point
+# this somewhere other than the working tree. Read at import, like the module's
+# other path constants.
+REVIEWER_ALIASES_PATH = os.environ.get(
+    "OAG_REVIEWER_ALIASES_PATH", "output/reviewer_aliases.json"
+)
 SAMPLE_GLOB = "data/synthetic/*.csv"
 
 CONFIDENCE_STYLE = {
@@ -451,15 +464,38 @@ def read_uploaded_csv(payload: bytes, source_name: str, **kwargs) -> pd.DataFram
             ) from exc
 
 
+def reviewer_alias_store() -> ReviewerAliasStore:
+    """The deployment's reviewer-taught alias table, loaded once per session.
+
+    Held in session_state rather than a cache_resource so a write is visible
+    to the very next rerun without a cache invalidation dance -- the store
+    flushes to disk on every write and is re-read on the next fresh session.
+    """
+    store = st.session_state.get("alias_store")
+    if store is None:
+        store = ReviewerAliasStore(REVIEWER_ALIASES_PATH)
+        st.session_state.alias_store = store
+    return store
+
+
 @st.cache_data(show_spinner=False)
 def run_pipeline(
     payload: bytes,
     source_name: str,
     residential_version: str = "",
+    reviewer_alias_version: str = "",
 ):
     """Run the pipeline over an uploaded/selected CSV.
 
     Cached on the file's bytes, so re-running the same file is free.
+
+    `reviewer_alias_version` is a digest of the installed reviewer alias table
+    (ReviewerAliasStore.fingerprint()). It is unread inside this function and
+    exists only as part of the cache key: teaching or deleting an alias changes
+    the digest, which is what makes the file re-run instead of returning the
+    result computed before the alias existed. Its default of "" is the digest
+    a caller passes when no aliases are installed, so an unchanged store keeps
+    hitting the same cache entry as before this parameter was added.
     """
     complaints_df = read_uploaded_csv(payload, source_name)
     missing = {"entered_business_name", "entered_address"} - set(complaints_df.columns)
@@ -506,6 +542,17 @@ def search_registry(query: str, limit: int = 8):
 # needs to see the string as it actually is, not as a browser reinterprets it.
 def _safe(value) -> str:
     return escape(str(value))
+
+
+def _plain(value) -> str:
+    """A cell's text, with pandas' missing values read as empty rather than "nan".
+
+    src/review.py's `_text` does this for the review module; app.py needs the
+    same coercion and should not import a private helper across the boundary.
+    """
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return ""
+    return str(value).strip()
 
 
 def render_confidence_badge(confidence: str):
@@ -994,6 +1041,60 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
             advance()
             st.rerun()
 
+        # Teach the nickname. Offered only where it can pay: the reviewer has
+        # named an entity, and the tool did not already get there from what
+        # was typed. An alias records a *name*, never the entity_id -- an
+        # entity_id override would skip the fuzzy match and both address nets
+        # that make a wrong alias safe to accept (src/reviewer_aliases.py).
+        entered_name = _plain(row.get("entered_business_name"))
+        already_expanded = (
+            expand_business_alias(entered_name) != entered_name if entered_name else False
+        )
+        if selected_id and entered_name and selected_name and not already_expanded:
+            if normalize_name(entered_name) != normalize_name(selected_name):
+                with st.expander("Teach this nickname", expanded=False):
+                    st.caption(
+                        "Next time someone types this nickname the tool will look "
+                        "up the full name instead. It still has to match the "
+                        "registry and agree with the address, so a wrong entry "
+                        "here sends the row to review rather than resolving it."
+                    )
+                    alias_text = st.text_input(
+                        "When a complaint says",
+                        value=entered_name,
+                        key=f"alias-from-{key}",
+                        help="Matched on the opening words, so trim this to just "
+                        "the nickname — a branch or street left on the end "
+                        "narrows it to complaints that spell it the same way.",
+                    )
+                    canonical_text = st.text_input(
+                        "look up",
+                        value=selected_name,
+                        key=f"alias-to-{key}",
+                    )
+                    if st.button("Save nickname", key=f"alias-save-{key}", width="stretch"):
+                        try:
+                            alias_store = reviewer_alias_store()
+                            alias_store.add(
+                                alias_text,
+                                canonical_text,
+                                reviewer=reviewer,
+                                note=note,
+                                created_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                                source_row_key=key,
+                            )
+                        except ReviewerAliasError as error:
+                            st.warning(str(error))
+                        else:
+                            # Install before the rerun so the re-run pipeline
+                            # (whose cache key just changed with the store's
+                            # fingerprint) sees the new entry on this pass.
+                            install_reviewer_aliases(alias_store.as_table())
+                            st.session_state.alias_toast = (
+                                f"Saved: “{alias_text}” now looks up “{canonical_text}”."
+                            )
+                            st.rerun()
+
         none_action = (
             ACTION_UNRESOLVED
             if residential_routed
@@ -1028,6 +1129,36 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
                 st.rerun()
 
 
+def render_taught_nicknames_sidebar() -> None:
+    """List the reviewer-taught nicknames, with a way to take one back.
+
+    A feedback loop a reviewer cannot inspect or undo is one they have to
+    trust blind. Deleting an entry here removes it from the store and from the
+    installed overlay, which changes the store's fingerprint and so re-runs the
+    open batch without it -- the same path teaching one takes, in reverse.
+    """
+    store = reviewer_alias_store()
+    toast = st.session_state.pop("alias_toast", None)
+    if toast:
+        st.sidebar.success(toast)
+    if not len(store):
+        return
+    st.sidebar.divider()
+    with st.sidebar.expander(f"Nicknames you taught ({len(store)})", expanded=False):
+        for entry in sorted(store.entries(), key=lambda e: e.alias.lower()):
+            st.markdown(f"**{_safe(entry.alias)}** → {_safe(entry.canonical)}")
+            byline = " · ".join(
+                part for part in (entry.reviewer, entry.created_at[:10]) if part
+            )
+            if byline:
+                st.caption(byline)
+            if st.button("Remove", key=f"alias-rm-{entry.alias}", width="stretch"):
+                store.remove(entry.alias)
+                install_reviewer_aliases(store.as_table())
+                st.session_state.alias_toast = f"Removed “{entry.alias}”."
+                st.rerun()
+
+
 def advance():
     st.session_state.cursor = st.session_state.get("cursor", 0) + 1
 
@@ -1051,12 +1182,22 @@ def review_batch(reference_df, reviewer):
     if payload is None:
         return
 
+    # Install the reviewer-taught aliases before the pipeline runs, not after:
+    # expand_business_alias is consulted per row inside process_complaints, so
+    # an install that lands later in the script has no effect until the next
+    # rerun. src/aliases.py holds the overlay process-globally (it is imported
+    # by name into ten modules), so this call is what puts the reviewer's
+    # entries on every resolution path at once.
+    alias_store = reviewer_alias_store()
+    install_reviewer_aliases(alias_store.as_table())
+
     try:
         with st.spinner("Matching complaints against the DC business registry…"):
             result_df = run_pipeline(
                 payload,
                 source_name,
                 residential_reference_version(),
+                alias_store.fingerprint(),
             )
     except ValueError as error:
         st.error(str(error))
@@ -1601,6 +1742,8 @@ def main():
         )
     else:
         st.sidebar.caption("Residential property source loaded (reviewer leads only).")
+
+    render_taught_nicknames_sidebar()
 
     if mode == "Review a batch":
         review_batch(reference_df, reviewer)
