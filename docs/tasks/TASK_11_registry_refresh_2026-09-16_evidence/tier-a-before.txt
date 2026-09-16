@@ -1,0 +1,117 @@
+eval_dirty_cases_1
+Overall: 45/45 passed (100%)
+
+By test_category:
+                                    passed  total  rate
+test_category                                          
+abbreviation                             2      2  100%
+approximate_address                      1      1  100%
+blank_address                            1      1  100%
+block_range_address                      1      1  100%
+franchise_ambiguity                      2      2  100%
+franchise_disambiguated_by_address       3      3  100%
+franchise_landmark_context               1      1  100%
+garbage_input                            3      3  100%
+generic_vocabulary_name                  5      5  100%
+intersection_style_address               1      1  100%
+llc_suffix_dropped                       1      1  100%
+missing_apostrophe                       1      1  100%
+missing_quadrant                         3      3  100%
+misspelling_franchise_tie                1      1  100%
+multi_tenant_building_tie                1      1  100%
+multi_tenant_building_wrong_match        1      1  100%
+nearby_landmark_reference                1      1  100%
+neighborhood_landmark                    1      1  100%
+partial_address                          6      6  100%
+partial_address_with_neighborhood        1      1  100%
+partial_business_name                    5      5  100%
+street_suffix_variation                  1      1  100%
+typo                                     1      1  100%
+unit_format_variation                    1      1  100%
+
+eval_dirty_cases_2
+Overall: 45/45 passed (100%)
+
+By test_category:
+                                    passed  total  rate
+test_category                                          
+bogus_address                            1      1  100%
+conversational_reference                 1      1  100%
+doubled_letter                           1      1  100%
+extra_long_text                          1      1  100%
+extra_unit_number                        1      1  100%
+franchise_ambiguity                      3      3  100%
+franchise_disambiguated_by_address       1      1  100%
+garbage_input                            1      1  100%
+html_artifact                            1      1  100%
+keyboard_adjacent_typo                   1      1  100%
+landmark_plus_address                    1      1  100%
+missing_apostrophe                       1      1  100%
+missing_letter_typo                      1      1  100%
+missing_letters                          1      1  100%
+missing_quadrant                         1      1  100%
+missing_unit_number                      1      1  100%
+natural_conversational_reference         9      9  100%
+nearby_landmark_address                  1      1  100%
+non_english_characters                   1      1  100%
+phonetic_misspelling                     3      3  100%
+quadrant_swap_ambiguous                  4      4  100%
+spelled_out_directional                  1      1  100%
+transposed_letters                       2      2  100%
+yelp_style_phrase                        6      6  100%
+
+eval_dirty_cases_3
+Overall: 21/21 passed (100%)
+
+By test_category:
+                                    passed  total  rate
+test_category                                          
+blank_input                              1      1  100%
+colloquial_reference                     1      1  100%
+colocated_same_brand_tie                 1      1  100%
+disjunctive_address                      1      1  100%
+exact_name                               1      1  100%
+franchise_ambiguity                      3      3  100%
+franchise_disambiguated_by_address       2      2  100%
+garbage_input                            1      1  100%
+html_artifact                            1      1  100%
+missing_quadrant                         1      1  100%
+near_name_at_shared_address              1      1  100%
+quadrant_swap_ambiguous                  1      1  100%
+street_without_house_number              1      1  100%
+subtenant_no_house_number                1      1  100%
+subtenant_reverse_address                2      2  100%
+typo                                     1      1  100%
+typo_franchise                           1      1  100%
+
+adversarial_cases_codex_3_address_alternates
+Overall: 90/90 passed (100%)
+
+By test_category:
+                                     passed  total  rate
+test_category                                           
+address_range_endpoint                    2      2  100%
+address_range_partial                     1      1  100%
+apostrophe_removed_abbreviation           1      1  100%
+cross_street_between_two_streets         10     10  100%
+cross_street_insufficient_for_chain       1      1  100%
+exact_name_address                        2      2  100%
+generic_name_shared_address               1      1  100%
+intersection_nearby                       4      4  100%
+market_landmark_no_house_number           1      1  100%
+near_cross_street                         2      2  100%
+ocr_digit_letter_substitution             7      7  100%
+quadrant_spelled_out_conflict             3      3  100%
+quadrant_swap_ambiguous                   9      9  100%
+spelled_out_directional                   5      5  100%
+street_abbreviation                       1      1  100%
+street_name_typo                          7      7  100%
+street_name_typo_person_name              1      1  100%
+street_suffix_typo                        2      2  100%
+transposed_house_number                  12     12  100%
+transposed_street_number                  1      1  100%
+typo_plus_quadrant_swap                   1      1  100%
+wrong_adjacent_street                     8      8  100%
+wrong_state_named_street                  2      2  100%
+wrong_street_suffix                       6      6  100%
+

@@ -1,0 +1,4 @@
+storefront: '3235 M ST NW, Washington, DC, 20007-1234' -> ('3235 M ST NW', 'Washington', 'DC', '20007')
+storefront: '3235 M ST NW, Washington, DC, 20007-1234, USA' -> None
+residential: '3235 M ST NW, Washington, DC, 20007-1234' -> ('3235 M ST NW', 'Washington', 'DC', '20007')
+residential: '3235 M ST NW, Washington, DC, 20007-1234, USA' -> None

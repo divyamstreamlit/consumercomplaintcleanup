@@ -1,0 +1,64 @@
+{
+  "july_raw": 268400,
+  "september_raw": 278616,
+  "july_business": 68205,
+  "september_business": 70429,
+  "july_housing": 36999,
+  "july_activity_housing": 36964,
+  "rental_admitted": 36,
+  "storefront_excluded": 1,
+  "september_housing": 37007,
+  "september_unclassified_blank": 8,
+  "july_ablation": {
+    "old_rule_total": 18044,
+    "new_rule_total": 18067,
+    "old_only": [],
+    "new_only": [
+      "B05a3e5efd728",
+      "B07ca7992fa83",
+      "B0c2317622f6d",
+      "B0d8f70637db1",
+      "B26a90cb94c2d",
+      "B2b3989e2fd99",
+      "B339e0d27ffc4",
+      "B34dc4e260dd9",
+      "B36d8cbd8c0f5",
+      "B538e092b311b",
+      "B5902c6ff5301",
+      "B61abd6bf7c46",
+      "B63880c6a81ff",
+      "B89319fda5b1e",
+      "B8c012e959508",
+      "B93cc09a18cb0",
+      "B9e5d9b616705",
+      "Ba324129e5617",
+      "Bac5c30894775",
+      "Bba8be2fa0e22",
+      "Bd03020241cad",
+      "Bd40c3ff02f01",
+      "Bdaeb692a684e"
+    ]
+  },
+  "shipped": {
+    "total": 18048,
+    "prefixes": {
+      "B": 16080,
+      "D": 1968
+    }
+  },
+  "candidate": {
+    "total": 19063,
+    "prefixes": {
+      "B": 17095,
+      "D": 1968
+    }
+  },
+  "surviving": 16463,
+  "vanished": 1585,
+  "new": 2600,
+  "surviving_address_changes": 2,
+  "missing_labels": {
+    "adversarial_cases_codex_3_address_alternates.csv": 8,
+    "cluster_labels_v1.csv": 142
+  }
+}
