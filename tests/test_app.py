@@ -3,6 +3,8 @@ these — let me search"). Regression coverage for a NameError: app.py called
 normalize_name() without importing it, invisible until a reviewer actually
 used this control since no test exercised it."""
 
+from io import BytesIO
+
 import pandas as pd
 import pytest
 
@@ -623,3 +625,83 @@ def test_a_genuinely_absent_address_still_reads_as_a_manual_research_item(
     captions = [c.value for c in at.caption]
     assert any("manual research item" in c for c in captions), captions
     assert not [c for c in captions if "No quadrant was given" in c]
+
+
+# --------------------------------------------------------------------------
+# Windows/Excel cp1252 CSV exports (read_uploaded_csv)
+#
+# Regression: an uploaded CSV saved from Excel on Windows with a curly
+# apostrophe or an accented character (cp1252, not utf-8) raised
+# UnicodeDecodeError out of the bare pd.read_csv(BytesIO(payload)) calls,
+# putting a raw traceback on the page instead of a legible error.
+# --------------------------------------------------------------------------
+
+_CP1252_NAME = "Ben’s Chili Bowl"  # curly apostrophe, U+2019
+_UTF8_ROWS = (
+    "complaint_id,entered_business_name,entered_address\n"
+    "C1,Ben’s Chili Bowl,1213 U St NW\n"
+    "C2,Café Milano,3251 Prospect St NW\n"
+)
+
+
+def _cp1252_fixture() -> bytes:
+    payload = _UTF8_ROWS.encode("cp1252")
+    assert b"\x92" in payload, "fixture must actually contain a cp1252-only byte"
+    return payload
+
+
+def test_cp1252_fixture_reproduces_the_original_bug():
+    """Ablation: prove the fixture is what broke pd.read_csv before this fix,
+    not merely well-formed utf-8 in disguise."""
+    with pytest.raises(UnicodeDecodeError):
+        pd.read_csv(BytesIO(_cp1252_fixture()))
+
+
+def test_read_uploaded_csv_falls_back_to_cp1252_with_identical_result():
+    """The fallback must not just load -- it must load to the SAME content as
+    the utf-8 twin. A fallback that decodes to mojibake would load without
+    raising and still be wrong."""
+    utf8_df = app.read_uploaded_csv(_UTF8_ROWS.encode("utf-8"), "utf8.csv")
+    cp1252_df = app.read_uploaded_csv(_cp1252_fixture(), "cp1252.csv")
+
+    assert list(cp1252_df["entered_business_name"]) == list(utf8_df["entered_business_name"])
+    assert cp1252_df["entered_business_name"].iloc[0] == _CP1252_NAME
+    assert list(cp1252_df["entered_address"]) == list(utf8_df["entered_address"])
+
+
+def test_read_uploaded_csv_raises_legible_error_for_undecodable_bytes():
+    """Bytes valid in neither utf-8 nor cp1252 (0x81 is undefined in
+    cp1252) must produce a message naming the file, not a raw
+    UnicodeDecodeError."""
+    bad = b"entered_business_name,entered_address\n\x81bad,123 Main St\n"
+    with pytest.raises(ValueError) as excinfo:
+        app.read_uploaded_csv(bad, "bad_encoding.csv")
+    assert "bad_encoding.csv" in str(excinfo.value)
+    assert not isinstance(excinfo.value, UnicodeDecodeError)
+
+
+def test_uploaded_cp1252_file_reaches_review_a_batch_without_a_traceback():
+    if AppTest is None:
+        pytest.skip("streamlit.testing.v1.AppTest is not available")
+    at = AppTest.from_file("app.py", default_timeout=180)
+    at.run()
+    at.sidebar.radio[0].set_value("Review a batch")
+    at.run()
+    at.sidebar.file_uploader[0].set_value(("excel_export.csv", _cp1252_fixture(), "text/csv"))
+    at.run()
+    assert not at.exception, [str(e) for e in at.exception]
+
+
+def test_undecodable_upload_shows_an_error_not_a_traceback():
+    if AppTest is None:
+        pytest.skip("streamlit.testing.v1.AppTest is not available")
+    bad = b"entered_business_name,entered_address\n\x81bad,123 Main St\n"
+    at = AppTest.from_file("app.py", default_timeout=180)
+    at.run()
+    at.sidebar.radio[0].set_value("Review a batch")
+    at.run()
+    at.sidebar.file_uploader[0].set_value(("bad_encoding.csv", bad, "text/csv"))
+    at.run()
+    assert not at.exception, [str(e) for e in at.exception]
+    assert at.error, "should tell the reviewer the file couldn't be read"
+    assert any("bad_encoding.csv" in e.value for e in at.error)

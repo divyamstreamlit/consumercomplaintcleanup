@@ -28,6 +28,7 @@ import glob
 import os
 import time
 from html import escape
+from io import BytesIO
 
 import pandas as pd
 import streamlit as st
@@ -431,6 +432,25 @@ def attach_residential_evidence(result_df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def read_uploaded_csv(payload: bytes, source_name: str, **kwargs) -> pd.DataFrame:
+    """Read an uploaded CSV, tolerating the cp1252 export habit of Excel on
+    Windows (curly quotes, accented Latin-1 characters) that plain utf-8
+    can't decode. Raises a ValueError naming the file instead of letting a
+    UnicodeDecodeError reach the Streamlit page.
+    """
+    try:
+        return pd.read_csv(BytesIO(payload), encoding="utf-8", **kwargs)
+    except UnicodeDecodeError:
+        try:
+            return pd.read_csv(BytesIO(payload), encoding="cp1252", **kwargs)
+        except UnicodeDecodeError as exc:
+            raise ValueError(
+                f"{source_name} isn't in a text encoding this tool can read "
+                "(tried UTF-8 and Windows-1252). Re-save it as a UTF-8 CSV "
+                "and upload it again."
+            ) from exc
+
+
 @st.cache_data(show_spinner=False)
 def run_pipeline(
     payload: bytes,
@@ -441,9 +461,7 @@ def run_pipeline(
 
     Cached on the file's bytes, so re-running the same file is free.
     """
-    from io import BytesIO
-
-    complaints_df = pd.read_csv(BytesIO(payload))
+    complaints_df = read_uploaded_csv(payload, source_name)
     missing = {"entered_business_name", "entered_address"} - set(complaints_df.columns)
     if missing:
         raise ValueError(
@@ -561,9 +579,7 @@ def render_column_mapping_ui(payload: bytes, source_name: str, key_prefix: str):
     being filled in -- callers should stop rendering for this upload until
     they get bytes back.
     """
-    from io import BytesIO
-
-    columns = list(pd.read_csv(BytesIO(payload), nrows=0).columns)
+    columns = list(read_uploaded_csv(payload, source_name, nrows=0).columns)
     if not missing_required_columns(columns):
         return payload
 
@@ -608,7 +624,9 @@ def render_column_mapping_ui(payload: bytes, source_name: str, key_prefix: str):
         st.error("Pick at least one address column.")
         return None
 
-    mapped_df = apply_mapping(pd.read_csv(BytesIO(payload)), name_col, tuple(address_cols))
+    mapped_df = apply_mapping(
+        read_uploaded_csv(payload, source_name), name_col, tuple(address_cols)
+    )
     mapped_bytes = mapped_df.to_csv(index=False).encode("utf-8")
     st.session_state[mapped_key] = mapped_bytes
     st.session_state[mapped_key_id] = cache_key
@@ -1025,7 +1043,11 @@ def review_batch(reference_df, reviewer):
         )
         return
 
-    payload = render_column_mapping_ui(payload, source_name, key_prefix="batch")
+    try:
+        payload = render_column_mapping_ui(payload, source_name, key_prefix="batch")
+    except ValueError as error:
+        st.error(str(error))
+        return
     if payload is None:
         return
 
@@ -1470,7 +1492,11 @@ def bulk_clean(reference_df):
         return
 
     payload = uploaded.getvalue()
-    payload = render_column_mapping_ui(payload, uploaded.name, key_prefix="bulk")
+    try:
+        payload = render_column_mapping_ui(payload, uploaded.name, key_prefix="bulk")
+    except ValueError as error:
+        st.error(str(error))
+        return
     if payload is None:
         return
 
@@ -1481,9 +1507,11 @@ def bulk_clean(reference_df):
     # export. Once a given upload has been processed, hold the result in
     # session_state rather than recomputing it just because a button was hit.
     if st.session_state.get("bulk_clean_key") != cache_key:
-        from io import BytesIO
-
-        complaints_df = pd.read_csv(BytesIO(payload))
+        try:
+            complaints_df = read_uploaded_csv(payload, uploaded.name)
+        except ValueError as error:
+            st.error(str(error))
+            return
         missing = missing_required_columns(complaints_df.columns)
         if missing:
             st.error(
