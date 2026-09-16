@@ -8,7 +8,7 @@
 #
 # It blocks a push whose working tree does not meet the governed target:
 #
-#     pytest            750 passed, enforced as a FLOOR
+#     pytest            803 passed, enforced as a FLOOR
 #     Tier A target     201/201  across four suites (45, 45, 21, 90)
 #     current code      201/201  (C122 earned by challenger demotion)
 #
