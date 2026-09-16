@@ -105,10 +105,14 @@ reproduce it. It verifies only — it cannot edit an eval file.
 .venv/bin/python -m pytest -q
 ```
 
-Baseline **682 passed** (MEASURED 2026-09-12, matching `.githooks/pre-push`'s
-`PYTEST_BASELINE`; this line said 595 until then and had drifted 87 tests
-behind rows 55-66). One pre-existing `ApprovedMappingLoadWarning` is expected
-and is not your fault.
+Baseline **729 passed** (MEASURED 2026-09-15, matching `.githooks/pre-push`'s
+`PYTEST_BASELINE`). This line has drifted twice now: it said 595 until
+2026-09-12, 87 tests behind rows 55-66, and 682 until 2026-09-15, 47 behind
+rows 71-82. The hook is the oracle whenever the two disagree, and `docs/FLUENCY.md`
+and the runway plan's §6 carry the same number under a drift guard in
+`tests/test_data_flow_claims.py`. This file has no such guard, so a session
+that raises the floor updates this line by hand. One pre-existing
+`ApprovedMappingLoadWarning` is expected and is not your fault.
 
 That number is a floor the `pre-push` hook enforces, not a decoration: a change
 that removes tests fails the gate even when what remains is green. Moving it down
