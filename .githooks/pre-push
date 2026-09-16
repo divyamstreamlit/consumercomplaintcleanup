@@ -58,6 +58,9 @@
 # just not echoed here. Raised to 739 on 2026-09-16 by the Salesforce-header
 # column-mapping UI (scoreboard row 83), which added 10: 8 in the new
 # tests/test_column_mapping.py and 2 AppTest guards in tests/test_app.py.
+# Raised to 777 by reviewer-taught aliases (scoreboard row 85), then to 781
+# by multi-business respondent detection (scoreboard row 86), which added 4
+# precision, registry-sweep and pipeline-routing tests.
 #
 # adversarial_cases_codex_4 is deliberately not scored -- all 50 of its rows are
 # exact content duplicates of codex_3 rows (EVAL.md Block 5, and
@@ -81,7 +84,7 @@ set -e
 # optional bookkeeping: the gap between this number and the live count is
 # exactly how many tests a change may silently delete, so leaving it behind
 # re-opens the hole the paragraph above describes.
-PYTEST_BASELINE=777
+PYTEST_BASELINE=781
 
 if [ "$OAG_EVAL_BASELINE_MOVED" = "1" ]; then
     echo "pre-push: baseline gate SKIPPED by OAG_EVAL_BASELINE_MOVED=1"

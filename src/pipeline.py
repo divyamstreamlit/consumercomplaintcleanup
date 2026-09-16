@@ -45,6 +45,7 @@ from src.clean_names import (
     build_name_choices,
     classify_match,
     fuzzy_match,
+    names_multiple_businesses,
     names_residential_rental,
     normalize_name,
     token_document_frequency,
@@ -628,6 +629,21 @@ def process_complaints(
             suggested_entity_id = None
             resolution_note = ""
             confidence = "NO_MATCH"
+
+        # A single respondent field that names several independently
+        # matchable businesses cannot honestly resolve to only one of them.
+        # Detection is the narrow pre-adapter safeguard: splitting must wait
+        # for the respondent_id required by the Salesforce contract, so retain
+        # the best current candidate only as a reviewer suggestion and explain
+        # why the row was withheld.
+        if names_multiple_businesses(row.entered_business_name, name_choices):
+            if entity_id is not None:
+                suggested_entity_id = entity_id
+            entity_id = None
+            suggested_name = normalize_name(row.entered_business_name)
+            suggested_address = standardize_address(parse_address(row.entered_address))
+            confidence = "REVIEW"
+            resolution_note = "multiple_businesses_named"
 
         entity_ids.append(entity_id)
         suggested_entity_ids.append(suggested_entity_id)

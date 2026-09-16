@@ -105,9 +105,9 @@ reproduce it. It verifies only — it cannot edit an eval file.
 .venv/bin/python -m pytest -q
 ```
 
-Baseline **777 passed** (MEASURED 2026-09-16, matching `.githooks/pre-push`'s
-`PYTEST_BASELINE`). The reviewer-alias session raised it from 750 with 27 new
-tests: 23 in `tests/test_reviewer_aliases.py`, 4 in `tests/test_app.py`.
+Baseline **781 passed** (MEASURED 2026-09-16, matching `.githooks/pre-push`'s
+`PYTEST_BASELINE`). The multi-business detection session raised it from 777
+with 4 new tests in `tests/test_multiple_business_names.py`.
 
 That number has drifted three times. It said 595 until 2026-09-12, 87 tests
 behind rows 55-66; 682 until 2026-09-15, 47 behind rows 71-82; and 739 on

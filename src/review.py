@@ -121,6 +121,11 @@ ACTION_LABELS = {
 # --------------------------------------------------------------------------
 
 NOTE_EXPLANATIONS = {
+    "multiple_businesses_named": (
+        "The business-name field appears to name more than one business. "
+        "The tool cannot safely choose one and discard the others, so a "
+        "reviewer must separate or resolve the respondents before using a match."
+    ),
     "quadrant_conflict": (
         "The name matches a registered business, but the quadrant doesn't — "
         "the complaint says one of NW / NE / SE / SW and the registry says "

@@ -3,6 +3,7 @@
 import re
 import string
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass
 from typing import NamedTuple
 
@@ -57,8 +58,10 @@ class NameChoices(NamedTuple):
     rapidfuzz scans. `lookup` maps entity_id -> the *original* registered_name,
     needed only for the <= top_n rows that survive scoring.
 
-    Both are pure functions of reference_df, which never changes during a run.
-    fuzzy_match rebuilt them on every call -- 152 ms of the 177.7 ms it spent
+    `registered_names` and `prefix_counts` hold the same registry's exact-name
+    and leading-name evidence for multi-business detection. All four are pure
+    functions of reference_df, which never changes during a run. fuzzy_match
+    rebuilt the original two on every call -- 152 ms of the 177.7 ms it spent
     per call, against 25.4 ms of actual scoring, and it is called once per
     location sub-cluster (1,605 times on the 1,605-row eval set: 286.6s of a
     450.8s run). Building this once and passing it in is the whole of that fix.
@@ -66,6 +69,8 @@ class NameChoices(NamedTuple):
 
     choices: dict
     lookup: dict
+    registered_names: frozenset[str]
+    prefix_counts: dict[str, int]
 
 
 def build_name_choices(reference_df) -> NameChoices:
@@ -80,10 +85,27 @@ def build_name_choices(reference_df) -> NameChoices:
     """
     choices: dict = {}
     lookup: dict = {}
+    registered_names: set[str] = set()
     for row in reference_df.itertuples(index=False):
         choices[row.entity_id] = normalize_name(row.registered_name)
         lookup[row.entity_id] = row.registered_name
-    return NameChoices(choices=choices, lookup=lookup)
+        registered_names.add(_canonical_detection_name(row.registered_name))
+
+    # Built from the distinct names collected in the same registry pass as
+    # the fuzzy choices above. The multi-business detector therefore reuses
+    # this index rather than adding a second scan of the 18,048-row registry.
+    prefix_counts: Counter[str] = Counter()
+    for name in registered_names:
+        tokens = name.split()
+        for end in range(1, len(tokens) + 1):
+            prefix_counts[" ".join(tokens[:end])] += 1
+
+    return NameChoices(
+        choices=choices,
+        lookup=lookup,
+        registered_names=frozenset(registered_names),
+        prefix_counts=dict(prefix_counts),
+    )
 
 
 def normalize_name(raw: str) -> str:
@@ -112,6 +134,53 @@ def normalize_name(raw: str) -> str:
     text = re.sub(r"[,#/]", " ", text)
     text = re.sub(r"\s+", " ", text)
     return text.strip()
+
+
+_MULTI_BUSINESS_SEPARATOR_RE = re.compile(r"\s*(?:,|\bAND\b|&)\s*", re.IGNORECASE)
+_DETECTION_PUNCTUATION_RE = re.compile(r"[^A-Z0-9']+")
+_MIN_DISTINCT_PREFIX_NAMES = 3
+
+
+def _canonical_detection_name(raw: str) -> str:
+    """Normalize conjunction spellings and punctuation for prefix evidence."""
+    normalized = normalize_name(raw).replace("&", " AND ")
+    return " ".join(_DETECTION_PUNCTUATION_RE.sub(" ", normalized).split())
+
+
+def names_multiple_businesses(raw: str, name_choices: NameChoices) -> bool:
+    """Whether a name field appears to name two or more registry businesses.
+
+    Precision is deliberately the gate. A conjunction is not evidence by
+    itself: the full name may be a real registered business ("Busboys and
+    Poets"), and each side must independently look like a registry business.
+    A side qualifies when it is a complete registered name or begins at least
+    three distinct registered names, which covers multi-location brands while
+    refusing one-off word collisions such as "Dean" in "Dean & DeLuca".
+
+    A full-name registry prefix vetoes the flag. This preserves shortened
+    forms of real conjunctive names whose registry rows add a location or legal
+    suffix, including "Barnes & Noble" and "Politics and Prose".
+    """
+    if not isinstance(raw, str):
+        return False
+
+    parts = [
+        _canonical_detection_name(part)
+        for part in _MULTI_BUSINESS_SEPARATOR_RE.split(raw)
+        if _canonical_detection_name(part)
+    ]
+    if len(set(parts)) < 2:
+        return False
+
+    whole = _canonical_detection_name(raw)
+    if name_choices.prefix_counts.get(whole, 0):
+        return False
+
+    return all(
+        part in name_choices.registered_names
+        or name_choices.prefix_counts.get(part, 0) >= _MIN_DISTINCT_PREFIX_NAMES
+        for part in parts
+    )
 
 
 # Punctuation that means nothing at a token's edge. normalize_name fuses "."
