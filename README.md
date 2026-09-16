@@ -14,12 +14,22 @@ case data is consistent, searchable, and easier to act on.
 
 **Scope clarification.** The sponsor's office name is Consumer *and Tenant*
 Response. Residential rental housing remains deliberately excluded from the
-18,048-row storefront registry: `scripts/build_reference_from_bbl.py` drops
-every `Housing: Residential` (31,820 rows) and `Housing: Transient` (5,179
-rows) license — 36,999 rows, more than half of DC's active business licenses.
+18,048-row storefront registry. The revised builder selects housing through
+`BUSINESSACTIVITY`; on September's export it excludes 37,007 of 70,429 active
+business licences (52.5%). July's shipped subtype filter excluded 36,999 of
+68,205 (54.2%).
 Adding them to the storefront matcher regressed Tier A matching broadly in the
 2026-07-28 experiment, so that mixed-registry approach was dropped on
 2026-08-15 (see `ROADMAP.md` item 3 and `data/reference/SOURCE.md`).
+
+| September measurement | Housing licences | Active Business Licences | Share |
+|---|---:|---:|---:|
+| September housing exclusion | **37,007** | **70,429** | **52.5%** |
+
+Measured from the 2026-09-16 BBL export using the shared `BUSINESSACTIVITY`
+housing rule. Eight blank-activity rows are quarantined separately and remain
+in the denominator. The shipped registry still uses July data; September
+adoption is blocked by its failing Tier A gate (189/201).
 
 The reviewer app now has a separate, **lead-only residential property lane**
 when a locally built `data/reference/dc_residential_relationships.csv.gz` is

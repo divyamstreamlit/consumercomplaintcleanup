@@ -111,6 +111,6 @@ nonblank owner address. These are historical exposure counts, not September
 relationship losses. A changed selected name or mailing address can change a
 source-scoped party ID; a removed billing alias can reduce name coverage.
 
-This stage does not regenerate or adopt residential files. The country-suffix
-parser repair remains pending. Generated relationship files must stay local,
+This stage does not regenerate or adopt residential files. Both parsers now support the September country suffix, but the storefront
+candidate fails the owner’s Tier A adoption gate (189/201). Generated relationship files must stay local,
 gitignored, and uncommitted; only aggregate diagnostics are recorded here.

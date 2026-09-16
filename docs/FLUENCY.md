@@ -67,7 +67,8 @@ never overwrites what was typed. A person decides.
 whole talk, so say it early and say it plainly:
 
 > The storefront registry behind this deliberately excludes residential rental
-> housing — 36,999 licences, 54.2% of DC's active business licences. So a
+> housing. The revised filter excludes 37,007 licences, 52.5% of September's
+> active business licences; this demo still uses July's registry. So a
 > tenant complaint will not resolve against it. There is a separate residential
 > lane, and it finds the building and shows you who is on record there; it does
 > not name a responsible party. I'll show you both, and I'll show you the
@@ -215,10 +216,10 @@ point: the reviewer's next action is the same either way.]
 Name every one of these yourself. A limit you name is rigour; the same limit
 found by the Head of IT halfway through is a retraction.
 
-**Tenant complaints do not resolve, by construction.** The registry drops every
-`Housing: Residential` and `Housing: Transient` licence — **36,999 rows, 54.2%
-of the 68,205 active DC Business Licences**. MEASURED 2026-09-14 against the
-raw export. This is a settled scope boundary and not a backlog item: removing
+**Tenant complaints do not resolve, by construction.** The revised builder uses
+`BUSINESSACTIVITY` to exclude **37,007 housing rows, 52.5% of September's 70,429
+active Business Licences**. The demo still uses the July registry.
+This is a settled scope boundary and not a backlog item: removing
 the exclusion was tried on 2026-07-28, degraded matching broadly, was reverted
 the same day, and the item was dropped outright on 2026-08-15. The residential
 lane exists because of this exclusion, and it is lead-only for the same reason.
@@ -264,15 +265,26 @@ framing is that this page describes application code, not a packet capture.
 You have already named it in the opening. This is the version with the
 denominator, for when "more than half" gets challenged.
 
-The registry is built from DC's Basic Business Licence export and filtered to
-`LICENSESTATUS = Active` and `LICENSETYPE = Business License`. Of the 68,205
-rows that survive both filters, **31,820 are `Housing: Residential` and 5,179
-are `Housing: Transient` — 36,999 together, 54.2%.** DC requires a business
-licence to rent out residential units, so most of that half is landlords rather
-than storefronts. MEASURED 2026-09-14 against
-`data/raw/DC_Basic_Business_Licenses.csv`; the derivation is re-run by
-`tests/test_data_flow_claims.py`, so the figure cannot drift away from the
-export without the suite failing.
+The revised builder reads DC's Basic Business Licence export and selects
+`LICENSESTATUS = Active` and `LICENSETYPE = Business License`. September has
+**70,429** such rows. The shared `BUSINESSACTIVITY` rule classifies **37,007 as
+housing (52.5%)**. The old July subtype rule selected **36,999 of 68,205
+(54.2%)**, comprising 31,820 residential and 5,179 transient licences. September
+no longer publishes those subtype fields, so those components remain historical.
+
+The September derivation reads
+`data/raw/incoming_2026-09-16/DC_Basic_Business_Licenses.csv`. The guard in
+`tests/test_data_flow_claims.py` reruns the production rule and checks all four
+documents against the result. It does not embed the expected count.
+
+| September measurement | Housing licences | Active Business Licences | Share |
+|---|---:|---:|---:|
+| September housing exclusion | **37,007** | **70,429** | **52.5%** |
+
+Measured from the 2026-09-16 BBL export using the shared `BUSINESSACTIVITY`
+housing rule. Eight blank-activity rows are quarantined separately and remain
+in the denominator. The shipped registry still uses July data; September
+adoption is blocked by its failing Tier A gate (189/201).
 
 The consequence, stated plainly because the sponsor's office is Consumer **and
 Tenant** Response: tenant and rental complaints are outside this registry's
@@ -308,9 +320,9 @@ is a literal `"MEDIUM"` in `src/api_resolve.py`.
 uncertainty rather than hide it, and section 3b is what that looks like.
 
 **How do you know it works?** A frozen regression suite of 201 labelled rows,
-currently **201/201**, plus **813 tests**, both enforced by a pre-push gate
+currently **201/201**, plus **816 tests**, both enforced by a pre-push gate
 that blocks a regression from landing. Every change is recorded per row rather
-than by headline total — **91 scoreboard entries** so far.
+than by headline total — **92 scoreboard entries** so far.
 
 **How much time does it save?** Not measured. See section 4. Do not quote a
 number.
@@ -345,7 +357,7 @@ DLCP Basic Business Licences for the 18,048-row storefront registry, and DLCP
 plus the DHCD Rent Registry for the residential lane. Local snapshots, not live
 queries.
 
-**DC publishes 268,400 licences. Why is your registry 18,048?** Have the funnel
+**Why does the shipped July registry have 18,048 rows?** Have the funnel
 rather than a hand-wave. MEASURED 2026-09-14: 268,400 raw → 70,788 active →
 68,205 also `Business License` → 31,206 after dropping the 36,999 housing
 licences → 31,054 with a usable name → 20,294 with a DC premise address →
@@ -357,7 +369,7 @@ storefront — and **3,242** are renewals or several licences at one store. Only
 
 **Who maintains it after the contract ends?** A fair question and an open one,
 so do not bluff it. The handover surface is real: a governance file, a code
-map, 813 tests, and a pre-push gate that blocks a regression. The owner and the
+map, 816 tests, and a pre-push gate that blocks a regression. The owner and the
 hosting decision are theirs to make, and `docs/IT_DATA_FLOW.md` closes with the
 list of what they need to decide — system owner, hosting, access, transport,
 retention, backups, permitted outbound services.
@@ -371,10 +383,10 @@ figure drifts. That is the point of the column.
 
 | say | value | what enforces it |
 |---|---|---|
-| tests | **813** | `PYTEST_BASELINE` in `.githooks/pre-push` |
+| tests | **816** | `PYTEST_BASELINE` in `.githooks/pre-push` |
 | Tier A | **201/201** | the four counted suites |
-| scoreboard entries | **91** | `EVAL.md`'s highest row |
-| excluded housing licences | **36,999** of **68,205**, **54.2%** | re-derived from the raw export |
+| scoreboard entries | **92** | `EVAL.md`'s highest row |
+| September housing licences excluded by the revised builder | **37,007** of **70,429**, **52.5%** | re-derived from the September raw export; adoption pending |
 | registry rows | **18,048** | counted in `dc_businesses.csv` |
 
 **Do not say out loud:**

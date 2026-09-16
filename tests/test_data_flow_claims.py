@@ -216,38 +216,49 @@ def test_the_qa_sheet_quotes_the_real_scoreboard_length():
 #
 # MEASURED 2026-09-14: 268,400 raw -> 70,788 active -> 68,205 also
 # `Business License`; Housing: Residential 31,820 + Housing: Transient 5,179
-# = 36,999, 54.2%. Re-derivation costs ~1s with `usecols`.
+# = 36,999, 54.2%. Historical calibration, not the September expectation.
+# TASK 11 now derives September through the same activity rule as both builders;
+# the named row distinguishes this measurement from the still-shipped July registry.
 # ---------------------------------------------------------------------------
 
-BBL_EXPORT_PATH = Path("data/raw/DC_Basic_Business_Licenses.csv")
+BBL_EXPORT_PATH = Path("data/raw/incoming_2026-09-16/DC_Basic_Business_Licenses.csv")
 FLUENCY_PATH = Path("docs/FLUENCY.md")
 README_PATH = Path("README.md")
 
-_EXCLUDED_SUBTYPES = ("Housing: Residential", "Housing: Transient")
-
 
 def _derive_tenant_limitation() -> dict[str, int]:
-    """Re-run the registry's housing exclusion against the raw licence export."""
+    """Re-run the production activity rule on the named September snapshot."""
     import pandas as pd
+    from scripts.bbl_activity import active_business_lanes
 
     df = pd.read_csv(
         BBL_EXPORT_PATH,
-        usecols=["LICENSESTATUS", "LICENSETYPE", "LICENSESUBTYPE"],
+        usecols=["LICENSESTATUS", "LICENSETYPE", "BUSINESSACTIVITY"],
         dtype=str,
         low_memory=False,
     )
-    active = df[df["LICENSESTATUS"].str.strip().eq("Active")]
-    business = active[active["LICENSETYPE"].str.strip().eq("Business License")]
-    subtype = business["LICENSESUBTYPE"].str.strip()
-    counts = {name: int(subtype.eq(name).sum()) for name in _EXCLUDED_SUBTYPES}
-    counts["active_business_licences"] = int(len(business))
-    counts["excluded"] = counts["Housing: Residential"] + counts["Housing: Transient"]
-    return counts
+    lanes = active_business_lanes(df)
+    return {
+        "active_business_licences": int(lanes.ne("ineligible").sum()),
+        "excluded": int(lanes.eq("housing").sum()),
+        "quarantined": int(lanes.eq("quarantine").sum()),
+    }
 
 
-def _quoted_integers(text: str) -> set[int]:
-    """Every comma-grouped integer written in `text`, as ints."""
-    return {int(n.replace(",", "")) for n in re.findall(r"\b\d{1,3}(?:,\d{3})+\b", text)}
+def _quoted_tenant_limitation(path: Path) -> tuple[int, int, str]:
+    """Read the explicitly labelled figure, not unrelated historical numbers."""
+    page = path.read_text(encoding="utf-8")
+    rows = re.findall(
+        r"^\| September housing exclusion \| \*\*([\d,]+)\*\* \| "
+        r"\*\*([\d,]+)\*\* \| \*\*([\d.]+%)\*\* \|$",
+        page, re.MULTILINE,
+    )
+    assert len(rows) == 1, f"{path} must contain one September housing exclusion row"
+    excluded, active, share = rows[0]
+    excluded, active = int(excluded.replace(",", "")), int(active.replace(",", ""))
+    assert 0 < excluded <= active, f"{path} has an invalid exclusion denominator"
+    assert share == f"{100 * excluded / active:.1f}%", f"{path} has a stale percentage"
+    return excluded, active, share
 
 
 def test_the_tenant_limitation_matches_the_raw_licence_export():
@@ -269,68 +280,29 @@ def test_the_tenant_limitation_matches_the_raw_licence_export():
     )
 
     derived = _derive_tenant_limitation()
-    spoken = _quoted_integers(FLUENCY_PATH.read_text(encoding="utf-8"))
-
-    for label, value in (
-        ("excluded housing licences", derived["excluded"]),
-        ("active Business Licences", derived["active_business_licences"]),
-        ("Housing: Residential", derived["Housing: Residential"]),
-        ("Housing: Transient", derived["Housing: Transient"]),
-    ):
-        assert value in spoken, (
-            f"{FLUENCY_PATH} does not quote {value:,} ({label}), which is what "
-            f"{BBL_EXPORT_PATH} currently yields under LICENSESTATUS=Active, "
-            "LICENSETYPE=Business License. The presenter says this figure out "
-            "loud and unprompted; correct the document rather than this guard."
-        )
-
-    share = 100.0 * derived["excluded"] / derived["active_business_licences"]
-    expected = f"{share:.1f}%"
-    page = FLUENCY_PATH.read_text(encoding="utf-8")
-    assert expected in page, (
-        f"{FLUENCY_PATH} does not quote `{expected}`, the share "
-        f"{derived['excluded']:,} of {derived['active_business_licences']:,} "
-        "actually comes to. A percentage said out loud with a wrong "
-        "denominator is the failure the denominator was added to prevent."
+    expected = (
+        derived["excluded"],
+        derived["active_business_licences"],
+        f"{100 * derived['excluded'] / derived['active_business_licences']:.1f}%",
     )
+    for path in (FLUENCY_PATH, README_PATH, DATA_FLOW_PATH, PLAN_PATH):
+        assert _quoted_tenant_limitation(path) == expected, (
+            f"{path} must quote {expected} from {BBL_EXPORT_PATH} under the "
+            "production BUSINESSACTIVITY housing rule. Correct the prose, not the oracle."
+        )
 
 
 def test_the_tenant_limitation_is_quoted_consistently_across_the_documents():
-    """The four documents carrying this figure must not drift apart.
+    """All four September figures must agree even without the local raw export.
 
-    README.md, docs/IT_DATA_FLOW.md, docs/FLUENCY.md and the runway plan's §6
-    each quote the exclusion. Correcting one and missing the others is the
-    realistic drift -- it has already happened to the test count and the
-    scoreboard count, both of which now have guards.
-
-    Needs no raw data, so unlike its sibling this runs in every checkout.
+    The old assertion pinned July subtype counts. September removes subtypes;
+    compare labelled count/denominator/share triples without embedding a total.
+    The sibling raw-data guard remains the independent numerical oracle.
     """
-    assert FLUENCY_PATH.exists(), f"{FLUENCY_PATH} is missing."
-    fluency = FLUENCY_PATH.read_text(encoding="utf-8")
-
-    # The spoken document is the reference: it is the one read aloud.
-    quoted = _quoted_integers(fluency)
-    residential = 31_820 if 31_820 in quoted else None
-    transient = 5_179 if 5_179 in quoted else None
-    assert residential and transient, (
-        f"{FLUENCY_PATH} no longer quotes both excluded subtype counts. If the "
-        "export was re-snapshotted, update this guard's components in the same "
-        "commit as the documents."
-    )
-    excluded = residential + transient
-    assert excluded in quoted, (
-        f"{FLUENCY_PATH} quotes {residential:,} and {transient:,} but not their "
-        f"sum {excluded:,}. The total is the number said out loud."
-    )
-
-    for path in (README_PATH, DATA_FLOW_PATH):
-        if not path.exists():
-            continue
-        text = path.read_text(encoding="utf-8")
-        assert excluded in _quoted_integers(text), (
-            f"{path} does not quote {excluded:,} while {FLUENCY_PATH} does. "
-            "These documents are prepared for the same readers and one of them "
-            "has been corrected without the other."
+    expected = _quoted_tenant_limitation(FLUENCY_PATH)
+    for path in (README_PATH, DATA_FLOW_PATH, PLAN_PATH):
+        assert _quoted_tenant_limitation(path) == expected, (
+            f"{path} and {FLUENCY_PATH} disagree about September housing exclusion"
         )
 
 

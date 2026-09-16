@@ -1,0 +1,29 @@
+{'bbl_raw_storefronts': 17052, 'dropped_e0xx_and_c00001': 0, 'replaced_b_rows': 16080, 'skipped_dslbd_duplicates': 976, 'skipped_existing_b_duplicates': 0, 'new_b_rows': 16076, 'final_row_count': 18044}
+shipped only     entity_id                    registered_name                   address_line1       city state   zip                business_type
+Bc908ccca9b09                RAFAEL GROCERY/DELI              233 FLORIDA AVE NW WASHINGTON    DC 20001 Public Health Food Establish
+B7599b8d3d8a1             GOLD COAST CAFE & MART            5501 COLORADO AVE NW WASHINGTON    DC 20011 Public Health Food Establish
+Bb119bed65122 Hilton Washington DC/National Mall             480 L'ENFANT PLZ SW WASHINGTON    DC 20024  Public Health Public Accomm
+Baf709fd2eee3   MURPHY CONTRACTORS SERVICES LLC. 3728 FRANKLIN D ROOSEVELT PL NE WASHINGTON    DC 20019   General Service and Repair
+rebuilt only Empty DataFrame
+Columns: [entity_id, registered_name, address_line1, city, state, zip, business_type]
+Index: []
+Bc908ccca9b09     ENTITYTRADENAME ENTITYNAME                            PREMISEADDRESS LICENSESTATUS      LICENSETYPE BUSINESSACTIVITY
+RAFAEL GROCERY DELI            233 FLORIDA AVE NW, WASHINGTON, DC, 20001        Active Business License Cigarette Retail
+RAFAEL GROCERY/DELI            233 FLORIDA AVE NW, WASHINGTON, DC, 20001        Active Business License     Delicatessen
+RAFAEL GROCERY DELI            233 FLORIDA AVE NW, WASHINGTON, DC, 20001        Active Business License  Patent Medicine
+RAFAEL GROCERY DELI            233 FLORIDA AVE NW, WASHINGTON, DC, 20001        Closed Business License Cigarette Retail
+B7599b8d3d8a1        ENTITYTRADENAME ENTITYNAME                              PREMISEADDRESS LICENSESTATUS      LICENSETYPE          BUSINESSACTIVITY
+Gold Coast Café & Mart       Alfa 5501 COLORADO AVE NW, WASHINGTON, DC, 20011        Active Business License          Cigarette Retail
+Gold Coast Cafe & Mart       Alfa         4622 14TH ST, WASHINGTON, DC, 20011        Active Business License General Business Licenses
+GOLD COAST CAFE & MART  ALFA LLC. 5501 COLORADO AVE NW, WASHINGTON, DC, 20011        Active Business License              Delicatessen
+Gold Coast Café & Mart       Alfa 5501 COLORADO AVE NW, WASHINGTON, DC, 20011        Active Business License           Patent Medicine
+Gold Coast Cafe & Mart       Alfa         4622 14TH ST, WASHINGTON, DC, 20011        Active Business License          Cigarette Retail
+Gold Coast Cafe & Mart       Alfa         4622 14TH ST, WASHINGTON, DC, 20011        Active Business License           Patent Medicine
+Bb119bed65122                     ENTITYTRADENAME             ENTITYNAME                             PREMISEADDRESS LICENSESTATUS      LICENSETYPE BUSINESSACTIVITY
+HILTON WASHINGTON DC/ NATIONAL MALL  L'ENFANT DC HOTEL LLC 480 L'ENFANT PLZ SW, WASHINGTON, DC, 20024        Active Business License       Restaurant
+HILTON WASHINGTON DC/ NATIONAL MALL  L'ENFANT DC HOTEL LLC 480 L'ENFANT PLZ SW, WASHINGTON, DC, 20024        Active Business License       Restaurant
+HILTON WASHINGTON DC/ NATIONAL MALL  L'ENFANT DC HOTEL LLC 480 L'ENFANT PLZ SW, WASHINGTON, DC, 20024        Active Business License            Hotel
+ Hilton Washington DC/National Mall L'ENFANT DC HOTEL LLC. 480 L'ENFANT PLZ SW, WASHINGTON, DC, 20024        Active Business License    Swimming Pool
+Baf709fd2eee3 ENTITYTRADENAME                       ENTITYNAME                                          PREMISEADDRESS LICENSESTATUS        LICENSETYPE            BUSINESSACTIVITY
+                MURPHY CONTRACTORS SERVICES LLC. 3728 FRANKLIN D ROOSEVELT PL NE, WASHINGTON, DC, 200019        Closed Individual License   Home Improvement Salesman
+                MURPHY CONTRACTORS SERVICES LLC. 3728 FRANKLIN D ROOSEVELT PL NE, WASHINGTON, DC, 200019        Active   Business License Gen Contr/Construction Mngr

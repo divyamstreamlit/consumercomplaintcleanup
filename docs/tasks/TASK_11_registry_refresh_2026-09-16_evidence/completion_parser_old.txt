@@ -1,0 +1,36 @@
+..FF                                                                     [100%]
+=================================== FAILURES ===================================
+_ test_september_country_suffix_preserves_zip_and_unit[parse_premise_address0] _
+
+parse = <function parse_premise_address at 0x10c28cc20>
+
+    @pytest.mark.parametrize('parse', [storefront.parse_premise_address, residential.parse_premise_address])
+    def test_september_country_suffix_preserves_zip_and_unit(parse):
+        """September adds a country token; retain the existing ZIP and unit parser."""
+        july = '100 Main St NW, Apt 2, Washington, DC, 20001-1234'
+        expected = parse(july)
+        assert expected is not None
+>       assert parse(july + ', USA') == expected
+E       AssertionError: assert None == ('100 Main St NW Apt 2', 'Washington', 'DC', '20001')
+E        +  where None = <function parse_premise_address at 0x10c28cc20>(('100 Main St NW, Apt 2, Washington, DC, 20001-1234' + ', USA'))
+
+tests/test_bbl_housing_split.py:66: AssertionError
+_ test_september_country_suffix_preserves_zip_and_unit[parse_premise_address1] _
+
+parse = <function parse_premise_address at 0x10c28d300>
+
+    @pytest.mark.parametrize('parse', [storefront.parse_premise_address, residential.parse_premise_address])
+    def test_september_country_suffix_preserves_zip_and_unit(parse):
+        """September adds a country token; retain the existing ZIP and unit parser."""
+        july = '100 Main St NW, Apt 2, Washington, DC, 20001-1234'
+        expected = parse(july)
+        assert expected is not None
+>       assert parse(july + ', USA') == expected
+E       AssertionError: assert None == ('100 Main St NW, Apt 2', 'Washington', 'DC', '20001')
+E        +  where None = <function parse_premise_address at 0x10c28d300>(('100 Main St NW, Apt 2, Washington, DC, 20001-1234' + ', USA'))
+
+tests/test_bbl_housing_split.py:66: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_bbl_housing_split.py::test_september_country_suffix_preserves_zip_and_unit[parse_premise_address0]
+FAILED tests/test_bbl_housing_split.py::test_september_country_suffix_preserves_zip_and_unit[parse_premise_address1]
+2 failed, 2 passed, 6 deselected in 0.05s

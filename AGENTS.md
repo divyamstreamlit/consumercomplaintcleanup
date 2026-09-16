@@ -105,9 +105,10 @@ reproduce it. It verifies only — it cannot edit an eval file.
 .venv/bin/python -m pytest -q
 ```
 
-Baseline **813 passed** (MEASURED 2026-09-16, matching `.githooks/pre-push`'s
-`PYTEST_BASELINE`). The lost-contact-field session raised it from 811 with a missing-source
-reporting regression and an old-code passing legacy fallback control.
+Baseline **816 passed** (MEASURED 2026-09-16, matching `.githooks/pre-push`'s
+`PYTEST_BASELINE`). The final schema-repair session raised it from 813 with two September
+country-suffix parser regressions and a snapshot replacement regression, retaining
+existing ZIP+4 controls.
 
 That number has drifted three times. It said 595 until 2026-09-12, 87 tests
 behind rows 55-66; 682 until 2026-09-15, 47 behind rows 71-82; and 739 on

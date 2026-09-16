@@ -26,11 +26,21 @@ flowchart LR
 | Review storage | Decisions persist on the host in `output/review_decisions/<source-name>.json`, including reviewer information and selected values. Each decision write updates that file through a temporary file and replacement. Resuming a batch reads this store. |
 | Output | The app offers a CSV download with machine suggestions plus `final_name`, `final_address`, `final_entity_id` and `review_status`. Residential selections also retain role and source provenance. The pipeline CLI writes a CSV at the operator's `--output` path; operators must choose a path distinct from the input. |
 
-**Residential coverage.** The storefront registry excludes 36,999 residential
-and transient housing licences in its source snapshot. The separate residential
+**Residential coverage.** The revised storefront builder excludes 37,007 housing
+licences from September's 70,429 active Business Licences (52.5%).
+The separate residential
 lane finds a property and presents recorded party relationships for review.
 Those relationships are leads, not an automatic finding of responsibility or
 proof of ownership or common control.
+
+| September measurement | Housing licences | Active Business Licences | Share |
+|---|---:|---:|---:|
+| September housing exclusion | **37,007** | **70,429** | **52.5%** |
+
+Measured from the 2026-09-16 BBL export using the shared `BUSINESSACTIVITY`
+housing rule. Eight blank-activity rows are quarantined separately and remain
+in the denominator. The shipped registry still uses July data; September
+adoption is blocked by its failing Tier A gate (189/201).
 
 **External contacts.** Default matching makes no third-party lookup. The CLI's
 optional `--use-foursquare` fallback sends an unresolved business name and address

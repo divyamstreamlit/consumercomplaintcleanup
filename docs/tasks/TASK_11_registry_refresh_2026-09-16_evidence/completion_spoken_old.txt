@@ -1,0 +1,2 @@
+EXPECTED OLD-CODE FAILURE: Usecols do not match columns, columns expected but not found: ['LICENSESUBTYPE']
+OLD-CODE JULY CONTROL: {'Housing: Residential': 31820, 'Housing: Transient': 5179, 'active_business_licences': 68205, 'excluded': 36999}

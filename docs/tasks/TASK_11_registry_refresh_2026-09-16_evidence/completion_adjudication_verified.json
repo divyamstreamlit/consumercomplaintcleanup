@@ -1,0 +1,68 @@
+[
+  [
+    {
+      "snapshot": "july",
+      "name": "DUPONT CIRCLE PHARMACY",
+      "premise": "1504 1506 21ST ST NW, WASHINGTON, DC, 20036",
+      "parsed_address": "1504 1506 21ST ST NW",
+      "zip": "20036",
+      "activity": "General Business Licenses",
+      "status": "Active",
+      "id": "Bd401980ff7d6"
+    },
+    {
+      "snapshot": "september",
+      "name": "DUPONT CIRCLE PHARMACY",
+      "premise": "1504 21ST ST NW, WASHINGTON, DC, 20036, USA",
+      "parsed_address": "1504 21ST ST NW",
+      "zip": "20036",
+      "activity": "General Business",
+      "status": "Active",
+      "id": "B6e2cf4b4db9d"
+    }
+  ],
+  [
+    {
+      "snapshot": "july",
+      "name": "SHAW'S TAVERN",
+      "premise": "512 520 FLORIDA AVE NW, WASHINGTON, DC, 20001",
+      "parsed_address": "512 520 FLORIDA AVE NW",
+      "zip": "20001",
+      "activity": "Restaurant",
+      "status": "Active",
+      "id": "B0c7569c3635f"
+    },
+    {
+      "snapshot": "september",
+      "name": "SHAW'S TAVERN",
+      "premise": "512 FLORIDA AVE NW, WASHINGTON, DC, 20001, USA",
+      "parsed_address": "512 FLORIDA AVE NW",
+      "zip": "20001",
+      "activity": "Restaurant",
+      "status": "Active",
+      "id": "B41fe2cff0b01"
+    }
+  ],
+  [
+    {
+      "snapshot": "july",
+      "name": "LINCOLN HOUSE RESTAURANT",
+      "premise": "504 506 10TH ST NW, WASHINGTON, DC, 20004",
+      "parsed_address": "504 506 10TH ST NW",
+      "zip": "20004",
+      "activity": "Restaurant",
+      "status": "Active",
+      "id": "Bd39cb9667ce8"
+    },
+    {
+      "snapshot": "september",
+      "name": "LINCOLN HOUSE RESTAURANT",
+      "premise": "504 10TH ST NW, WASHINGTON, DC, 20004, USA",
+      "parsed_address": "504 10TH ST NW",
+      "zip": "20004",
+      "activity": "Restaurant",
+      "status": "Active",
+      "id": "B0998eaa13fd7"
+    }
+  ]
+]

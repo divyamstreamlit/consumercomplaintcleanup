@@ -1,0 +1,9 @@
+    entity_id     registered_name      address_line1
+B8ce7997bb841 RAFAEL GROCERY DELI 233 FLORIDA AVE NW
+Bc908ccca9b09 RAFAEL GROCERY/DELI 233 FLORIDA AVE NW
+    entity_id        registered_name        address_line1
+B31ccfa80f196 Gold Coast Café & Mart 5501 COLORADO AVE NW
+B7599b8d3d8a1 GOLD COAST CAFE & MART 5501 COLORADO AVE NW
+    entity_id                     registered_name       address_line1
+Bf713623b295b HILTON WASHINGTON DC/ NATIONAL MALL 480 L'ENFANT PLZ SW
+Bb119bed65122  Hilton Washington DC/National Mall 480 L'ENFANT PLZ SW

@@ -1,0 +1,8 @@
+{
+  "bbl_raw_storefronts": 18148,
+  "dropped_e0xx_and_c00001": 0,
+  "skipped_dslbd_duplicates": 1063,
+  "skipped_existing_b_duplicates": 0,
+  "new_b_rows": 17085,
+  "final_row_count": 19053
+}

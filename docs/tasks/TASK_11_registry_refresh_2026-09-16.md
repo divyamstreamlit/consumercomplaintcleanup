@@ -1,10 +1,13 @@
 # TASK 11 — September BBL refresh: pre-adoption stop
 
 **Date:** 2026-09-16  
-**Status:** Housing split, item 3 business_type and item 4 contact-field reporting completed in the follow-ups below; registry adoption remains blocked on individual Tier A adjudications.
+**Status:** All five schema repairs implemented; production candidate fails Tier A at 189/201 after authorized ID substitutions. Adoption stopped under the owner’s explicit condition; shipped registry and labels remain unchanged.
 **Authorisation:** the owner's TASK 11 brief permits registry replacement and local residential regeneration, freezes labels, and requires a stop when the real missing Tier A IDs are known.
 
 ## 0. Decision
+
+This section records the row-88 stop. The final follow-up below supersedes it:
+the owner adjudicated the three IDs, but the candidate then failed Tier A.
 
 Keep the shipped July registry until the owner adjudicates the three IDs below.
 A scratch candidate exposes eight affected Tier A rows. All three businesses
@@ -467,3 +470,137 @@ Final full pytest: **813 passed, 65 warnings, 110.62s**. The three additional
 warnings expose missing contact columns in existing minimal housing fixtures.
 The floor and its documentation now read 813. EVAL row 91 is an append only
 (1 added, 0 removed; 12 split fields, matching row 90).
+
+## Final schema repairs and adoption gate — owner-authorized attempt (2026-09-16)
+
+The owner requested item 5 and completion of Task 11. Item 5 now derives the
+September housing count from the shared production activity rule. Its raw-data
+guard checks an explicitly labelled count/denominator/share row in all four
+presentation documents; the no-raw-data guard compares those same four rows.
+Neither guard embeds the expected count. Historical July figures remain dated
+and separate from September, which has not been adopted.
+
+| Source and rule | Housing | Active Business Licences | Share |
+|---|---:|---:|---:|
+| July subtype rule | 36,999 | 68,205 | 54.2% |
+| September activity rule | 37,007 | 70,429 | 52.5% |
+
+Eight September blank activities remain in the denominator and are quarantined
+separately. The old guard fails on September's absent LICENSESUBTYPE; its July
+control succeeds. The refreshed document guards pass 7/7 before the final gates.
+
+Item 1 is also repaired: both parsers strip only a final comma-separated USA
+country token and retain their existing ZIP+4, unit, and malformed-ZIP behavior.
+The new tests compare each parser with its own unsuffixed result: storefront
+normalizes commas while residential preserves them. An initial new test wrongly
+expected both to preserve commas; that test was corrected without changing
+existing parser semantics. Final old-code measurement: two suffix regressions
+fail, two existing ZIP+4 controls pass. All 30 builder tests pass, including the
+existing N/A-unit controls and a new explicit replacement-mode regression.
+
+The storefront builder now supports `--replace-bbl`; its default remains additive.
+Replacement retires the old B slice and rebuilds it from the selected snapshot,
+retaining other sources and the existing DSLBD deduplication. The replacement
+test fails against the prior signature and passes after implementation, including
+a second-run equality check. No identity derivation, threshold or scorer changed.
+
+### Written adjudication and verification
+
+The owner's written decision was: "Adjudication for all three: AUTHORIZED.
+Replace the expected_entity_id in the affected Tier A labels with the listed
+September ids." The owner required: "Change expected_entity_id ONLY" and
+"If Tier A does not return to 201/201, the relabel was not the whole story --
+stop and report rather than adjusting anything further."
+
+This is authorization for the three surrogate-key substitutions, not permission
+to change outcomes, categories or matcher behavior. `OAG_EVAL_EDIT_AUTHORISED=1`
+is the commit-hook mechanism, not the authorization. No label edit is retained
+in this checkpoint because the candidate gate failed and adoption stopped.
+
+| Cases | Before ID | Authorized September ID |
+|---|---|---|
+| C631, C634 | Bd401980ff7d6 | B6e2cf4b4db9d |
+| C636, C637, C639 | B0c7569c3635f | B41fe2cff0b01 |
+| C661, C662, C665 | Bd39cb9667ce8 | B0998eaa13fd7 |
+
+Independent checks used licence numbers 400317001393, 931315000152 and 39503848
+against both exports. Names, ZIPs, Active Business License status, range-shortening
+and derived IDs match the ruling. Both restaurants retain Restaurant activity.
+DUPONT CIRCLE PHARMACY changes activity text from General Business Licenses to
+General Business; the first verification stopped on that difference before any
+label edit. The owner then explicitly clarified: "Covered. Proceed." This is the
+vocabulary shift documented in **break 2 of the TASK 11 brief**, not a reopened
+ROADMAP item. The detailed raw verification is attached as aggregate/business
+source evidence, without residential relationships.
+
+Only expected_entity_id changed in the eight trial rows; a parsed column-by-column
+comparison verified that all other fields and all other rows were identical.
+After the failed gate, the candidate labels were preserved locally and the exact
+original label bytes restored alongside the unchanged shipped registry. The
+proposed per-row edits remain in the evidence JSON for the next authorized step.
+
+### Production census supersedes scratch projections
+
+The repaired production replacement build yields **19,053 rows: 17,085 B and
+1,968 D, zero C/E**. Against the shipped 18,048 rows, **16,474 IDs survive,
+1,574 vanish, and 2,579 are new**. Three surviving IDs have changed address text;
+all are listed in the attached census. The production result supersedes the
+row-88 scratch implementation's 19,063 projection: scratch parsing/normalization
+was not identical to the builder. Neither the brief's projected churn nor the
+owner's contextual estimate of 1,511 vanished IDs is used as measured fact here.
+We have not established closure/relocation/lapse for every remaining vanished ID.
+The owner's 36 range-shortening cases / 1,475 turnover estimate was not remeasured.
+
+The July old-rule production rebuild is 18,044, with no extra IDs and exactly four
+shipped-only IDs: Bc908ccca9b09 RAFAEL GROCERY/DELI; B7599b8d3d8a1 GOLD COAST
+CAFE & MART; Bb119bed65122 Hilton Washington DC/National Mall; Baf709fd2eee3
+MURPHY CONTRACTORS SERVICES LLC. The first three are name variants sharing
+production deduplication keys with retained rows. Murphy's source ZIP is 200019;
+the current parser rejects it instead of truncating to 20019. The diagnostic log
+records source rows. No stale rows were retained to conceal the discrepancy.
+
+Tier B now has **141 missing IDs across 141 rows, KNOWN OPEN and out of scope**.
+This fresh production count supersedes both the brief's 128 and the earlier
+scratch count of 142. Its exact IDs are attached. Tier B labels were not edited
+and its scoring was not run.
+
+### Required stop: candidate is 189/201 after the faithful relabel
+
+With only the authorized ID changes, the September candidate earns **40/45,
+43/45, 19/21, 87/90 = 189/201**. The twelve failures are:
+
+- HIGH → REVIEW: C002, C003, C036, C037, C107, C131.
+- HIGH → MEDIUM at the authorized new ID: C631, C637, C662.
+- REVIEW → MEDIUM: C028.
+- REVIEW → HIGH: C306, C314.
+
+These are nine downgrades and three promotions, reported separately. Across all
+six recorded decision fields, 23 of 201 rows change; the full per-row diff and
+failure details are attached. This fails the owner's exact condition even though
+the three adjudicated identities resolve. No outcome, category, threshold,
+scorer, or matcher was adjusted to make it pass.
+
+The candidate also warns that the approved-group mapping is disabled because
+13 canonical IDs are missing. That warning is evidence of a further adoption
+issue, not proof that it causes every failure. The mapping was not changed.
+
+**Task 11 remains blocked at adoption, not complete.** The shipped registry and
+frozen labels remain byte-identical to HEAD. Candidate registry, rollback copy
+and trial labels remain under `/tmp/task11-adoption/`. No residential file was
+regenerated or redistributed. An in-memory September residential build yields
+36,843 relationships, 152 unparseable premises, 12 missing names, 2,815 emitted
+rows without mailing addresses and 5,840 unique-exact corporate links. Source
+provenance and config claims continue to describe the shipped July registry;
+their adoption updates are intentionally deferred. No push.
+
+The range-sensitive identity key is recorded as a fragility for a future ROADMAP
+proposal only; changing it here is explicitly forbidden by the owner. No
+ROADMAP item is opened or changed in this task.
+
+Final checkpoint validation on the **unchanged shipped registry and restored
+labels**: pytest **816 passed, 66 warnings, 112.98s**; Tier A **45/45, 45/45,
+21/21, 90/90**, with **zero of 201 decision rows changed** from the starting
+shipped run. Final document guards pass **7/7**. This is not a passing September
+adoption gate: candidate pytest/config refresh and residential regeneration
+were not attempted after the required 189/201 stop. EVAL row 92 adds one row
+and removes none, with the same 12 split fields as row 91.

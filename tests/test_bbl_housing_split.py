@@ -55,3 +55,14 @@ def test_blank_activity_is_reported_and_in_neither_lane(tmp_path, builder):
 def test_july_zip_plus_four_control(parse):
     """Intentional old-code passing control; housing work does not change parsing."""
     assert parse('100 Main St NW, Washington, DC, 20001-1234') == ('100 Main St NW', 'Washington', 'DC', '20001')
+
+
+@pytest.mark.parametrize('parse', [storefront.parse_premise_address, residential.parse_premise_address])
+def test_september_country_suffix_preserves_zip_and_unit(parse):
+    """September adds a country token; retain the existing ZIP and unit parser."""
+    july = '100 Main St NW, Apt 2, Washington, DC, 20001-1234'
+    expected = parse(july)
+    assert expected is not None
+    assert parse(july + ', USA') == expected
+    assert parse('100 Main St NW, Washington, DC, 200019, USA') is None
+    assert parse('100 Main St NW, Washington, DC, 20001, CANADA') is None

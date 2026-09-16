@@ -113,3 +113,20 @@ download. The DSLBD CBE list should also be re-downloaded periodically
 (certifications expire — see `EXPIRATIONDATE` in the source file, not
 currently carried into `dc_businesses.csv`). No fixed cadence committed for
 either yet.
+
+## September refresh prepared, not adopted (2026-09-16)
+
+The current shipped registry remains the July 18,048-row file described above.
+The repaired BBL builder can read the September export (278,616 raw rows) using
+`BUSINESSACTIVITY` for housing exclusion and descriptive `business_type`.
+September removes `LICENSESUBTYPE`, `PRIMARYACTIVITY`, `BILLINGENTITY` and
+`BUSINESSOWNERADDRESS`, and adds `CATEGORYSERVICETYPE` and `PRIMARYACTIVITYFLAG`.
+Both premise parsers now accept a final `USA` token without changing ZIP rules.
+
+Use `--replace-bbl` for a deliberate snapshot replacement; the default remains
+additive. The production September candidate contains 19,053 rows (17,085 BBL,
+1,968 retained DSLBD). It was built separately and not adopted: even with the
+owner-authorized three ID substitutions, Tier A returns 189/201. The owner
+required a stop below 201/201. No threshold, outcome or matcher was changed.
+See TASK 11 and EVAL row 92 for the exact census, twelve failures and proposed
+label substitutions. July provenance above must remain until adoption passes.

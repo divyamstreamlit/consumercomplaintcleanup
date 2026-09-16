@@ -8,7 +8,7 @@
 #
 # It blocks a push whose working tree does not meet the governed target:
 #
-#     pytest            813 passed, enforced as a FLOOR
+#     pytest            816 passed, enforced as a FLOOR
 #     Tier A target     201/201  across four suites (45, 45, 21, 90)
 #     current code      201/201  (C122 earned by challenger demotion)
 #
@@ -90,7 +90,9 @@ set -e
 # re-opens the hole the paragraph above describes.
 # Raised to 813 by TASK 11 contact-field loss reporting (row 91): one
 # regression and one old-code passing legacy fallback control.
-PYTEST_BASELINE=813
+# Raised to 816 by TASK 11 country-suffix parsing and replacement (row 92):
+# two parser regressions and one refresh regression; ZIP+4 controls still pass.
+PYTEST_BASELINE=816
 
 if [ "$OAG_EVAL_BASELINE_MOVED" = "1" ]; then
     echo "pre-push: baseline gate SKIPPED by OAG_EVAL_BASELINE_MOVED=1"

@@ -339,3 +339,21 @@ def test_both_builders_blank_exactly_the_same_placeholder_tokens():
     spec.loader.exec_module(residential)
 
     assert bbl_builder._PLACEHOLDER_PARTS == residential._MISSING_VALUES
+
+
+def test_explicit_refresh_replaces_b_rows_and_preserves_other_sources(tmp_path, monkeypatch):
+    """A snapshot refresh must remove vanished B rows, unlike additive builds."""
+    reference_path = _write_reference(tmp_path / 'reference.csv', [
+        ['Bretired', 'Retired Shop', '100 A ST NW', 'Washington', 'DC', '20001', 'Retail'],
+        ['Dkept', 'Local Shop', '200 B ST NW', 'Washington', 'DC', '20001', 'DSLBD'],
+    ])
+    monkeypatch.setattr(bbl_builder, 'REFERENCE_PATH', reference_path)
+    bbl_path = _write_csv(tmp_path / 'bbl.csv', [_bbl_row()])
+    built, stats = bbl_builder.build_reference(str(bbl_path), replace_bbl=True)
+    assert 'Bretired' not in set(built.entity_id)
+    assert built[built.entity_id.eq('Dkept')].iloc[0].registered_name == 'Local Shop'
+    assert len(built) == 2
+    assert stats['replaced_b_rows'] == 1
+    built.to_csv(reference_path, index=False)
+    rebuilt, _ = bbl_builder.build_reference(str(bbl_path), replace_bbl=True)
+    pd.testing.assert_frame_equal(built, rebuilt)

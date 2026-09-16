@@ -1,0 +1,4 @@
+/Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/scripts/bbl_activity.py:214: UserWarning: Quarantined 8 rows with blank BUSINESSACTIVITY from both lanes
+  result.loc[active] = classify_activities(frame.loc[active, "BUSINESSACTIVITY"])
+{'active_business_licences': 70429, 'excluded': 37007, 'quarantined': 8}
+52.5%

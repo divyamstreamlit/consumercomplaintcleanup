@@ -112,6 +112,9 @@ def parse_premise_address(raw: str):
     if not isinstance(raw, str):
         return None
     parts = [part.strip() for part in raw.split(",")]
+    # September appends this country token after the existing ZIP component.
+    if parts[-1].upper() == "USA":
+        parts.pop()
     if len(parts) < 4:
         return None
     zip_match = _ZIP_RE.fullmatch(parts[-1])

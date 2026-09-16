@@ -1,0 +1,4 @@
+<stdin>:2: UserWarning: Unavailable BBL contact fields: BILLINGENTITY, BUSINESSOWNERADDRESS; their name/alias and mailing-address fallbacks are omitted. Remaining published sources are retained; no equivalents inferred.
+/Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/scripts/bbl_activity.py:214: UserWarning: Quarantined 8 rows with blank BUSINESSACTIVITY from both lanes
+  result.loc[active] = classify_activities(frame.loc[active, "BUSINESSACTIVITY"])
+{'unavailable_contact_fields': ['BILLINGENTITY', 'BUSINESSOWNERADDRESS'], 'relationships_without_mailing_address': 2815, 'bbl_rows': 278616, 'active_housing_license_rows': 37007, 'unparseable_premise_addresses': 152, 'missing_published_party_names': 12, 'relationships_written': 36843, 'unique_exact_corporate_links': 5840}

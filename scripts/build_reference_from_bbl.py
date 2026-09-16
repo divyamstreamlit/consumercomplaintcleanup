@@ -196,6 +196,9 @@ def parse_premise_address(raw: str):
     if not isinstance(raw, str):
         return None
     parts = [p.strip() for p in raw.split(",")]
+    # September appends this country token after the existing ZIP component.
+    if parts[-1].upper() == "USA":
+        parts.pop()
     if len(parts) < 4:
         return None
     zip_match = _ZIP_RE.fullmatch(parts[-1])
@@ -249,7 +252,7 @@ def load_bbl_storefronts(path: str) -> pd.DataFrame:
     return filtered[["registered_name", "address_line1", "city", "state", "zip", "business_type", "_dedupe_key"]]
 
 
-def build_reference(bbl_path: str) -> tuple[pd.DataFrame, dict]:
+def build_reference(bbl_path: str, *, replace_bbl: bool = False) -> tuple[pd.DataFrame, dict]:
     current = pd.read_csv(REFERENCE_PATH, dtype={"zip": str})
     bbl = load_bbl_storefronts(bbl_path)
 
@@ -258,6 +261,11 @@ def build_reference(bbl_path: str) -> tuple[pd.DataFrame, dict]:
     # Retire E0xx synthetic chain rows and C00001 (Clyde's) — BBL supersedes them.
     kept = current[~current["entity_id"].str.match(r"^(E\d+|C00001)$")].copy()
     stats["dropped_e0xx_and_c00001"] = len(current) - len(kept)
+
+    if replace_bbl:
+        old_b = kept["entity_id"].str.startswith("B")
+        stats["replaced_b_rows"] = int(old_b.sum())
+        kept = kept[~old_b].copy()
 
     d_rows = kept[kept["entity_id"].str.startswith("D")]
     d_keys = set(
@@ -316,9 +324,11 @@ def main():
     parser = argparse.ArgumentParser(description="Build B##### reference rows from DC's BBL export.")
     parser.add_argument("--input", required=True, help="Path to the downloaded BBL CSV")
     parser.add_argument("--write", action="store_true", help="Overwrite the live reference file")
+    parser.add_argument("--replace-bbl", action="store_true",
+                        help="Replace the BBL slice from this snapshot instead of adding to it")
     args = parser.parse_args()
 
-    merged, stats = build_reference(args.input)
+    merged, stats = build_reference(args.input, replace_bbl=args.replace_bbl)
 
     print("Build summary:")
     for key, value in stats.items():

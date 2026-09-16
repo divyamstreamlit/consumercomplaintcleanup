@@ -1,0 +1,23 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+______ test_explicit_refresh_replaces_b_rows_and_preserves_other_sources _______
+
+tmp_path = PosixPath('/private/var/folders/6d/93k61mnd75gd8t4dwct_tsw40000gn/T/pytest-of-divyams/pytest-24/test_explicit_refresh_replaces0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10ea14ad0>
+
+    def test_explicit_refresh_replaces_b_rows_and_preserves_other_sources(tmp_path, monkeypatch):
+        """A snapshot refresh must remove vanished B rows, unlike additive builds."""
+        reference_path = _write_reference(tmp_path / 'reference.csv', [
+            ['Bretired', 'Retired Shop', '100 A ST NW', 'Washington', 'DC', '20001', 'Retail'],
+            ['Dkept', 'Local Shop', '200 B ST NW', 'Washington', 'DC', '20001', 'DSLBD'],
+        ])
+        monkeypatch.setattr(bbl_builder, 'REFERENCE_PATH', reference_path)
+        bbl_path = _write_csv(tmp_path / 'bbl.csv', [_bbl_row()])
+>       built, stats = bbl_builder.build_reference(str(bbl_path), replace_bbl=True)
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: build_reference() got an unexpected keyword argument 'replace_bbl'
+
+tests/test_build_reference_from_bbl.py:352: TypeError
+=========================== short test summary info ============================
+FAILED tests/test_build_reference_from_bbl.py::test_explicit_refresh_replaces_b_rows_and_preserves_other_sources
+1 failed, 10 deselected in 0.09s

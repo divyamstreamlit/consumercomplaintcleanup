@@ -1,0 +1,29 @@
+{
+  "production_stats": {
+    "bbl_raw_storefronts": 18148,
+    "dropped_e0xx_and_c00001": 0,
+    "replaced_b_rows": 16080,
+    "skipped_dslbd_duplicates": 1063,
+    "skipped_existing_b_duplicates": 0,
+    "new_b_rows": 17085,
+    "final_row_count": 19053
+  },
+  "candidate_prefixes": {
+    "B": 17085,
+    "D": 1968
+  },
+  "surviving": 16474,
+  "vanished": 1574,
+  "new": 2579,
+  "surviving_address_text_changes": 3,
+  "missing_labels": {
+    "adversarial_cases_codex_3_address_alternates.csv": {
+      "rows": 8,
+      "ids": 3
+    },
+    "cluster_labels_v1.csv": {
+      "rows": 141,
+      "ids": 141
+    }
+  }
+}

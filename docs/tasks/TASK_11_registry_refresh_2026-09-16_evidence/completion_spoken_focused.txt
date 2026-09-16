@@ -1,0 +1,8 @@
+.......                                                                  [100%]
+=============================== warnings summary ===============================
+tests/test_data_flow_claims.py::test_the_tenant_limitation_matches_the_raw_licence_export
+  /Users/divyams/Documents/Projects/Client-Work-Projects/OAG-Project/OAG-EntryCleanUp-Project/scripts/bbl_activity.py:214: UserWarning: Quarantined 8 rows with blank BUSINESSACTIVITY from both lanes
+    result.loc[active] = classify_activities(frame.loc[active, "BUSINESSACTIVITY"])
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+7 passed, 1 warning in 0.57s
