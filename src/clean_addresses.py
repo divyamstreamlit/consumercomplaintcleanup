@@ -758,8 +758,21 @@ def abbreviate_directional(token: str) -> str:
     dotted entries expect, so it fell through to "no match" and the quadrant
     stayed un-abbreviated in the key (MEASURED 2026-09-12, 1 of 35,296 stored
     addresses: '5155 Nebraska Ave. N.W., ...').
+
+    The token is uppercased before the lookup, not just for it. ``_abbreviate``
+    uppercases the *key* but returns the *original* token on a miss, and this
+    table has no identity entry for the already-short forms, so "northwest"
+    normalized to "NW" while "nw" came back as "nw". Five comparison sites in
+    disambiguate.py (lines 488, 525, 657, 688, 697) then read a lowercased
+    entered quadrant as a conflict against the registry's "NW" and demoted the
+    row instead of resolving it, although ``standardize_address`` renders both
+    casings to the same canonical string. MEASURED 2026-09-15 over the 161 rows
+    of the four Tier A sets, each run verbatim and again with entered_address
+    lowercased: 95 rows (59.0%) changed confidence and 87 lost entity_id before
+    this line uppercased; 5 (3.1%) and 0 after. The 87 kept the right answer in
+    the suggestion columns, so the defect cost throughput, not attribution.
     """
-    return _abbreviate(token.replace(".", ""), _DIRECTIONAL_ABBREV)
+    return _abbreviate(token.replace(".", "").upper(), _DIRECTIONAL_ABBREV)
 
 
 def abbreviate_street_type(token: str) -> str:

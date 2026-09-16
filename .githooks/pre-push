@@ -76,7 +76,7 @@ set -e
 # optional bookkeeping: the gap between this number and the live count is
 # exactly how many tests a change may silently delete, so leaving it behind
 # re-opens the hole the paragraph above describes.
-PYTEST_BASELINE=727
+PYTEST_BASELINE=729
 
 if [ "$OAG_EVAL_BASELINE_MOVED" = "1" ]; then
     echo "pre-push: baseline gate SKIPPED by OAG_EVAL_BASELINE_MOVED=1"

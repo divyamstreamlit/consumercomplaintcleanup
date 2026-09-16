@@ -907,6 +907,20 @@ def test_abbreviate_directional_strips_an_internal_period():
     assert abbreviate_directional("Northwest") == "NW"
 
 
+def test_abbreviate_directional_uppercases_an_already_short_quadrant():
+    """Ablation for the lowercase-quadrant demotion. Fails against the code
+    before 2026-09-15, which uppercased the lookup key but returned the
+    original token on a miss: the table maps NORTHWEST -> NW but has no
+    NW -> NW identity entry, so "northwest" normalized and "nw" did not. The
+    five comparison sites in disambiguate.py that do not .upper() afterwards
+    then read the lowercased quadrant as a conflict against the registry's
+    "NW" and demoted the row."""
+    assert abbreviate_directional("nw") == "NW"
+    assert abbreviate_directional("se") == "SE"
+    assert abbreviate_directional("northwest") == "NW"
+    assert abbreviate_directional("n.w") == "NW"
+
+
 def test_property_address_key_abbreviates_a_dotted_quadrant():
     from src.residential import property_address_key
 

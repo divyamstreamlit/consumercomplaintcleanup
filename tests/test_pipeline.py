@@ -1023,6 +1023,46 @@ def test_process_complaints_default_mapping_path_resolves_real_cvs_case(registry
     assert result["resolution_notes"] == "approved_entity_group_tie_break:GRP277a8c7a15ae"
 
 
+def test_lowercased_quadrant_resolves_the_same_as_an_uppercased_one(registry_indexes):
+    """Ablation for the lowercase-quadrant demotion (fixed 2026-09-15).
+
+    Against the old `abbreviate_directional`, the second row here returned no
+    entity_id and confidence REVIEW while the first resolved HIGH, although
+    `standardize_address` renders both entered strings to the byte-identical
+    '5013 CONNECTICUT AVE NW, WASHINGTON, DC 20008'. The difference was the
+    quadrant token alone: 'nw' missed the NORTHWEST -> NW table and reached
+    disambiguate.py's direction comparison un-normalized, where it read as a
+    conflict against the registry's 'NW'.
+
+    MEASURED 2026-09-15 across the four Tier A sets, lowercasing every
+    entered_address: 95 of 161 rows changed confidence and 87 lost entity_id
+    before the fix, 5 and 0 after. Casing is not a content difference and must
+    not move a decision."""
+    reference_df = pd.read_csv("data/reference/dc_businesses.csv")
+    complaints = pd.DataFrame(
+        [
+            {
+                "complaint_id": "C002U",
+                "entered_business_name": "CVS Connecticut Ave",
+                "entered_address": "5013 Conn Ave NW",
+            },
+            {
+                "complaint_id": "C002L",
+                "entered_business_name": "cvs connecticut ave",
+                "entered_address": "5013 conn ave nw",
+            },
+        ]
+    )
+    result = process_complaints(complaints, reference_df, **registry_indexes)
+    upper = result[result["complaint_id"] == "C002U"].iloc[0]
+    lower = result[result["complaint_id"] == "C002L"].iloc[0]
+
+    assert upper["entity_id"] == "Bd2eda04e9525"
+    assert upper["confidence"] == "HIGH"
+    assert lower["entity_id"] == upper["entity_id"]
+    assert lower["confidence"] == upper["confidence"]
+
+
 def test_process_complaints_clustered_propagates_approved_mapping_through_subcluster(
     tied_no_name_lead_reference_df, tmp_path
 ):
