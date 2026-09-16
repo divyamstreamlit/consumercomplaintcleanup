@@ -228,6 +228,15 @@ to the quadrant — `SE304` — fails almost always. If someone in the room type
 their own apartment that way, it will fail. Better to say so now than to watch
 it happen.
 
+**At a dense property, the leads come back unordered.** The lane shows you
+every party on record at the building; it does not rank them, and it cannot
+tell you which one is most likely responsible. On a large building that means
+a list to work through rather than an answer. Ranking parties is a research
+problem — the brief's own conclusion is that measuring it would need 50 to 100
+attorney-adjudicated cases, which do not exist — so the lane is lead-only by
+design rather than by omission. [INHERITED from `TASK_TENANT1` §3.2 and not
+re-measured; say the limitation, not a candidate count.]
+
 **It is not running on real complaint data.** Every evaluation set is
 synthetic. This version establishes that the approach works; it does not
 establish production readiness.
