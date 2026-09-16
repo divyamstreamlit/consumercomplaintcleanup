@@ -11,10 +11,10 @@ Usage:
 What this does, and why (see data/reference/SOURCE.md for the full narrative):
 - Filters ~268K raw BBL records down to real, currently-operating DC
   storefronts: LICENSESTATUS=Active, LICENSETYPE=Business License (excludes
-  individual/personal licenses), LICENSESUBTYPE not in {Housing: Residential,
-  Housing: Transient} (DC requires a Business License to rent out residential
-  units — those aren't consumer storefronts and dominate the raw data: 36,999
-  rental-unit licenses), and a premise address that parses with state == DC.
+  individual/personal licenses), BUSINESSACTIVITY classified as storefront
+  by scripts.bbl_activity (DC requires a Business License to rent out residential
+  units — those aren't consumer storefronts; the July subtype calibration
+  contains 36,999 housing licences), and a premise address that parses with state == DC.
 
   CORRECTED 2026-09-14: this list read "PREMISEINDC=Y (premise actually in DC,
   not just a DC-licensed business with an out-of-district location)" for the
@@ -90,10 +90,12 @@ from src.clean_addresses import (
 )
 from src.clean_names import is_generic_token, normalize_name, token_document_frequency
 from src.entity_ids import assign_entity_ids
+from scripts.bbl_activity import active_business_lanes
 
 REFERENCE_PATH = "data/reference/dc_businesses.csv"
 PROPOSED_PATH = "data/reference/dc_businesses_proposed.csv"
 
+# Historical July calibration truth only; production uses BUSINESSACTIVITY.
 EXCLUDED_SUBTYPES = {"Housing: Residential", "Housing: Transient"}
 
 # Anchored, and punctuation-tolerant.  The previous `^\d{5}` was matched with
@@ -219,11 +221,7 @@ def load_bbl_storefronts(path: str) -> pd.DataFrame:
     # state=='DC' check below is a more reliable DC-location filter, since
     # it validates the address text directly rather than trusting a flag
     # confirmed inconsistent on real rows we care about.
-    filtered = df[
-        (df["LICENSESTATUS"] == "Active")
-        & (df["LICENSETYPE"] == "Business License")
-        & (~df["LICENSESUBTYPE"].isin(EXCLUDED_SUBTYPES))
-    ].copy()
+    filtered = df[active_business_lanes(df).eq("storefront")].copy()
 
     filtered["registered_name"] = filtered["ENTITYTRADENAME"].fillna(filtered["ENTITYNAME"])
     filtered = filtered[filtered["registered_name"].notna()]
@@ -235,7 +233,7 @@ def load_bbl_storefronts(path: str) -> pd.DataFrame:
     filtered["city"] = [p[1] for p in parsed]
     filtered["state"] = [p[2] for p in parsed]
     filtered["zip"] = [p[3] for p in parsed]
-    filtered["business_type"] = filtered["LICENSESUBTYPE"]
+    filtered["business_type"] = filtered["BUSINESSACTIVITY"]
 
     # Drop duplicates within BBL itself (e.g. renewal records, or multiple
     # license records for the same physical store — "CVS #2104" and

@@ -1,7 +1,7 @@
 # TASK 11 — September BBL refresh: pre-adoption stop
 
 **Date:** 2026-09-16  
-**Status:** BLOCKED at the owner's explicit Tier A adjudication gate. Builders and adoption remain unfinished.  
+**Status:** Housing-split implementation completed in the follow-up below; registry adoption remains blocked on individual Tier A adjudications.
 **Authorisation:** the owner's TASK 11 brief permits registry replacement and local residential regeneration, freezes labels, and requires a stop when the real missing Tier A IDs are known.
 
 ## 0. Decision
@@ -10,16 +10,16 @@ Keep the shipped July registry until the owner adjudicates the three IDs below.
 A scratch candidate exposes eight affected Tier A rows. All three businesses
 still have active September licences. Their premise ranges have changed to
 single numbers; the evidence does not establish that they closed or relocated.
-No production builder, registry, residential output, label, scorer, threshold,
-config figure, or source-provenance document has been changed.
+At the row 88 diagnostic checkpoint, no production builder or data changed.
+The row 89 follow-up below implements housing selection only.
 
 This is a diagnostic build, not a completed implementation. The candidate is
 `/tmp/task11-evidence/dc_businesses_september_candidate.csv`; the reproducible
 measurement script and complete ID censuses are in the adjacent
 `TASK_11_registry_refresh_2026-09-16_evidence/` directory. Run that script from
 the repository root with `PYTHONPATH=. .venv/bin/python`; create
-`/tmp/task11-evidence` first. Its housing membership is provisional pending the
-production vocabulary validation and blank-activity decision described below.
+`/tmp/task11-evidence` first. Its housing membership was provisional at row 88. The row 89 follow-up below
+validates that membership and resolves the blank-activity policy.
 
 ## 1. Owner adjudication: exact Tier A rows
 
@@ -285,3 +285,69 @@ then adopt only under the ruling. Re-derive config claims and all four spoken
 figures from that adopted snapshot, update both source documents, and run the
 full post-adoption gates and per-row decision diff. Tier B remains known open.
 No push is authorised before adjudication.
+
+## Housing-split follow-up — owner authorised 2026-09-16
+
+The owner requested “go ahead and move to the next stage. housing split.”
+This authorises the bounded housing implementation; it does not adjudicate the
+three frozen Tier A identities. The live registry remains the July snapshot.
+
+Both builders now call `scripts/bbl_activity.py`. The module contains explicit,
+reviewed housing and non-housing vocabularies covering both full exports,
+including obsolete spellings, individual-licence activities and September's
+renamed values. The complete value-by-value decisions are in
+`july_vocabulary.csv` and `september_vocabulary.csv`. No nonblank value is
+unclassified. Unknown future nonblank values raise an error listing each value.
+Classification runs on active Business Licences; unrelated inactive rows do not
+block production. The full-export audit separately checks every published value.
+
+Blank activity has an explicit disposition: quarantine from both lanes and emit
+a warning with the affected row count. September has eight such active records,
+already listed above. Neither names nor addresses supply an inferred category.
+The audit also warns once for the single blank entry in its distinct-value list;
+that warning is not an additional source row.
+
+July calibration against subtype remains **36 housing licences admitted to the
+storefront slice** (36/36,999 = 0.0973%; 36/68,205 = 0.0528%) and **1 non-housing
+licence excluded as housing** (1/31,206 = 0.0032%; 1/68,205 = 0.0015%). The
+complete recalculated table is `housing_calibration.csv`. Production selection
+returns 36,964 housing and 31,241 storefront licences in July.
+
+September selection returns **37,007 housing / 70,429 active Business Licences
+= 52.5%**, versus July subtype **36,999 / 68,205 = 54.2%**. The other September
+rows are 33,414 storefront and eight quarantined. The category cross-check's
+37,009 differs by exactly one Restaurant and one Swimming Pool classified under
+Housing and Lodging Services. Both remain non-housing by the calibrated activity
+rule. CATEGORYSERVICETYPE does not decide membership.
+
+The production-rule July ablation rebuilds from the shipped D rows: old subtype
+selection yields **18,044**, activity selection yields **18,067**. Exactly 23 IDs
+are added and none removed (`housing_ablation.json`). That is within the measured
+37 raw-row classification disagreements. The four-row gap between an old-rule
+rebuild and the shipped 18,048 remains unresolved; this stage does not claim to
+reproduce the shipped registry. The additive builder is still additive; the
+audit uses a temporary D-only base rather than silently changing merge policy.
+
+`business_type` now carries BUSINESSACTIVITY because selecting September rows
+cannot still require the removed subtype column at output. This is a descriptive
+licensed activity, with no matcher consumer. Existing builder test fixtures now
+supply activity consistent with their old subtype scenario; their assertions
+are unchanged. The historical subtype constant remains only for ablation.
+
+Validation evidence: starting pytest **803 passed, 62 warnings, 122.14s**;
+starting and ending Tier A **45/45, 45/45, 21/21, 90/90**. All 201 rows match
+before/after across entity ID, suggested ID/name/address, confidence and notes;
+`housing_tier_a_diff.json` contains the empty changed-row list. New tests were
+measured against old code: **6 failed, 2 passed**. The two deliberate controls
+exercise existing ZIP+4 support. After implementation, all **25 focused tests
+passed**, including the six N/A-unit cases in the existing parser tests.
+Full post-change pytest: **811 passed, 62 warnings, 114.20s**
+(`housing_pytest_after.txt`). The raised floor is 811. Documentation guards
+after the scoreboard update: **7 passed in 0.63s**. EVAL append check: **1 added,
+0 removed**, with matching 12-part pipe splits for rows 88 and 89.
+
+The parser country-suffix fix, residential lost-field reporting, replacement
+merge mode, local output regeneration, source-document adoption and spoken-figure
+update remain unfinished. No `data/` files changed. The July spoken-figure guard
+still describes the live July registry. Tier B's 142 missing candidate IDs remain
+known open from row 88, outside this stage. No push was performed.

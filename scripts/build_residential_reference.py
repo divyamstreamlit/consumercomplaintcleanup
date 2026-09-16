@@ -28,11 +28,11 @@ import pandas as pd
 sys.path.insert(0, ".")
 
 from src.clean_names import normalize_name
+from scripts.bbl_activity import active_business_lanes
 
 
 DEFAULT_OUTPUT = "data/reference/dc_residential_relationships.csv.gz"
 SOURCE = "DC Basic Business License (BBL)"
-HOUSING_SUBTYPES = {"Housing: Residential", "Housing: Transient"}
 OUTPUT_COLUMNS = [
     "property_id",
     "mar_id",
@@ -192,7 +192,7 @@ def build_residential_reference(bbl_path: str, corporate_path: str | None = None
     required = {
         "LICENSESTATUS",
         "LICENSETYPE",
-        "LICENSESUBTYPE",
+        "BUSINESSACTIVITY",
         "PREMISEADDRESS",
         "ENTITYNAME",
         "ENTITYTRADENAME",
@@ -201,11 +201,7 @@ def build_residential_reference(bbl_path: str, corporate_path: str | None = None
     if missing:
         raise ValueError(f"BBL export missing required columns: {sorted(missing)}")
 
-    filtered = bbl[
-        (bbl["LICENSESTATUS"].map(_text) == "Active")
-        & (bbl["LICENSETYPE"].map(_text) == "Business License")
-        & (bbl["LICENSESUBTYPE"].map(_text).isin(HOUSING_SUBTYPES))
-    ]
+    filtered = bbl[active_business_lanes(bbl).eq("housing")]
     corporate_matches = load_unique_corporate_matches(corporate_path)
     records = []
     unparseable_addresses = 0

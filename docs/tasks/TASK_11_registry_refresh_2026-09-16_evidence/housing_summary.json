@@ -1,0 +1,28 @@
+{
+  "july": {
+    "active_business_rows": 68205,
+    "lanes": {
+      "housing": 36964,
+      "storefront": 31241
+    },
+    "unclassified_nonblank": [],
+    "warnings": [],
+    "housing_admitted": 36,
+    "nonhousing_excluded": 1,
+    "subtype_housing": 36999
+  },
+  "september": {
+    "active_business_rows": 70429,
+    "lanes": {
+      "housing": 37007,
+      "storefront": 33414,
+      "quarantine": 8
+    },
+    "unclassified_nonblank": [],
+    "warnings": [
+      "Quarantined 8 rows with blank BUSINESSACTIVITY from both lanes",
+      "Quarantined 1 rows with blank BUSINESSACTIVITY from both lanes"
+    ],
+    "category_housing": 37009
+  }
+}

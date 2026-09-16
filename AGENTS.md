@@ -105,9 +105,9 @@ reproduce it. It verifies only — it cannot edit an eval file.
 .venv/bin/python -m pytest -q
 ```
 
-Baseline **803 passed** (MEASURED 2026-09-16, matching `.githooks/pre-push`'s
-`PYTEST_BASELINE`). The non-business-name session raised it from 781 with 22
-new predicate, corpus-sweep and pipeline-routing tests.
+Baseline **811 passed** (MEASURED 2026-09-16, matching `.githooks/pre-push`'s
+`PYTEST_BASELINE`). The housing-split session raised it from 803 with six activity-classification
+regressions and two old-code passing ZIP+4 controls.
 
 That number has drifted three times. It said 595 until 2026-09-12, 87 tests
 behind rows 55-66; 682 until 2026-09-15, 47 behind rows 71-82; and 739 on

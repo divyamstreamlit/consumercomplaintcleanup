@@ -41,6 +41,10 @@ def _bbl_row(**overrides):
         "DATAREFRESHEDON": "2026/07/22",
     }
     row.update(overrides)
+    # Activity now drives selection; keep these existing scenarios equivalent.
+    row["BUSINESSACTIVITY"] = overrides.get("BUSINESSACTIVITY", {
+        "Housing: Residential": "Apartment", "Housing: Transient": "Hotel",
+    }.get(row["LICENSESUBTYPE"], "General Business"))
     return row
 
 
