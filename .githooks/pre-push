@@ -61,6 +61,8 @@
 # Raised to 777 by reviewer-taught aliases (scoreboard row 85), then to 781
 # by multi-business respondent detection (scoreboard row 86), which added 4
 # precision, registry-sweep and pipeline-routing tests.
+# Raised to 803 by the non-business-name NO_MATCH gate (scoreboard row 87),
+# which added 22 predicate, corpus-sweep and pipeline-routing tests.
 #
 # adversarial_cases_codex_4 is deliberately not scored -- all 50 of its rows are
 # exact content duplicates of codex_3 rows (EVAL.md Block 5, and
@@ -84,7 +86,7 @@ set -e
 # optional bookkeeping: the gap between this number and the live count is
 # exactly how many tests a change may silently delete, so leaving it behind
 # re-opens the hole the paragraph above describes.
-PYTEST_BASELINE=781
+PYTEST_BASELINE=803
 
 if [ "$OAG_EVAL_BASELINE_MOVED" = "1" ]; then
     echo "pre-push: baseline gate SKIPPED by OAG_EVAL_BASELINE_MOVED=1"

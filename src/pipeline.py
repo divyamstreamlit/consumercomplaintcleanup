@@ -46,6 +46,7 @@ from src.clean_names import (
     classify_match,
     fuzzy_match,
     names_multiple_businesses,
+    names_non_business_content,
     names_residential_rental,
     normalize_name,
     token_document_frequency,
@@ -480,6 +481,33 @@ def process_complaints(
                 # a human to weigh, which is exactly what REVIEW means.
                 if confidence == "NO_MATCH":
                     confidence = "REVIEW"
+
+        # Structurally non-business name -> NO_MATCH, but only after every
+        # resolution path has had its chance. Owner ruling, 2026-09-16: when a
+        # name field is contact information, a URL, narrow keyboard mash or a
+        # wholly generic web-seller description, and nothing corroborates or
+        # contradicts it, there is nothing for a reviewer to decide.
+        #
+        # A co-located business is corroborating evidence and keeps REVIEW.
+        # The empty note and address_names_no_street are the two neutral REVIEW
+        # routes observed for these inputs. Every other note names a concrete
+        # contradiction or provenance-bearing decision and therefore stays in
+        # the queue. S149 takes the address_names_no_street route; its suggested
+        # entity is only the name match that this net has found unsupported, so
+        # it is cleared with the note just as the established junk floor clears
+        # an unsupported candidate below.
+        if (
+            entity_id is None
+            and confidence == "REVIEW"
+            and not address_lead
+            and resolution_note in ("", "address_names_no_street")
+            and names_non_business_content(
+                row.entered_business_name, name_choices.registered_names
+            )
+        ):
+            suggested_entity_id = None
+            resolution_note = "non_business_name"
+            confidence = "NO_MATCH"
 
         # Junk → NO_MATCH. A REVIEW that survived every resolution path can
         # still be a coincidental tie on generic vocabulary ("🍕 the best 🍕"

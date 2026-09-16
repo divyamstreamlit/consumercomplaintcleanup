@@ -10,6 +10,7 @@ from src.clean_names import (
     is_generic_token,
     name_tokens,
     names_residential_rental,
+    names_non_business_content,
     normalize_name,
     token_document_frequency,
     token_name_index,
@@ -381,6 +382,79 @@ def test_build_name_choices_on_empty_registry():
     nc = build_name_choices(empty)
     assert nc.choices == {}
     assert fuzzy_match("CVS", empty, name_choices=nc) == []
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "202-555-0143",
+        "complaints@starbucks.com",
+        "www.starbucks.com",
+        "https://www.starbucks.com/complaints",
+        "asdkjhasd kjhasd",
+        "Random Internet Online Seller",
+    ],
+)
+def test_names_non_business_content_recognizes_the_governed_shapes(value):
+    assert names_non_business_content(value)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "CVS#1842",
+        "7-Eleven",
+        "Starbucks",
+        "Online",
+        "Online Seller",
+        "Sushi Taro",
+        "Distrct Electrcal Servces",
+        "Armstrong Custom Signs",
+        "Dehandschutter & Associates",
+        "",
+        None,
+    ],
+)
+def test_names_non_business_content_declines_business_name_controls(value):
+    # Digits, a single word, a non-English name and consonant-heavy real names
+    # are all named gates. The whole-registry census below protects the long
+    # tail rather than pretending this small list represents it.
+    assert not names_non_business_content(value)
+
+
+def test_non_business_name_predicate_has_zero_registry_false_positives():
+    reference_df = pd.read_csv("data/reference/dc_businesses.csv")
+    registered_names = build_name_choices(reference_df).registered_names
+    flagged = reference_df[
+        reference_df["registered_name"].map(
+            lambda name: names_non_business_content(name, registered_names)
+        )
+    ]
+    assert len(reference_df) == 18_048
+    assert flagged.empty, flagged[["entity_id", "registered_name"]].to_dict("records")
+
+
+def test_non_business_name_predicate_has_zero_tier_a_false_positives():
+    paths = [
+        "data/synthetic/eval_dirty_cases_1.csv",
+        "data/synthetic/eval_dirty_cases_2.csv",
+        "data/synthetic/eval_dirty_cases_3.csv",
+        "data/synthetic/adversarial_cases_codex_3_address_alternates.csv",
+    ]
+    flagged = []
+    total = 0
+    reference_df = pd.read_csv("data/reference/dc_businesses.csv")
+    registered_names = build_name_choices(reference_df).registered_names
+    for path in paths:
+        rows = pd.read_csv(path)
+        total += len(rows)
+        for row in rows.itertuples(index=False):
+            if names_non_business_content(
+                row.entered_business_name, registered_names
+            ):
+                flagged.append((path, row.entered_business_name))
+    assert total == 201
+    assert flagged == []
 
 
 def test_names_residential_rental_reports_the_excluded_category():

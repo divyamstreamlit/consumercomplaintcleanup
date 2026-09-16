@@ -44,6 +44,47 @@ _NUMBER_WORD_RE = re.compile(
 # matches the plain-digit form regardless of which separator was typed.
 _DIGIT_SEPARATOR_RE = re.compile(r"(?<=\d)[-/](?=\d)")
 
+# Whole-field contact values are not business names. Keep these anchored: an
+# ordinary name may legitimately contain digits or a domain-like token, while
+# the owner ruling applies only when the field itself is contact information.
+_PHONE_NAME_RE = re.compile(
+    r"\s*(?:\+?1[\s.()-]*)?(?:\(?\d{3}\)?[\s.-]*)\d{3}[\s.-]*\d{4}"
+    r"(?:\s*(?:x|ext\.?)\s*\d+)?\s*",
+    re.IGNORECASE,
+)
+_EMAIL_NAME_RE = re.compile(
+    r"\s*[^@\s]+@(?:[A-Z0-9](?:[A-Z0-9-]{0,62}[A-Z0-9])?\.)+[A-Z]{2,63}\s*",
+    re.IGNORECASE,
+)
+_URL_NAME_RE = re.compile(
+    r"\s*(?:(?:https?://)|(?:www\.))?"
+    r"(?:[A-Z0-9](?:[A-Z0-9-]{0,62}[A-Z0-9])?\.)+[A-Z]{2,63}"
+    r"(?::\d{1,5})?(?:[/?#]\S*)?\s*",
+    re.IGNORECASE,
+)
+
+# A narrow description of an unlocated web transaction, not a general
+# stop-word list. Requiring three or more words and requiring every word to be
+# in this set catches stress row S149 without turning one word such as ONLINE,
+# SELLER or MERCHANT into a veto on its own.
+_GENERIC_WEB_SELLER_WORDS = {
+    "ANONYMOUS", "FAKE", "INTERNET", "MERCHANT", "ONLINE", "RANDOM",
+    "SELLER", "TRANSACTION", "WEB", "WEBSITE",
+}
+
+# Horizontal QWERTY runs distinguish the supplied keyboard mash from unknown
+# and non-English names without trying to decide whether a pronounceable word
+# belongs to a language. The corpus gate below is the primary precision check;
+# these constants only describe the deliberately narrow signal.
+_KEYBOARD_ROWS = ("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
+_KEYBOARD_NEIGHBOUR_PAIRS = frozenset(
+    pair
+    for row in _KEYBOARD_ROWS
+    for left, right in zip(row, row[1:])
+    for pair in (left + right, right + left)
+)
+_ALPHA_TOKEN_RE = re.compile(r"[A-Z]+")
+
 @dataclass
 class MatchCandidate:
     entity_id: str
@@ -220,6 +261,65 @@ def name_tokens(raw: str) -> list[str]:
         if token:
             tokens.append(token)
     return tokens
+
+
+def names_non_business_content(
+    raw: str, registered_names: "frozenset[str] | None" = None
+) -> bool:
+    """True when the entire name field has a narrow non-business structure.
+
+    This predicate does not decide a verdict. The pipeline uses it only after
+    every resolution path has run and only when neither a co-located business
+    nor contradictory address evidence gives a reviewer something concrete to
+    inspect. That separation is load-bearing: ``www.starbucks.com`` at a
+    Starbucks address may resolve, while the same value with no supporting
+    evidence is not itself a business name. ``registered_names`` is the exact
+    identity set already carried by ``NameChoices``; it protects real legal
+    names that happen to be domains (16 current rows, including READY.NET and
+    MYWIRELESS.ORG) without another registry scan.
+
+    The keyboard-mash arm deliberately avoids vowel ratios and other
+    language-shaped rules. A probe of a consonant-run rule falsely selected 13
+    legitimate registry names (including Armstrong Custom Signs and
+    Dehandschutter & Associates) plus the Tier A typo ``Distrct Electrcal
+    Servces``. Horizontal keyboard adjacency is narrower: it selects the
+    supplied ``asdkjhasd kjhasd`` example while selecting zero of the 18,048
+    registry names and zero of the 201 Tier A inputs.
+    """
+    if not isinstance(raw, str):
+        return False
+    text = raw.strip()
+    if not text:
+        return False
+    if (
+        registered_names is not None
+        and _canonical_detection_name(text) in registered_names
+    ):
+        return False
+    if _PHONE_NAME_RE.fullmatch(text):
+        return True
+    if _EMAIL_NAME_RE.fullmatch(text):
+        return True
+    if _URL_NAME_RE.fullmatch(text):
+        return True
+
+    alpha_tokens = _ALPHA_TOKEN_RE.findall(text.upper())
+    if len(alpha_tokens) >= 3 and set(alpha_tokens) <= _GENERIC_WEB_SELLER_WORDS:
+        return True
+
+    if len(alpha_tokens) < 2:
+        return False
+    transitions = [
+        token[index:index + 2]
+        for token in alpha_tokens
+        for index in range(len(token) - 1)
+    ]
+    if len(transitions) < 10:
+        return False
+    keyboard_neighbours = sum(
+        pair in _KEYBOARD_NEIGHBOUR_PAIRS for pair in transitions
+    )
+    return keyboard_neighbours >= 8 and keyboard_neighbours / len(transitions) >= 0.70
 
 
 def fuzzy_match(

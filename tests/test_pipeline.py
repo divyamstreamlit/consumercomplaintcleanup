@@ -1929,6 +1929,96 @@ def test_junk_floor_fires_on_a_complete_address_the_registry_has_nothing_at(regi
     assert not result["address_registered_businesses"].any()
 
 
+def test_non_business_names_land_no_match_when_nothing_supports_them(registry_indexes):
+    reference_df = pd.read_csv("data/reference/dc_businesses.csv")
+    complaints = pd.DataFrame(
+        [
+            {"entered_business_name": "202-555-0143", "entered_address": ""},
+            {
+                "entered_business_name": "complaints@starbucks.com",
+                "entered_address": "",
+            },
+            {"entered_business_name": "www.starbucks.com", "entered_address": ""},
+            {"entered_business_name": "asdkjhasd kjhasd", "entered_address": ""},
+        ]
+    )
+    result = process_complaints(complaints, reference_df, **registry_indexes)
+
+    assert list(result["confidence"]) == ["NO_MATCH"] * 4
+    assert not result["entity_id"].any()
+    assert not result["suggested_entity_id"].any()
+    assert not result["address_registered_businesses"].any()
+
+
+def test_non_business_name_net_closes_stress_row_s149(registry_indexes):
+    reference_df = pd.read_csv("data/reference/dc_businesses.csv")
+    complaints = pd.DataFrame(
+        [
+            {
+                "entered_business_name": "Random Internet Online Seller",
+                "entered_address": "Online Purchase / No Physical Premise",
+            }
+        ]
+    )
+    result = process_complaints(
+        complaints, reference_df, **registry_indexes
+    ).iloc[0]
+
+    assert result["confidence"] == "NO_MATCH"
+    assert not result["entity_id"]
+    assert not result["suggested_entity_id"]
+    assert result["resolution_notes"] == "non_business_name"
+
+
+def test_non_business_name_net_preserves_corroborating_address_evidence(registry_indexes):
+    reference_df = pd.read_csv("data/reference/dc_businesses.csv")
+    complaints = pd.DataFrame(
+        [
+            {
+                "entered_business_name": "www.starbucks.com",
+                "entered_address": "901 Massachusetts Ave NW",
+            },
+            {
+                "entered_business_name": "complaints@starbucks.com",
+                "entered_address": "901 Massachusetts Ave NW",
+            },
+        ]
+    )
+    result = process_complaints(complaints, reference_df, **registry_indexes)
+
+    assert result.iloc[0]["confidence"] == "HIGH"
+    assert result.iloc[0]["entity_id"] == "Babd1cdacf41c"
+    assert result.iloc[1]["confidence"] == "REVIEW"
+    assert result.iloc[1]["address_registered_businesses"]
+
+    contradiction_reference = pd.DataFrame(
+        [
+            {
+                "entity_id": "E1",
+                "registered_name": "STARBUCKS",
+                "address_line1": "901 MASSACHUSETTS AVE NW",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20001,
+            }
+        ]
+    )
+    contradicted = process_complaints(
+        pd.DataFrame(
+            [
+                {
+                    "entered_business_name": "www.starbucks.com",
+                    "entered_address": "901 Massachusetts Ave SE",
+                }
+            ]
+        ),
+        contradiction_reference,
+    ).iloc[0]
+    assert contradicted["confidence"] == "REVIEW"
+    assert contradicted["suggested_entity_id"] == "E1"
+    assert contradicted["resolution_notes"] == "quadrant_conflict"
+
+
 def test_junk_floor_clears_the_vetoed_candidate_and_its_note(registry_indexes):
     # S135 arrives at the floor already carrying a quadrant_conflict veto and
     # the entity it vetoed. Left attached, review.classify_row reads the named
