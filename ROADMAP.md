@@ -65,6 +65,13 @@ rows 62/64/65/66 and the `f5c3938` merge; **MEASURED** this session on the
 current tree (`682 passed, 58 warnings`). Tier A is still 201/201 as stated.
 Left in place above per house style rather than rewritten.
 
+**Correction, 2026-09-16.** The two `595 passed` claims in the 2026-08-27 note
+and the superseding `682 passed` correction are now stale. The live
+`.githooks/pre-push` floor is **803**: 595 trails it by 208 tests, and 682
+trails it by 121. **MEASURED** this session on the current tree (`803 passed,
+62 warnings`). Tier A remains 201/201. The older figures remain above as the
+dated audit trail.
+
 ---
 
 ## What this is
@@ -238,6 +245,13 @@ incremental-merge design — it reads the *current* file as a base and only ever
 adds, so any re-run risks re-adding rows already present. That defect is
 independent of housing and is still there.
 
+**Correction, 2026-09-16.** Commit `bb6dc9d` fixed that incremental-merge
+defect on 2026-09-05. The builder now deduplicates incoming BBL rows against
+the B-prefixed rows already in the kept reference, which makes a second run
+idempotent, and records those skips separately as
+`skipped_existing_b_duplicates`. The duplicate finding above remains part of
+the historical record; the claim that the defect "is still there" does not.
+
 **4. ~~Recalibrate the generic-token floor.~~ DROPPED 2026-08-15.**
 
 **`GENERIC_TOKEN_MIN_ROWS` stays 15. There is no calibration question left at
@@ -308,6 +322,14 @@ to what exists, not the chain-brand roll-up or the unaided-recognition signal
 this item is actually asking for — item 5 stays open.
 
 **Completed 2026-07-28**: Replaced the static flat table and dropdown inspector with an interactive, expandable chain-brand roll-up view. It ranks top brands and uses `st.expander` to display sub-clusters grouped by specific registered locations along with the raw complaint entries that were mapped to each. Item 5 is closed.
+
+**Correction, 2026-09-16.** Commit `2c82436` deliberately removed this screen
+on 2026-09-01; `EVAL.md` row 51 records the removal of 263 lines comprising
+`Entity Aggregation (Demo)`, `Batch summary`, the dashboard-only
+`cached_process_complaints_clustered` helper, and both sidebar toggles. The app
+now has three modes: `Review a batch`, `Look up one business`, and
+`Clean a large file`. Item 5 is therefore **open again**. Reopening it records
+a product decision, not a bug: row 51 removed the screen deliberately.
 
 **6. Repurpose the embedding layer for clustering.**
 *Outcome:* semantic similarity finally has a job it fits — grouping complaint
