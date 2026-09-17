@@ -79,6 +79,11 @@ from src.aliases import expand_business_alias, install_reviewer_aliases
 from src.reviewer_aliases import ReviewerAliasError, ReviewerAliasStore
 
 REFERENCE_PATH = "data/reference/dc_businesses.csv"
+# Registered-agent / point-of-contact side table (scripts/build_contact_reference.py).
+# Kept separate from REFERENCE_PATH rather than merged into it -- see that
+# script's module docstring for why. Covers 16,583 of 19,053 registry rows;
+# a row missing here just has nothing to show, not a lookup failure.
+CONTACT_REFERENCE_PATH = "data/reference/dc_businesses_contacts.csv"
 # Kept for back-compat/display; the sources actually loaded live in
 # src/residential_sources.RESIDENTIAL_SOURCE_PATHS.
 RESIDENTIAL_REFERENCE_PATH = RESIDENTIAL_SOURCE_PATHS[0]
@@ -353,6 +358,13 @@ html, body, [class*="css"] {
 @st.cache_data
 def load_reference():
     return pd.read_csv(REFERENCE_PATH)
+
+
+@st.cache_data
+def load_contact_reference():
+    if not os.path.exists(CONTACT_REFERENCE_PATH):
+        return pd.DataFrame(columns=["entity_id"])
+    return pd.read_csv(CONTACT_REFERENCE_PATH, dtype=str).fillna("")
 
 
 @st.cache_resource
@@ -1409,6 +1421,49 @@ def render_address_leads(latest: dict):
     )
 
 
+_CONTACT_FIELD_LABELS = [
+    ("registered_agent", "Registered agent"),
+    ("business_owner", "Business owner / principal"),
+    ("contact_name", "Contact name"),
+    ("contact_phone", "Contact phone"),
+    ("contact_email", "Contact email"),
+    ("billing_entity", "Billing entity"),
+    ("billing_address", "Billing address"),
+]
+
+
+def render_contact_info(entity_id: str, contact_df):
+    """Registered-agent / point-of-contact fields for a HIGH or MEDIUM match.
+
+    Sourced from data/reference/dc_businesses_contacts.csv
+    (scripts/build_contact_reference.py), not the main reference file --
+    some of these fields are a real person's name (a sole proprietor's
+    BUSINESSOWNERFIRSTNAME/LASTNAME or DSLBD's CONTACTNAME), the same
+    category of exposure the residential lane already flags for property
+    owners. Shown only for entity ids the reviewer already has a confident
+    match on, and only the fields that source actually had.
+    """
+    if not entity_id or not pd.notna(entity_id):
+        return
+    match = contact_df[contact_df["entity_id"] == entity_id]
+    if match.empty:
+        return
+    record = match.iloc[0]
+    present = [(label, record[key]) for key, label in _CONTACT_FIELD_LABELS if record.get(key)]
+    if not present:
+        return
+    st.markdown(
+        '<div class="field-label">Registered agent / point of contact</div>',
+        unsafe_allow_html=True,
+    )
+    for label, value in present:
+        st.markdown(
+            f'<div class="sugg-row">{_safe(label)}: {_safe(value)}</div>',
+            unsafe_allow_html=True,
+        )
+    st.caption(f"{record['source']} · record for entity {entity_id}")
+
+
 def residential_empty_reason(row) -> str:
     """Explain an empty residential result instead of blaming the source.
 
@@ -1537,6 +1592,9 @@ def single_lookup(reference_df):
     note = latest.get("resolution_notes")
     if note and pd.notna(note) and note:
         st.info(explain_row(latest))
+
+    if latest["confidence"] in ("HIGH", "MEDIUM"):
+        render_contact_info(latest["entity_id"], load_contact_reference())
 
     # Address-derived evidence first, name-similarity runner-ups last. Measured
     # on the 78 held-back Tier B rows that carry a truth id
