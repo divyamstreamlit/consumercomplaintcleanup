@@ -153,8 +153,22 @@ by DC's Good Hope Rd SE → Marion Barry Ave SE rename. Expect this on every
 future refresh, and do not read a vanished id as a closed business without
 checking.
 
-Adoption cost Tier A three rows, 201/201 → **198/201**, as a deliberate and
+Adoption opened three Tier A rows, 201/201 → 198/201, as a deliberate and
 explained baseline move; `approved_entity_group_mapping.csv` was migrated with
 `scripts/migrate_approved_mapping.py` and all twenty `src/config.py`
-`[df-claims]` figures were re-derived, with no threshold changed. Full record:
-`docs/tasks/TASK_11_registry_adoption.md` and EVAL row 93.
+`[df-claims]` figures were re-derived, with no threshold changed. All three were
+resolved the same day. `C306` and `C314` were re-pointed at same-address
+ambiguity that still exists in the September registry, each verified by
+ablation — the competitor was deleted and the outcome confirmed to become
+confident — and `C028` was retired by owner decision once its diagnosis was
+corrected. **Tier A is 200/200 over a frozen set that moved from 201 rows to
+200.** Full record: `docs/tasks/TASK_11_registry_adoption.md` §6, §6a and §6b,
+and EVAL rows 93, 94 and 95.
+
+One open item survives the refresh and is recorded rather than tested. When a
+complaint names a street with no house number, a distinctive name still resolves
+correctly, but a name whose non-generic residue is thin can reach MEDIUM on a
+corridor carrying several plausible candidates — `Marion Barry Ave SE` holds 92
+registry rows. No guard covers that combination yet. `C028` appeared to cover it
+and did not; it was passing on a neighbouring licence that expired in September,
+so it pinned an outcome without pinning a cause.
