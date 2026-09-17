@@ -4,7 +4,7 @@ C302,Maketto,1351 H St NE,Bbf450df33cfa,HIGH,exact_name
 C303,the pizza spot Pupatella,301 Mass Ave NE,B5d69095a278e,HIGH,colloquial_reference
 C304,Maketto,H St NE,Bbf450df33cfa,MEDIUM,street_without_house_number
 C305,Busboys and Poets,,,REVIEW,franchise_ambiguity
-C306,Busboys and Poets,1390 V St NW,,REVIEW,colocated_same_brand_tie
+C306,Schmidt's Electrical Enterprise,2811 Pennsylvania Ave SE,,REVIEW,colocated_same_brand_tie
 C307,Compass Coffee,555 13th St NW,,REVIEW,franchise_disambiguated_by_address
 C308,Compass Coffee,13th St NW,,REVIEW,franchise_ambiguity
 C309,Maketto,1351 H St,Bbf450df33cfa,HIGH,missing_quadrant
@@ -12,7 +12,7 @@ C310,Maketto,1351 H St NW,,REVIEW,quadrant_swap_ambiguous
 C311,Lincoln's Waffle Shop,504 10th St NW,,REVIEW,subtenant_reverse_address
 C312,Cafe Riggs,900 F St NW,,REVIEW,subtenant_reverse_address
 C313,Cafe Riggs,F St NW,,REVIEW,subtenant_no_house_number
-C314,Anacostia Medical Supplies,1231 Marion Barry Ave SE,,REVIEW,near_name_at_shared_address
+C314,Ms Lee Alteration,1424 Wisconsin Ave NW,,REVIEW,near_name_at_shared_address
 C315,🍕🍕 the best 🍕🍕,,,NO_MATCH,garbage_input
 C316,<div>Maketto</div>,<span>1351 H St NE</span>,Bbf450df33cfa,HIGH,html_artifact
 C317,Trader Joe's,701 Monroe St or 1914 14th St NW,,REVIEW,disjunctive_address

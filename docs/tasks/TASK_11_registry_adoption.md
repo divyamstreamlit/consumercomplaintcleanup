@@ -1,8 +1,10 @@
 # TASK 11 — adopt the 2026-09-16 registry refresh
 
 **Date:** 2026-09-16
-**Status:** adopted. Tier A is **198/201**, a deliberate and explained baseline
-move; three rows fail for causes named in §6 and neither is a code defect.
+**Status:** adopted. Tier A is **200/201**, a deliberate and explained baseline
+move; one row fails for a cause named in §6 and it is not a code defect.
+Adoption first landed at 198/201; `C306` and `C314` were re-pointed later the
+same day and are recorded in §6a and EVAL row 94.
 **Predecessor:** `docs/tasks/TASK_11_registry_refresh_2026-09-16.md` implemented
 the five schema repairs and stopped at the adoption gate with the candidate
 scoring 189/201. This record covers the adoption itself.
@@ -16,7 +18,7 @@ scoring 189/201. This record covers the adoption itself.
 | `data/reference/dc_businesses.csv` | 18,048 rows | **19,053** |
 | `data/reference/approved_entity_group_mapping.csv` | 54 rows, 27 canonical | **50 rows, 27 canonical** |
 | pytest | 816 passed | **816 passed** |
-| Tier A | 201/201 | **198/201** |
+| Tier A | 201/201 | **200/201** (198/201 at adoption; see §6a) |
 
 The registry is reproducible, not transcribed. Rebuilding it with
 
@@ -191,6 +193,56 @@ when an address carries no house number. The label's category,
 `multi_tenant_building_wrong_match`, reads like its author intended that
 principle, but the test only ever exercised it through the neighbour. **Suspected
 missing guard, not test rot.** A `src/` change with its own gate.
+
+## 6a. AMENDMENT 2026-09-16 — `C306` and `C314` re-pointed, Tier A 200/201
+
+Group B above was written while all three rows were failing. Two of them have
+since been re-pointed at ambiguity that still exists in the September registry,
+under a written owner decision recorded in EVAL row 94. **Section 6 is kept as
+written** because it is the diagnosis that justified the change; what follows
+supersedes only its outcome.
+
+| row | was | is now | category |
+|---|---|---|---|
+| `C306` | `Busboys and Poets` @ `1390 V St NW` | `Schmidt's Electrical Enterprise` @ `2811 Pennsylvania Ave SE` | `colocated_same_brand_tie` (unchanged) |
+| `C314` | `Anacostia Medical Supplies` @ `1231 Marion Barry Ave SE` | `Ms Lee Alteration` @ `1424 Wisconsin Ave NW` | `near_name_at_shared_address` (unchanged) |
+
+Both keep `expected_outcome = REVIEW` and an empty `expected_entity_id`, so the
+assertion each row makes is the one it always made: **decline to choose between
+two confusable businesses at one address.** Only the world the assertion points
+at was replaced.
+
+**Selection was by ablation, not by inspection.** A fixture that merely returns
+`REVIEW` proves nothing — row 93 is the record of what that costs. Each
+candidate had to return `REVIEW` on the full registry *and* flip to a confident
+outcome when its competitor was deleted, which is what makes the competitor,
+rather than a generic token or a weak name score, the demonstrated cause.
+
+| fixture | full registry | competitor deleted | result |
+|---|---|---|---|
+| `C306` | `REVIEW` | drop `B92d4744b2535` *Schmidt's Electrical Enterprise P.C* | `HIGH` → `B32423144e8ed` *Schmidts Electrical Enterprise PC* |
+| `C314` | `REVIEW` | drop `Bf4c7693bb2d4` *GEORGETOWN ALTERATIONS MS. LEE LLC* | `HIGH` → `Ba711a3babafa` *MS. LEE ALTERATIONS LLC.* |
+
+Scanning all 19,053 rows for shared-address name collisions produced 234
+same-brand pairs and 80 confusable-different-business pairs. Twenty-four
+candidates were probed, seven returned `REVIEW`, and **two survived ablation**.
+Five were rejected because their `REVIEW` had another cause — `Levy at DC
+United` stayed `REVIEW` even after all sixteen sibling rows were deleted — and
+the rest were rejected because the tool already resolves them, leaving no tie to
+pin. Both new pairs share street line, city and zip, and all four ids are absent
+from `approved_entity_group_mapping.csv`, so neither tie can be quietly resolved
+by an approved group.
+
+**`C028` was deliberately left alone.** Re-pointing it would paper over §6's
+finding: it carries no house number and still reaches `MEDIUM` in a 53-tenant
+building. That is a `src/` change behind its own gate, not a fixture swap. Tier
+A therefore stands at **200/201**, and the pre-push gate still requires
+`OAG_EVAL_BASELINE_MOVED=1`.
+
+**These fixtures are as perishable as the ones they replace.** DC can expire or
+relocate either competitor on any future refresh. That is intended: the failure
+surfaces as a broken precondition rather than a silent pass, which is the whole
+reason Tier A uses real registry ids.
 
 ## 7. Test fixtures repaired, and one vindication
 

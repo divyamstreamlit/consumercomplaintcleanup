@@ -287,9 +287,10 @@ housing rule. Eight blank-activity rows are quarantined separately and remain
 in the denominator. **The shipped registry now uses this September data**
 (19,053 rows, adopted 2026-09-16), so the September figures above are the
 current ones and the July column is provenance. Adoption moved Tier A from
-201/201 to 198/201 as a deliberate, explained baseline move; the three
-remaining rows are documented in `docs/tasks/TASK_11_registry_adoption.md` and
-neither is a code defect.
+201/201 to 198/201 as a deliberate, explained baseline move, and re-pointing two
+guardrail rows the same day brought it to **200/201**; the one remaining row is
+documented in `docs/tasks/TASK_11_registry_adoption.md` and is not a code
+defect.
 
 The consequence, stated plainly because the sponsor's office is Consumer **and
 Tenant** Response: tenant and rental complaints are outside this registry's
@@ -325,19 +326,24 @@ is a literal `"MEDIUM"` in `src/api_resolve.py`.
 uncertainty rather than hide it, and section 3b is what that looks like.
 
 **How do you know it works?** A frozen regression suite of 201 labelled rows,
-currently **198/201**, plus **816 tests**, both enforced by a pre-push gate
+currently **200/201**, plus **816 tests**, both enforced by a pre-push gate
 that blocks a regression from landing. Every change is recorded per row rather
-than by headline total — **93 scoreboard entries** so far.
+than by headline total — **94 scoreboard entries** so far.
 
-[If asked about the three: say them, they are a better answer than 201/201
-would have been. The registry was refreshed from DC's September export on
-2026-09-16. Two of the three are cases built to check that the tool *refuses*
-to choose between two confusable businesses — and in September one of those
-businesses lost its licence and the other moved, so there is nothing left to be
-confused by and the tool is now confidently right. The third is a case where an
-address the complaint cites no longer exists in the registry, so a HIGH became
-a MEDIUM. None is a defect, each is written up per row, and they were left
-visibly failing rather than edited to green. `docs/tasks/TASK_11_registry_adoption.md`.]
+[If asked about the one: say it, it is a better answer than 201/201 would have
+been. The registry was refreshed from DC's September export on 2026-09-16, and
+three rows stopped passing. Two of them were cases built to check that the tool
+*refuses* to choose between two confusable businesses at one address — and in
+September one of those businesses lost its licence and the other moved, so there
+was nothing left to be confused by. Rather than edit those to green, which would
+have turned a guardrail into a test that passes no matter what, they were
+re-pointed at two pairs of confusable businesses that are still trading at one
+address today, and each was checked by deleting the competitor and confirming the
+tool becomes confident again. Both pass. The row still open is the honest one: a
+complaint that names a street with no house number gets a MEDIUM inside a
+53-tenant building, and nothing currently caps confidence when the house number
+is missing. That is a real gap, it is written up, and it was left visibly failing
+rather than edited away. `docs/tasks/TASK_11_registry_adoption.md`.]
 
 **How much time does it save?** Not measured. See section 4. Do not quote a
 number.
@@ -399,10 +405,10 @@ figure drifts. That is the point of the column.
 | say | value | what enforces it |
 |---|---|---|
 | tests | **816** | `PYTEST_BASELINE` in `.githooks/pre-push` |
-| Tier A | **198/201** | the four counted suites; 3 open rows recorded with causes in `docs/tasks/TASK_11_registry_adoption.md` |
-| scoreboard entries | **93** | `EVAL.md`'s highest row |
+| Tier A | **200/201** | the four counted suites; 1 open row recorded with its cause in `docs/tasks/TASK_11_registry_adoption.md` |
+| scoreboard entries | **94** | `EVAL.md`'s highest row |
 | September housing licences excluded by the revised builder | **37,007** of **70,429**, **52.5%** | re-derived from the September raw export; **adopted 2026-09-16**, this is the shipped figure |
-| registry rows | **18,048** | counted in `dc_businesses.csv` |
+| registry rows | **19,053** | counted in `dc_businesses.csv` (was 18,048 on the July snapshot; corrected 2026-09-16) |
 
 **Do not say out loud:**
 
