@@ -40,13 +40,30 @@ _spec.loader.exec_module(build_mapping)
 HEP_IDS = ["Dbbc03abd9b7c", "B19384c24b901"]
 # Two different street lines -- never admissible, flag or no flag.
 DIFFERENT_STREET_IDS = ["Bc6f148891841", "B449eb9869b04"]
-# Same street line, different zip column (20020 vs 20003): the CVS#1338 pair
-# this mechanism was built for, and the only zip disagreement among the 27
-# APPROVED queue rows. The guard now DOES compare zips, and this pair is the
-# reason it is a token gate rather than a hard refusal.
-CVS_ZIP_MISMATCH_IDS = ["Bfcc0473e7b66", "Baf6d3e21d9a7"]
-# Byte-identical addresses on both sides: 1231 Good Hope Rd SE (MCND Transport).
-MCND_IDS = ["B13ea9083af71", "Bd491a8e69932"]
+# Same street line, different zip column (20009 vs 20001): two records of the
+# Howard University Public Charter Middle School at 2565 Georgia Ave NW, whose
+# names differ only by case and a trailing "(THE)". The guard DOES compare
+# zips, and a pair like this is the reason it is a token gate rather than a
+# hard refusal.
+#
+# REPOINTED 2026-09-16. This was the CVS#1338 pair, Bfcc0473e7b66 /
+# Baf6d3e21d9a7 at 661 Pennsylvania Ave SE, filed 20020 and 20003 -- the pair
+# this whole mechanism was built for. DC CORRECTED that cell in the 2026-09-16
+# BBL refresh: both rows now read 20003, which is the value
+# docs/tasks/ADJUDICATION_zip_column_CVS1338.md concluded was right (203 of the
+# 204 rows on the 200-1500 blocks of Pennsylvania Ave SE are 20003). So the
+# fixture stopped being a zip mismatch because the adjudication was vindicated
+# upstream, not because the guard changed. The pair is gone from this test but
+# the reasoning that produced it is still the reasoning behind the token gate.
+CVS_ZIP_MISMATCH_IDS = ["B69a97915f41e", "B28bdd60ed857"]
+# Byte-identical street line, zip and unit on both sides: two George Washington
+# University records at 1918 F St NW, 20052.
+#
+# REPOINTED 2026-09-16. This was the MCND Transport pair, B13ea9083af71 /
+# Bd491a8e69932, both at 1231 Good Hope Rd SE. DC renamed that street to Marion
+# Barry Ave SE and rewrote only ONE of the two licence records, so the pair now
+# straddles two street lines and can no longer test what this fixture is for.
+MCND_IDS = ["B6d1a4991ac3a", "B66c28e6d16ec"]
 
 
 @pytest.fixture(scope="module")

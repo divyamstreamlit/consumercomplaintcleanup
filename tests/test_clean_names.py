@@ -430,7 +430,11 @@ def test_non_business_name_predicate_has_zero_registry_false_positives():
             lambda name: names_non_business_content(name, registered_names)
         )
     ]
-    assert len(reference_df) == 18_048
+    # Pins the registry this sweep was measured against, so a rebuild cannot
+    # quietly shrink the population the zero below is claimed over. Raised from
+    # 18,048 on 2026-09-16 by the BBL refresh; the sweep was re-run against the
+    # new file first and still finds zero, so only the size moved.
+    assert len(reference_df) == 19_053
     assert flagged.empty, flagged[["entity_id", "registered_name"]].to_dict("records")
 
 

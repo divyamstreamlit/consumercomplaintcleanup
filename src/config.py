@@ -5,19 +5,38 @@ tuning against a labeled evaluation set.
 
 CAUTION (verified 2026-07-26): every figure quoted in the comments below was
 measured against an earlier ~2,000-row registry. The registry in
-data/reference/dc_businesses.csv now holds 18,048 rows and the counts have
-moved by roughly an order of magnitude. Each block below has been corrected
-in place; the *values* have not been changed. Do not trust a
-document-frequency claim in this file that is not dated 2026-07-26 or later.
+data/reference/dc_businesses.csv has since grown by roughly an order of
+magnitude. Each block below has been corrected in place; the *values* have not
+been changed. Do not trust a document-frequency claim in this file that is not
+dated 2026-07-26 or later.
 
 STATUS 2026-08-15: recalibration is **no longer a scheduled roadmap item**.
 ROADMAP item 4 (recalibrate GENERIC_TOKEN_MIN_ROWS) was dropped together with
-item 3 (rebuild the registry with rental housing) — the registry is staying at
-18,048 rows, and the measured margins at that size are wide (see
-GENERIC_TOKEN_MIN_ROWS below). Read "pending tuning" in the comments that
-follow as "settled at this registry size", not as scheduled work. If the
+item 3 (rebuild the registry with rental housing). The measured margins are
+wide (see GENERIC_TOKEN_MIN_ROWS below). Read "pending tuning" in the comments
+that follow as "settled at this registry size", not as scheduled work. If the
 registry is ever rebuilt, re-derive these from freshly measured document
 frequencies rather than adjusting them by argument.
+
+STATUS 2026-09-16: the registry WAS rebuilt, so the sentence above was
+exercised rather than hypothetical. The 2026-09-16 BBL refresh took it from
+18,048 rows to 19,053, and every marked figure below was re-derived against
+the new file. Twelve of the twenty moved and are corrected in place with their
+superseded values kept readable beside them.
+
+None of the twelve changes a decision, and that is the reason no threshold
+moved with them. The seven brand tokens that GENERIC_TOKEN_MIN_ROWS actually
+adjudicates are unchanged at 2-7, against a floor of 15 and a generic
+vocabulary that still starts at 178+; the two neighborhood tokens that earn
+their list membership on frequency, SHAW and PETWORTH, sit at 11 and 4 and
+stay far under the floor. The twelve that moved are the ones already generic
+by a wide margin, where a few more rows change nothing, plus PETWORTH's move
+from 3 to 4 well inside the floor. GENERIC_TOKEN_MIN_ROWS therefore stays at
+15 on measurement, not on inertia. Twenty-eight OTHER tokens did cross the
+floor on this rebuild (CAMPUS 13->22, MIDDLE 13->19, ISLAND, DAVIS, CORNER,
+PLAZA and others), all in the became-generic direction; none is quoted here or
+decides a documented case, but that count is the honest measure of how much a
+5.6% registry growth moves an absolute frequency floor.
 
 STATUS 2026-09-07: that last sentence is now enforced rather than requested.
 tests/test_config_claims.py re-derives every figure marked `[df-claims]` below
@@ -75,25 +94,44 @@ ADDRESS_TIE_GAP = 5  # score gap below which two candidate locations are still c
 # STATE_NAMES, so is_generic_token reaches the frequency floor for them
 # (src/clean_names.py:339). Every other figure below is decided by list
 # membership at :337 and never consults its count.
+#
+# RE-DERIVED AGAIN 2026-09-16 against the 19,053-row refreshed registry: all
+# seven still hold exactly, unchanged. That is the measurement keeping
+# GENERIC_TOKEN_MIN_ROWS at 15 through a registry rebuild — the seven figures
+# that decide anything did not move at all, while twelve of the thirteen
+# purely descriptive ones did. A brand token's document frequency counts
+# distinct *names* carrying it, so it tracks how many separate businesses use
+# the brand word, not how many storefronts the chain operates; 1,005 net new
+# registry rows added no new company called CVS or Safeway.
 # ROADMAP item 3 (including rental-housing rows) was reverted the same day
 # it landed — see ROADMAP.md and EVAL.md scoreboard — so the "50, for the
 # larger 57,000-row registry" calibration this floor briefly had no longer
 # applies either; reverted to 15 alongside the registry. Item 3 was then
 # DROPPED outright 2026-08-15, and with it ROADMAP item 4 (recalibrate this
-# floor): no registry-size change is coming, so this value is settled, not
-# a placeholder awaiting tuning. Re-derive it only if the registry is rebuilt.
+# floor): this value is settled, not a placeholder awaiting tuning. Re-derive
+# it whenever the registry is rebuilt.
+#
+# That re-derivation has now happened once. The 2026-09-16 BBL refresh took
+# the registry from 18,048 rows to 19,053, and the floor was re-measured
+# rather than assumed: the seven brand tokens it adjudicates are unchanged at
+# 2-7 and the generic vocabulary still starts at 178+, so 15 continues to sit
+# in a wide empty band. Kept at 15 on that measurement. Note for the next
+# rebuild that this floor is an ABSOLUTE row count, so it tightens as the
+# registry grows — 28 tokens crossed it on a 5.6% growth — and a larger
+# refresh should re-derive it rather than expect it to hold again.
 GENERIC_TOKEN_MIN_ROWS = 15
 
 # DC neighborhood/place names are a second, distinct source of false brand
 # signal that document frequency alone can't catch.
 #
-# STALE JUSTIFICATION (corrected 2026-07-26; figures re-derived 2026-09-07).
-# The original comment read: "'Georgetown' appears in only ~4 reference rows
-# ... so it clears no reasonable frequency floor." On the 18,048-row registry
-# the distinct-name counts are:
+# STALE JUSTIFICATION (corrected 2026-07-26; figures re-derived 2026-09-07,
+# and again 2026-09-16 against the refreshed registry). The original comment
+# read: "'Georgetown' appears in only ~4 reference rows ... so it clears no
+# reasonable frequency floor." On the 19,053-row registry the distinct-name
+# counts are:
 # [df-claims]
-#   GEORGETOWN 82 · DUPONT 37 · WASHINGTON 272 · CAPITOL 123
-#   SHAW 11 · PETWORTH 3
+#   GEORGETOWN 94 · DUPONT 40 · WASHINGTON 301 · CAPITOL 128
+#   SHAW 11 · PETWORTH 4
 # [/df-claims]
 # The first four are already generic by frequency alone, so the list is mostly
 # redundant rather than wrong — it still earns its place on the genuinely rare
@@ -108,6 +146,14 @@ GENERIC_TOKEN_MIN_ROWS = 15
 # by *membership*, because is_generic_token (src/clean_names.py:337) returns
 # True on this list before it ever reads a frequency. These counts justify the
 # prose, not a decision.
+#
+# REFRESH DRIFT 2026-09-16, superseded figures left readable. Against the
+# 18,048-row registry these read GEORGETOWN 82, DUPONT 37, WASHINGTON 272,
+# CAPITOL 123, PETWORTH 3; against the 19,053-row refresh they are 94 / 40 /
+# 301 / 128 / 4. SHAW alone is unmoved at 11. Nothing changes side here either
+# — the four large ones were already generic by frequency and are more so now,
+# and the two that matter on frequency (SHAW 11, PETWORTH 4) remain under the
+# floor of 15 with room to spare.
 #
 # This is a complete, externally-defined list (DC's named
 # neighborhoods), the same kind of systematic fix as the USPS state-name
@@ -133,13 +179,13 @@ DC_NEIGHBORHOOD_WORDS = {
 # as neighborhood names, just not geographic. Kept short and deliberately
 # generic-sounding rather than reactive to individual test failures.
 #
-# STALE JUSTIFICATION (corrected 2026-07-26; figures re-derived 2026-09-07).
-# The original comment claimed "~9 rows for STREET in the real registry,
-# comfortably under GENERIC_TOKEN_MIN_ROWS". Measured document frequency for
-# this whole list:
+# STALE JUSTIFICATION (corrected 2026-07-26; figures re-derived 2026-09-07,
+# and again 2026-09-16 against the refreshed registry). The original comment
+# claimed "~9 rows for STREET in the real registry, comfortably under
+# GENERIC_TOKEN_MIN_ROWS". Measured document frequency for this whole list:
 # [df-claims]
-#   STREET 190 · HOME 128 · HOUSE 105 · AVENUE 48 · WORKS 36 · PLACE 33
-#   WORK 11
+#   STREET 193 · HOME 138 · HOUSE 109 · AVENUE 52 · WORKS 37 · PLACE 37
+#   WORK 12
 # [/df-claims]
 #   -> the first six are already generic by frequency; the list adds nothing
 #      for those
@@ -154,6 +200,13 @@ DC_NEIGHBORHOOD_WORDS = {
 # changes side — WORK was under 15 before and after — and as with the
 # neighborhood list none of these counts is consulted anyway: membership here
 # makes is_generic_token return True at src/clean_names.py:337 regardless.
+#
+# REFRESH DRIFT 2026-09-16, superseded figures left readable. Against the
+# 18,048-row registry these read STREET 190, HOME 128, HOUSE 105, AVENUE 48,
+# WORKS 36, PLACE 33, WORK 11; against the 19,053-row refresh they are 193 /
+# 138 / 109 / 52 / 37 / 37 / 12. Every entry moved this time, WORK included,
+# and still no entry changes side: WORK goes 11 -> 12 and remains under the
+# floor of 15, so the one entry that earns its place on frequency continues to.
 COMMON_NONBRAND_WORDS = {
     "STREET", "AVENUE", "PLACE", "WORK", "WORKS", "HOME", "HOUSE",
 }

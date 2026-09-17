@@ -70,7 +70,13 @@ from src.config import (
 
 CONFIG_PATH = "src/config.py"
 REGISTRY_PATH = "data/reference/dc_businesses.csv"
-REGISTRY_ROWS = 18_048
+# The registry size every figure in src/config.py was last measured against.
+# Raise it ONLY in the same commit that re-derives those figures, never to get
+# a rebuild past this guard -- that is the drift the guard exists to catch.
+# Raised from 18,048 on 2026-09-16 by the BBL refresh, which added 1,005 net
+# rows; all twenty marked figures were re-derived against the new file in that
+# commit and twelve of them moved. See docs/tasks/TASK_11_registry_adoption.md.
+REGISTRY_ROWS = 19_053
 
 # How many TOKEN/count pairs src/config.py is expected to mark. Asserted rather
 # than derived so that deleting a marked claim fails here instead of silently

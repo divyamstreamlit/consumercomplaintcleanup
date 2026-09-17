@@ -28,7 +28,12 @@ def real_doc_freq(real_reference_df):
 
 
 TATTE_ENTITY_ID = "B84ed11084607"  # 1545 Wisconsin Ave NW
-MAGIC_MAKER_ENTITY_ID = "Be9dcf4e1d10c"  # 3601 Wisconsin Ave NW Ste 802
+# 3601 Wisconsin Ave NW 802. Was Be9dcf4e1d10c until the 2026-09-16 BBL
+# refresh, which rewrote the address as "3601 WISCONSIN AVE NW 802" -- the
+# export dropped the "STE" designator on 853 rows. entity_id hashes
+# address_line1 (src/entity_ids.py), so the same business at the same suite
+# derives a new id. Same company, same premises, same role in these tests.
+MAGIC_MAKER_ENTITY_ID = "B1e0fe880f3b4"
 
 
 def test_exact_overlap_family_includes_tatte_excludes_magic_maker(real_reference_df, real_doc_freq):

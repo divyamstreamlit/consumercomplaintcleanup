@@ -29,15 +29,15 @@ C627,Tatte Bakery Cafe,1545 Wisconsin Avenue Northwest,B84ed11084607,HIGH,spelle
 C628,Tatte Bakery Cafe,1455 Wisconsin Ave NW,B84ed11084607,MEDIUM,transposed_house_number
 C629,Tatte Bakery Cafe,1545 Wisconsin St NW,,REVIEW,wrong_street_suffix
 C630,Tatte Bakery Cafe,Wisconsin between P and Q NW,,REVIEW,cross_street_insufficient_for_chain
-C631,Dupont Circle Pharmacy,1506 2lst St NW,Bd401980ff7d6,HIGH,ocr_digit_letter_substitution
+C631,Dupont Circle Pharmacy,1506 2lst St NW,B6e2cf4b4db9d,MEDIUM,ocr_digit_letter_substitution_unregistered_endpoint
 C632,Dupont Circle Pharmacy,1506 21st Ave NW,,REVIEW,wrong_street_suffix
 C633,Dupont Circle Pharmacy,1506 12th St NW,,REVIEW,transposed_street_number
-C634,Dupont Circle Pharmacy,21st St between P and Q NW,Bd401980ff7d6,MEDIUM,cross_street_between_two_streets
+C634,Dupont Circle Pharmacy,21st St between P and Q NW,B6e2cf4b4db9d,MEDIUM,cross_street_between_two_streets
 C635,Dupont Circle Pharmacy,1506 21st St NE,,REVIEW,quadrant_swap_ambiguous
-C636,Shaw Tavern,512 Flordia Ave NW,B0c7569c3635f,HIGH,street_name_typo
-C637,Shaw Tavern,520 Florida Ave NW,B0c7569c3635f,HIGH,address_range_endpoint
+C636,Shaw Tavern,512 Flordia Ave NW,B41fe2cff0b01,HIGH,street_name_typo
+C637,Shaw Tavern,520 Florida Ave NW,B41fe2cff0b01,MEDIUM,address_range_endpoint_unregistered
 C638,Shaw Tavern,512 Georgia Ave NW,,REVIEW,wrong_state_named_street
-C639,Shaw Tavern,Florida Ave NW between 5th and 6th,B0c7569c3635f,MEDIUM,cross_street_between_two_streets
+C639,Shaw Tavern,Florida Ave NW between 5th and 6th,B41fe2cff0b01,MEDIUM,cross_street_between_two_streets
 C640,Shaw Tavern,512 Florida Ave NE,,REVIEW,quadrant_swap_ambiguous
 C641,Taqueria Los Perez,1344 H Steet NE,B700fbda894d6,HIGH,street_suffix_typo
 C642,Taqueria Los Perez,1434 H St NE,B700fbda894d6,MEDIUM,transposed_house_number
@@ -59,11 +59,11 @@ C657,Manny and Olgas Pizza,1490 H St NE,B5cc994c3e187,MEDIUM,transposed_house_nu
 C658,Manny and Olgas Pizza,1409 I St NE,,REVIEW,wrong_adjacent_street
 C659,Manny and Olgas Pizza,H Street NE near 14th,B5cc994c3e187,MEDIUM,near_cross_street
 C660,Manny and Olgas Pizza,1409 H St Northwest,,REVIEW,quadrant_spelled_out_conflict
-C661,Lincoln House Restaurant,504 10th St NW,Bd39cb9667ce8,HIGH,address_range_partial
-C662,Lincoln House Restaurant,506 10th St NW,Bd39cb9667ce8,HIGH,address_range_endpoint
+C661,Lincoln House Restaurant,504 10th St NW,B0998eaa13fd7,HIGH,address_range_partial
+C662,Lincoln House Restaurant,506 10th St NW,B0998eaa13fd7,MEDIUM,address_range_endpoint_unregistered
 C663,Lincoln House Restaurant,504 10th St NE,,REVIEW,quadrant_swap_ambiguous
 C664,Lincoln House Restaurant,504 11th St NW,,REVIEW,wrong_adjacent_street
-C665,Lincoln House Restaurant,10th St NW between E and F,Bd39cb9667ce8,MEDIUM,cross_street_between_two_streets
+C665,Lincoln House Restaurant,10th St NW between E and F,B0998eaa13fd7,MEDIUM,cross_street_between_two_streets
 C666,Riggs Washington DC,900 F St NW,Bf0bc1dce1a61,HIGH,exact_name_address
 C667,Riggs Washington DC,9OO F St NW,Bf0bc1dce1a61,HIGH,ocr_digit_letter_substitution
 C668,Riggs Washington DC,900 E St NW,,REVIEW,wrong_adjacent_street

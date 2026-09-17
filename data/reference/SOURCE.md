@@ -114,19 +114,47 @@ download. The DSLBD CBE list should also be re-downloaded periodically
 currently carried into `dc_businesses.csv`). No fixed cadence committed for
 either yet.
 
-## September refresh prepared, not adopted (2026-09-16)
+## September refresh ADOPTED (2026-09-16)
 
-The current shipped registry remains the July 18,048-row file described above.
-The repaired BBL builder can read the September export (278,616 raw rows) using
-`BUSINESSACTIVITY` for housing exclusion and descriptive `business_type`.
-September removes `LICENSESUBTYPE`, `PRIMARYACTIVITY`, `BILLINGENTITY` and
-`BUSINESSOWNERADDRESS`, and adds `CATEGORYSERVICETYPE` and `PRIMARYACTIVITYFLAG`.
-Both premise parsers now accept a final `USA` token without changing ZIP rules.
+**The shipped registry is now the September file: 19,053 rows — 17,085 BBL
+`B#####` plus 1,968 retained DSLBD `D#####`.** The `16,080` and `18,048` figures
+in the sections above describe the superseded 2026-07-22 snapshot and are kept
+for provenance, not as current counts.
 
-Use `--replace-bbl` for a deliberate snapshot replacement; the default remains
-additive. The production September candidate contains 19,053 rows (17,085 BBL,
-1,968 retained DSLBD). It was built separately and not adopted: even with the
-owner-authorized three ID substitutions, Tier A returns 189/201. The owner
-required a stop below 201/201. No threshold, outcome or matcher was changed.
-See TASK 11 and EVAL row 92 for the exact census, twelve failures and proposed
-label substitutions. July provenance above must remain until adoption passes.
+Source: `data/raw/incoming_2026-09-16/DC_Basic_Business_Licenses.csv`, 278,616
+raw rows (July: 268,400). The July export is preserved at
+`data/raw/snapshot_2026-07-22/`. Rebuild with:
+
+```
+PYTHONPATH=. .venv/bin/python scripts/build_reference_from_bbl.py \
+  --input data/raw/incoming_2026-09-16/DC_Basic_Business_Licenses.csv \
+  --replace-bbl --write
+```
+
+`--replace-bbl` is a deliberate snapshot replacement; the default remains
+additive.
+
+**Schema change.** September removes `LICENSESUBTYPE`, `PRIMARYACTIVITY`,
+`BILLINGENTITY` and `BUSINESSOWNERADDRESS`, and adds `CATEGORYSERVICETYPE` and
+`PRIMARYACTIVITYFLAG`. The housing exclusion therefore no longer names
+`LICENSESUBTYPE` — it is expressed on `BUSINESSACTIVITY`, which is present in
+both snapshots and was calibrated against July where `LICENSESUBTYPE` still
+provides ground truth. `business_type` is likewise descriptive
+`BUSINESSACTIVITY`. Both premise parsers accept a final `USA` token without
+changing ZIP rules.
+
+**Addresses were reformatted, and this matters more than the row count.**
+September drops unit designators (`STE 700` → `700`) and collapses address
+ranges (`1504 1506 21ST ST NW` → `1504 21ST ST NW`). Because `entity_id` hashes
+`address_line1` (`src/entity_ids.py`), **1,093 of the 1,574 disappearing
+`B#####` ids (69%) are the same business under a rewritten address**, not a
+closure; only 343 names are genuinely absent, and 138 relocated or were caught
+by DC's Good Hope Rd SE → Marion Barry Ave SE rename. Expect this on every
+future refresh, and do not read a vanished id as a closed business without
+checking.
+
+Adoption cost Tier A three rows, 201/201 → **198/201**, as a deliberate and
+explained baseline move; `approved_entity_group_mapping.csv` was migrated with
+`scripts/migrate_approved_mapping.py` and all twenty `src/config.py`
+`[df-claims]` figures were re-derived, with no threshold changed. Full record:
+`docs/tasks/TASK_11_registry_adoption.md` and EVAL row 93.

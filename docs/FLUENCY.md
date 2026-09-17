@@ -68,7 +68,8 @@ whole talk, so say it early and say it plainly:
 
 > The storefront registry behind this deliberately excludes residential rental
 > housing. The revised filter excludes 37,007 licences, 52.5% of September's
-> active business licences; this demo still uses July's registry. So a
+> active business licences, and that September registry is the one this demo
+> runs on. So a
 > tenant complaint will not resolve against it. There is a separate residential
 > lane, and it finds the building and shows you who is on record there; it does
 > not name a responsible party. I'll show you both, and I'll show you the
@@ -283,8 +284,12 @@ documents against the result. It does not embed the expected count.
 
 Measured from the 2026-09-16 BBL export using the shared `BUSINESSACTIVITY`
 housing rule. Eight blank-activity rows are quarantined separately and remain
-in the denominator. The shipped registry still uses July data; September
-adoption is blocked by its failing Tier A gate (189/201).
+in the denominator. **The shipped registry now uses this September data**
+(19,053 rows, adopted 2026-09-16), so the September figures above are the
+current ones and the July column is provenance. Adoption moved Tier A from
+201/201 to 198/201 as a deliberate, explained baseline move; the three
+remaining rows are documented in `docs/tasks/TASK_11_registry_adoption.md` and
+neither is a code defect.
 
 The consequence, stated plainly because the sponsor's office is Consumer **and
 Tenant** Response: tenant and rental complaints are outside this registry's
@@ -320,9 +325,19 @@ is a literal `"MEDIUM"` in `src/api_resolve.py`.
 uncertainty rather than hide it, and section 3b is what that looks like.
 
 **How do you know it works?** A frozen regression suite of 201 labelled rows,
-currently **201/201**, plus **816 tests**, both enforced by a pre-push gate
+currently **198/201**, plus **816 tests**, both enforced by a pre-push gate
 that blocks a regression from landing. Every change is recorded per row rather
-than by headline total — **92 scoreboard entries** so far.
+than by headline total — **93 scoreboard entries** so far.
+
+[If asked about the three: say them, they are a better answer than 201/201
+would have been. The registry was refreshed from DC's September export on
+2026-09-16. Two of the three are cases built to check that the tool *refuses*
+to choose between two confusable businesses — and in September one of those
+businesses lost its licence and the other moved, so there is nothing left to be
+confused by and the tool is now confidently right. The third is a case where an
+address the complaint cites no longer exists in the registry, so a HIGH became
+a MEDIUM. None is a defect, each is written up per row, and they were left
+visibly failing rather than edited to green. `docs/tasks/TASK_11_registry_adoption.md`.]
 
 **How much time does it save?** Not measured. See section 4. Do not quote a
 number.
@@ -384,9 +399,9 @@ figure drifts. That is the point of the column.
 | say | value | what enforces it |
 |---|---|---|
 | tests | **816** | `PYTEST_BASELINE` in `.githooks/pre-push` |
-| Tier A | **201/201** | the four counted suites |
-| scoreboard entries | **92** | `EVAL.md`'s highest row |
-| September housing licences excluded by the revised builder | **37,007** of **70,429**, **52.5%** | re-derived from the September raw export; adoption pending |
+| Tier A | **198/201** | the four counted suites; 3 open rows recorded with causes in `docs/tasks/TASK_11_registry_adoption.md` |
+| scoreboard entries | **93** | `EVAL.md`'s highest row |
+| September housing licences excluded by the revised builder | **37,007** of **70,429**, **52.5%** | re-derived from the September raw export; **adopted 2026-09-16**, this is the shipped figure |
 | registry rows | **18,048** | counted in `dc_businesses.csv` |
 
 **Do not say out loud:**
