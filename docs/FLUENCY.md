@@ -176,12 +176,30 @@ It is on the script now.]
 
 ### 3c. What a lead actually looks like
 
-Type **`my landlord`** with **`1711 Massachusetts Ave NW`**.
+Type **`my landlord`** with **`945 Florida Ave NW`**.
+
+[**This address replaced `1711 Massachusetts Ave NW` on 2026-09-17, and the
+reason is not cosmetic.** The old address returns hundreds of leads, and most
+of the parties behind them are natural persons — real residents' names beside
+their unit numbers, projected on a shared screen, in a meeting attended by the
+COO. The data is public and the disclosure is lawful, but the optics are
+avoidable. `945 Florida Ave NW` returns six parties and **every one of them is
+a company**. MEASURED 2026-09-17: of all quadrant-bearing addresses in the
+residential index carrying between 6 and 40 parties, exactly two have no
+natural person among them. This is one; `310 Hamilton St NW` is the other.]
 
 Property leads appear — the parties on record at that building, with role and
 source. Say "many leads" rather than a count. **Do not read the number out**:
 lead counts move whenever the sources are rebuilt, and a number said out loud
 is a number that can be wrong in front of the room.
+
+**This screen now makes the residential argument for you, so point at it.**
+One owner appears three ways — `Atlantic Residential C LLC`,
+`Atlantic Residential C,` and `Atlantic Residential C, LLC (900W)` — across two
+different public sources. That is the same defect the storefront tool was built
+to fix, sitting in housing data, visible without commentary. `JBG SMITH
+Management Services, L.L.C.` is the property manager, and it is a name the room
+will recognise.
 
 The sentence that has to go with this screen, every time:
 
@@ -189,9 +207,15 @@ The sentence that has to go with this screen, every time:
 > say about this property. They are not proof of ownership, not a claim about
 > who is responsible, and not a resolution of the case.
 
-`2125 14th St NW` is a healthy second address if the first is unlucky.
-`1000 New Jersey Ave SE` also works and is worth knowing about — it put a
-traceback on this page until 2026-09-13.
+**`310 Hamilton St NW` is the backup**, verified live on 2026-09-17 and also
+free of personal names. It shows the same defect from a different angle: one
+registered agent filed as both `CT Corporation System` and `CT CORPORATION`,
+and `Hamilton Street Partnership LLC` recorded once in the rent registry and
+once in the licence file.
+
+`2125 14th St NW` and `1000 New Jersey Ave SE` still work, but both return
+residents' names — treat them as emergency-only, and say what is on screen if
+you have to use one.
 
 ### 3d. The empty state, on purpose
 

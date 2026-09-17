@@ -31,12 +31,20 @@ routes on a declared category or a residential-sounding name, never on the
 address alone, so a blank name sends every one of these to the storefront lane
 instead.
 
+**Personal data warning, added 2026-09-17.** Roughly 95% of rent-registry
+property owners are natural persons. Any high-lead address therefore puts real
+residents' names, and often their unit numbers, on the screen. The two addresses
+marked **corporate-only** below are the only ones in the index (of those holding
+6-40 parties, with a quadrant) where no party is a natural person. Prefer them.
+
 | Type this | What appears | Why it is on the list |
 |---|---|---|
-| `1711 Massachusetts Ave NW` | 236 property leads | The safe opener. Most leads of any address in the index. |
-| `1000 New Jersey Ave SE` | 188 property leads | Third-highest in the index, and it put a traceback on this page until 2026-09-13. |
-| `2125 14th St NW` | 147 property leads | A second healthy address, in case the first is unlucky. |
-| `1010 Massachusetts Ave NW` | 50 property leads | The complete form of the teaching moment below. Type it second. |
+| `945 Florida Ave NW` | 6 property leads, **corporate-only** | **The opener.** Zero personal names. Shows one owner filed three ways across two sources, plus JBG Smith as manager. Verified live 2026-09-17. |
+| `310 Hamilton St NW` | 6 property leads, **corporate-only** | **The backup.** Zero personal names. One registered agent filed two ways. Verified live 2026-09-17. |
+| `1010 Massachusetts Ave NW` | many property leads | The complete form of the teaching moment below. **Contains residents' names** — prefer stopping at the refusal. |
+| `1711 Massachusetts Ave NW` | many property leads | Superseded as the opener: most leads of any address, and most of them are people. Emergency use only. |
+| `1000 New Jersey Ave SE` | many property leads | Put a traceback on this page until 2026-09-13. Also personal names. |
+| `2125 14th St NW` | many property leads | Also personal names. |
 
 ## The teaching moment
 
