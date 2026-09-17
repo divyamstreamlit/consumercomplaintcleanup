@@ -447,6 +447,7 @@ def attach_residential_evidence(result_df: pd.DataFrame) -> pd.DataFrame:
     quadrant_alternatives = []
     address_lead_payloads = []
     reclassified_flags = []
+    residential_registered_businesses = []
     for idx, row in out.iterrows():
         entity_id = row.get("entity_id")
         has_resolved_entity = (
@@ -509,13 +510,46 @@ def attach_residential_evidence(result_df: pd.DataFrame) -> pd.DataFrame:
                 out.at[idx, "suggested_address"] = top.premise_address
                 out.at[idx, "resolution_notes"] = "residential_address_match"
                 reclassified = True
+                # The row's storefront-registry leads (BBL/DSLBD neighbors at
+                # this address, fuzzy-name runner-ups) are superseded, not
+                # merely stale -- they're businesses at this address that are
+                # NOT the rental-registry match just accepted, so leaving them
+                # in place would show two contradictory "here's who this is"
+                # answers side by side. Cleared here rather than left for the
+                # renderer to hide, because this same field also feeds
+                # candidates_for_row's batch-review picker (src/review.py),
+                # which treats every id in address_registered_businesses as a
+                # selectable dc_businesses.csv entity -- a reclassified row's
+                # true answer lives in residential_address_leads instead,
+                # which carries no such contract.
+                out.at[idx, "address_registered_businesses"] = None
+                for i in range(2, NUM_ALTERNATES + 1):
+                    for column in ("alt_name", "alt_score", "alt_address", "alt_entity_id"):
+                        # None, not "": alt_score_i is numeric (float64), and
+                        # pandas refuses an empty-string set on a float column.
+                        out.at[idx, f"{column}_{i}"] = None
         reclassified_flags.append(reclassified)
+        # The housing-license BBL rows and rent-registry parties that justify
+        # a promotion, recorded here (never in address_registered_businesses)
+        # so session history shows what replaced the cleared storefront leads
+        # without handing the batch-review picker a non-dc_businesses.csv id
+        # to treat as selectable (see the comment above).
+        residential_registered_businesses.append(
+            "; ".join(
+                f"{candidate.party_name} [{candidate.party_role.replace('_', ' ').title()}, "
+                f"{candidate.source}]"
+                for candidate in address_leads
+            )
+            if reclassified
+            else ""
+        )
     out["residential_routed"] = routed
     out["residential_candidate_count"] = candidate_counts
     out["residential_candidates"] = candidate_payloads
     out["residential_quadrant_alternatives"] = quadrant_alternatives
     out["residential_address_leads"] = address_lead_payloads
     out["residential_reclassified"] = reclassified_flags
+    out["residential_registered_businesses"] = residential_registered_businesses
     return out
 
 
