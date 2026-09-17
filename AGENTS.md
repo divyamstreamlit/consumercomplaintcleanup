@@ -54,6 +54,40 @@ project owner.** There is a precedent for an authorised label edit (scoreboard
 row 20, the C028 relabel) and it went through a written decision first. That is
 the only path.
 
+### When a label stops failing because the world changed
+
+Established 2026-09-16 on the September registry refresh; scoreboard rows 93,
+94 and 95, and `docs/tasks/TASK_11_registry_adoption.md` §6, §6a and §6b.
+
+A refresh can disarm a guardrail row without any code changing. Three Tier A
+rows asserted that the tool should *decline* to choose between two confusable
+businesses; DC's September export expired one competitor and relocated another,
+so the ambiguity vanished and the tool became confidently right. **The labels
+were never wrong.** Expect this on every refresh.
+
+Three moves are allowed, and each needs a written owner decision:
+
+1. **Re-point the row** at equivalent ambiguity that still exists. The
+   replacement must be chosen by **ablation, not inspection** — it has to return
+   the expected outcome on the full registry *and* flip when the competitor row
+   is deleted. A candidate that merely returns `REVIEW` proves nothing: of 24
+   probed that day, 7 returned `REVIEW` and only 2 survived ablation.
+2. **Retire the row**, when it pinned an outcome without pinning a cause.
+   Deleting one re-baselines the frozen set, so the row count moves in
+   `.githooks/pre-push`, `tests/test_clean_names.py`, `docs/FLUENCY.md` and the
+   runway plan **in the same commit**. Say in the scoreboard row that the
+   finding is now documented and untested, because it is.
+3. **Downgrade the expected outcome**, renaming `test_category` so a passing
+   weaker result cannot later be read as proof the lost capability still works.
+
+**Never relabel the row to green.** That converts a guardrail into a tautology
+that passes whatever the code does, and it is the precise failure Rule 2 exists
+to prevent. Before touching any label, ablate to find what actually caused the
+old outcome — it is often not what the row's `test_category` claims. `C028`
+claimed `multi_tenant_building_wrong_match` and was passing on one neighbouring
+licence; that row has since been retired, so row 20's precedent above survives
+only in the scoreboard.
+
 ### `EVAL.md` — convention, not a gate
 
 `EVAL.md` was on the list above until 2026-09-01, when the project owner removed
