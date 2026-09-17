@@ -1,5 +1,11 @@
 # OAG Entity Cleaner — data flow for IT
 
+**Prepared for:** the 17 September 2026 review
+**Status:** prototype, evaluated on synthetic data only. Not in production.
+**Companion documents:** `COO_SUMMARY.md` (risk and accountability),
+`OAG_IT_DISCOVERY_QUESTIONS.md` (the full 25-question discovery list),
+`PRE_ROADMAP_SALESFORCE_INTEGRATION.md` (the phased integration scope).
+
 The demo reads complaint entries and proposes consistent business names and
 addresses. A reviewer can record a decision and download the result. The tool
 has no case-management writeback integration. Its default matching runs on the
@@ -67,6 +73,36 @@ Before live complaint use, IT must assign a system owner and decide hosting,
 access, transport protection, retention/deletion, backups and permitted outbound
 services. The current evaluation uses synthetic complaints; it does not establish
 production readiness or staff time savings.
+
+## What we are asking IT for
+
+The Salesforce integration is scoped in five phases, in
+`PRE_ROADMAP_SALESFORCE_INTEGRATION.md`. Nothing in it needs a decision before
+Phase 0, and Phase 0 is a discovery exercise rather than a build. **Seven answers
+move it forward**; the remaining eighteen questions can wait until a pilot is
+running.
+
+| # | Question | Why it changes the design |
+|---|---|---|
+| 1 | Which object stores a submitted complaint — standard Case, custom object, or part of a managed package? | Establishes the stable case key and the supported extension surface. |
+| 2 | Where are respondent businesses stored, and how many can one complaint carry? | Determines whether an exported row represents a complaint or a respondent. |
+| 3 | What are the field API names, types and requiredness for the business fields? | Replaces labels read off the public form with a reproducible mapping. |
+| 4 | Can one complaint name several businesses, and how does staff record them today? | A safe writeback needs a respondent-level key; a case ID alone is ambiguous. |
+| 5 | Which field marks a complaint as tenant rather than consumer, and what values does it store? | The residential router needs real stored values, not guessed wording. |
+| 6 | What is the current staff correction and approval workflow for a business name or address? | The tool should attach to the existing accountable decision point, not create a second one. |
+| 7 | Which object, if any, is OAG's canonical business record? | Prevents a parallel master list, and prevents auto-creating thousands of Account records. |
+
+Useful artefacts are a sandbox schema export or screenshots from Setup — an
+object relationship diagram, a field list with API names and types, and the
+relevant picklist values. **Complaint contents are not needed and should not be
+sent.**
+
+The first integration runs **after** submission, so a matching failure can never
+block a resident from filing a complaint. No Apex rewrite, no automatic creation
+of Account records, and no analysis of narratives or attachments is proposed;
+none is justified by the evidence available today.
+
+---
 
 *Code basis: `app.py` (`run_pipeline`, `review_batch`, decision/download
 paths), `src/pipeline.py`, `src/review.py::DecisionStore`,
