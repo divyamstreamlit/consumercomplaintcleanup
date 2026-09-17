@@ -111,6 +111,13 @@ nonblank owner address. These are historical exposure counts, not September
 relationship losses. A changed selected name or mailing address can change a
 source-scoped party ID; a removed billing alias can reduce name coverage.
 
-This stage does not regenerate or adopt residential files. Both parsers now support the September country suffix, but the storefront
-candidate fails the owner’s Tier A adoption gate (189/201). Generated relationship files must stay local,
+This stage does not regenerate or adopt residential files. Both parsers now
+support the September country suffix, and the storefront registry candidate was
+separately adopted on 2026-09-16 (Tier A 200/200 over a 200-row frozen set; see
+`SOURCE.md`). **That adoption covers the storefront registry only.** The
+residential relationship files have not been rebuilt against the September
+export: `dc_residential_relationships.csv.gz` and
+`dc_rentregistry_relationships.csv.gz` are both the 2026-09-01 build over
+July-derived source data, so any claim that this project's data is now uniformly
+September is wrong for this lane. Generated relationship files must stay local,
 gitignored, and uncommitted; only aggregate diagnostics are recorded here.

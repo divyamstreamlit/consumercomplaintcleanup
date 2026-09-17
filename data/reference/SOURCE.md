@@ -7,10 +7,12 @@ evaluated and removed — no address field, never usable for this pipeline.)
 
 `dc_businesses.csv` is a **mix of real and synthetic data**, by entity_id prefix:
 
-- **`B#####` (16,080 rows)** — real data from DC's **Basic Business
+- **`B#####` (17,085 rows)** — real data from DC's **Basic Business
   License (BBL)** registry (opendata.dc.gov, DLCP), built via
-  `scripts/build_reference_from_bbl.py`. Snapshot: 2026-07-22, 268,400 raw
-  records. This is the primary, current source of truth — it licenses per
+  `scripts/build_reference_from_bbl.py`. Current snapshot: 2026-09-16,
+  278,616 raw records, adopted 2026-09-16 (see "September refresh ADOPTED"
+  below). July's 16,080 rows over 268,400 raw records are superseded and
+  kept here only as provenance. This is the primary, current source of truth — it licenses per
   *physical premise*, not per legal entity, so unlike the corporate
   registry it correctly captures real DC storefronts for national chains
   (CVS, Starbucks, Walgreens, Target, Home Depot, 7-Eleven, Google Store,
@@ -19,10 +21,15 @@ evaluated and removed — no address field, never usable for this pipeline.)
   (both retired 2026-07-22 once real BBL equivalents were confirmed).
   Filter/build logic (see script docstring for full detail): `LICENSESTATUS
   = Active`, `LICENSETYPE = Business License` (excludes individual/personal
-  licenses), `LICENSESUBTYPE` excludes `Housing: Residential` /
-  `Housing: Transient` (DC requires a Business License to rent out
-  residential units — ~31K of ~56K raw "Business License" rows are rental
-  licenses, not storefronts). **ROADMAP item 3 tried removing this exclusion
+  licenses), then housing is excluded by `BUSINESSACTIVITY` through the
+  shared rule in `scripts/bbl_activity.py`. DC requires a Business License to
+  rent out residential units, so that rule removes **37,007 of September's
+  70,429 active Business Licences (52.5%)**, plus 8 blank-activity rows
+  quarantined separately and retained in the denominator. July's retired
+  `LICENSESUBTYPE` rule excluded `Housing: Residential` / `Housing: Transient`
+  and removed 36,999 of 68,205 (54.2%); September's export no longer
+  publishes those subtype fields, so the old mechanism is provenance rather
+  than current behaviour. **ROADMAP item 3 tried removing this exclusion
   2026-07-28 and reverted it the same day** — see `ROADMAP.md` and
   `EVAL.md` scoreboard blocks 3/4; the larger, more heterogeneous registry
   it produced degraded WRatio candidate ranking broadly, not just on
