@@ -47,6 +47,12 @@ from src.residential import (
     candidates_to_json,
     is_residential_complaint,
 )
+from src.expired_lane import (
+    EXPIRED_MISS_CONFIDENCE,
+    EXPIRED_REFERENCE_PATH,
+    load_expired_reference,
+    search_expired,
+)
 from src.residential_sources import RESIDENTIAL_SOURCE_PATHS
 from src.residential_sources import build_index as build_residential_index
 from src.residential_sources import sources_version as residential_sources_version
@@ -1517,6 +1523,78 @@ def render_address_leads(latest: dict):
     )
 
 
+@st.cache_resource(show_spinner=False)
+def load_expired_reference_cached(path: str = EXPIRED_REFERENCE_PATH):
+    """Load the expired registry once per session; None when it is not built."""
+    return load_expired_reference(path)
+
+
+def render_expired_lane(latest: dict, key: str = "single"):
+    """Offer a reviewer-triggered search of expired licences.
+
+    Deliberately a button rather than an automatic cascade. Pass one searches
+    active licences and its result stands on its own; widening the search is a
+    decision the reviewer makes and can see they made. Nothing here rewrites the
+    row -- the lane reports, exactly like the residential leads below it.
+
+    Placed between the active-lane evidence and the rental-registry evidence so
+    the screen reads in the order the search widens: trading businesses, then
+    businesses that have closed, then the housing sources.
+    """
+    if str(latest.get("confidence", "")) not in EXPIRED_MISS_CONFIDENCE:
+        return
+    expired_df = load_expired_reference_cached()
+    if expired_df is None:
+        return
+
+    state_key = f"expired_result_{key}"
+    st.markdown(
+        '<div class="field-label">Expired licences</div>', unsafe_allow_html=True
+    )
+    if st.button("Search expired licences", key=f"expired-btn-{key}"):
+        with st.spinner("Searching expired licences…"):
+            st.session_state[state_key] = search_expired(
+                latest.get("entered_business_name", ""),
+                latest.get("entered_address", ""),
+                expired_df,
+            )
+
+    found = st.session_state.get(state_key)
+    if found is None:
+        st.caption(
+            f"{len(expired_df):,} closed or lapsed licences from the same DC export. "
+            "Not searched unless you ask."
+        )
+        return
+
+    if found["name"]:
+        st.markdown(
+            f'<div class="alt-row"><b>{_safe(found["name"])}</b> — '
+            f'{_safe(found["address"] or "")} · {found["confidence"]} '
+            f'(expired licence, capped)</div>',
+            unsafe_allow_html=True,
+        )
+    for sugg in found["suggestions"]:
+        st.markdown(
+            f'<div class="alt-row">{_safe(sugg["name"])} — {_safe(sugg["address"] or "")}'
+            f'<br><span class="muted">{_safe(sugg["reason"] or "")}</span></div>',
+            unsafe_allow_html=True,
+        )
+    for business in found["address_businesses"]:
+        st.markdown(
+            f'<div class="alt-row">{_safe(business)} — expired licence recorded at '
+            f'this address</div>',
+            unsafe_allow_html=True,
+        )
+    if not found["name"] and not found["suggestions"] and not found["address_businesses"]:
+        st.caption("No expired licence matched this name or address either.")
+    else:
+        st.caption(
+            "An expired licence shows a business once traded here, not that it trades "
+            "here now. Confirm before use."
+        )
+
+
 def render_residential_address_leads(latest: dict):
     """Show residential-source parties at this address for a storefront miss.
 
@@ -1753,6 +1831,7 @@ def single_lookup(reference_df):
         render_suggestions(latest)
         render_address_leads(latest)
         render_alternates(latest)
+        render_expired_lane(latest)
         render_residential_address_leads(latest)
 
     if latest["entity_id"]:

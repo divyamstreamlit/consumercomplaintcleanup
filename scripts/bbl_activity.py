@@ -188,11 +188,16 @@ NONHOUSING_ACTIVITIES = frozenset({
     'Varsol Sales',
 })
 
-def classify_activities(activities: pd.Series) -> pd.Series:
-    """Return housing/storefront/quarantine; reject unreviewed nonblank values."""
+def classify_activities(activities: pd.Series, *, strict: bool = True) -> pd.Series:
+    """Return housing/storefront/quarantine; reject unreviewed nonblank values.
+
+    `strict=False` quarantines unreviewed activities instead of raising. Only a
+    probe build sets it: an unreviewed activity must never reach the shipped
+    registry as an unexamined storefront.
+    """
     values = activities.fillna("").str.strip()
     unknown = sorted(set(values) - HOUSING_ACTIVITIES - NONHOUSING_ACTIVITIES - {""})
-    if unknown:
+    if unknown and strict:
         raise ValueError(f"Unclassified BUSINESSACTIVITY values: {unknown}")
     blank = values.eq("")
     if blank.any():
@@ -203,13 +208,35 @@ def classify_activities(activities: pd.Series) -> pd.Series:
     result = pd.Series("storefront", index=values.index)
     result.loc[values.isin(HOUSING_ACTIVITIES)] = "housing"
     result.loc[blank] = "quarantine"
+    if unknown:
+        unreviewed = values.isin(unknown)
+        warnings.warn(
+            f"Quarantined {int(unreviewed.sum())} rows across {len(unknown)} "
+            f"unreviewed BUSINESSACTIVITY values: {unknown[:10]}",
+            UserWarning, stacklevel=2,
+        )
+        result.loc[unreviewed] = "quarantine"
     return result
 
 
-def active_business_lanes(frame: pd.DataFrame) -> pd.Series:
-    """Classify only eligible licences; irrelevant inactive rows cannot block a build."""
-    active = (frame["LICENSESTATUS"].str.strip().eq("Active")
-              & frame["LICENSETYPE"].str.strip().eq("Business License"))
+#: The shipped registry's status filter. Widening it is an experiment, never a
+#: default: ROADMAP item 3 measured the cost on 2026-07-28 and again on
+#: 2026-09-17 (EVAL.md), and accuracy fell monotonically as the registry grew.
+DEFAULT_STATUSES = ("Active",)
+
+
+def active_business_lanes(frame: pd.DataFrame, statuses=DEFAULT_STATUSES) -> pd.Series:
+    """Classify only eligible licences; irrelevant inactive rows cannot block a build.
+
+    `statuses` widens the LICENSESTATUS filter for measurement runs. Callers that
+    pass anything other than DEFAULT_STATUSES are building a probe registry, not
+    the shipped one.
+    """
+    wanted = frozenset(s.strip() for s in statuses)
+    eligible = (frame["LICENSESTATUS"].str.strip().isin(wanted)
+                & frame["LICENSETYPE"].str.strip().eq("Business License"))
     result = pd.Series("ineligible", index=frame.index)
-    result.loc[active] = classify_activities(frame.loc[active, "BUSINESSACTIVITY"])
+    result.loc[eligible] = classify_activities(
+        frame.loc[eligible, "BUSINESSACTIVITY"], strict=(wanted == frozenset(DEFAULT_STATUSES))
+    )
     return result

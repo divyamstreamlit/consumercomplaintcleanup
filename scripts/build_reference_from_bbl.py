@@ -90,7 +90,7 @@ from src.clean_addresses import (
 )
 from src.clean_names import is_generic_token, normalize_name, token_document_frequency
 from src.entity_ids import assign_entity_ids
-from scripts.bbl_activity import active_business_lanes
+from scripts.bbl_activity import DEFAULT_STATUSES, active_business_lanes
 
 REFERENCE_PATH = "data/reference/dc_businesses.csv"
 PROPOSED_PATH = "data/reference/dc_businesses_proposed.csv"
@@ -215,7 +215,7 @@ def parse_premise_address(raw: str):
     return street_line, city, "DC", zip_code
 
 
-def load_bbl_storefronts(path: str) -> pd.DataFrame:
+def load_bbl_storefronts(path: str, *, statuses=DEFAULT_STATUSES) -> pd.DataFrame:
     df = pd.read_csv(path, low_memory=False)
     # Deliberately not filtering on PREMISEINDC: spot-checking found it's
     # wrong for at least some real DC storefronts (the actual Google Store
@@ -224,7 +224,7 @@ def load_bbl_storefronts(path: str) -> pd.DataFrame:
     # state=='DC' check below is a more reliable DC-location filter, since
     # it validates the address text directly rather than trusting a flag
     # confirmed inconsistent on real rows we care about.
-    filtered = df[active_business_lanes(df).eq("storefront")].copy()
+    filtered = df[active_business_lanes(df, statuses).eq("storefront")].copy()
 
     filtered["registered_name"] = filtered["ENTITYTRADENAME"].fillna(filtered["ENTITYNAME"])
     filtered = filtered[filtered["registered_name"].notna()]
@@ -252,9 +252,10 @@ def load_bbl_storefronts(path: str) -> pd.DataFrame:
     return filtered[["registered_name", "address_line1", "city", "state", "zip", "business_type", "_dedupe_key"]]
 
 
-def build_reference(bbl_path: str, *, replace_bbl: bool = False) -> tuple[pd.DataFrame, dict]:
+def build_reference(bbl_path: str, *, replace_bbl: bool = False,
+                    statuses=DEFAULT_STATUSES) -> tuple[pd.DataFrame, dict]:
     current = pd.read_csv(REFERENCE_PATH, dtype={"zip": str})
-    bbl = load_bbl_storefronts(bbl_path)
+    bbl = load_bbl_storefronts(bbl_path, statuses=statuses)
 
     stats = {"bbl_raw_storefronts": len(bbl)}
 
@@ -326,9 +327,29 @@ def main():
     parser.add_argument("--write", action="store_true", help="Overwrite the live reference file")
     parser.add_argument("--replace-bbl", action="store_true",
                         help="Replace the BBL slice from this snapshot instead of adding to it")
+    parser.add_argument("--statuses", default=",".join(DEFAULT_STATUSES),
+                        help="Comma-separated LICENSESTATUS values to admit. Anything other "
+                             "than the default 'Active' builds a probe registry and cannot "
+                             "be written to the live reference file.")
+    parser.add_argument("--output", help="Write the built registry here instead of the "
+                                         "default proposed path. Required with --statuses.")
+    parser.add_argument("--allow-widened-write", action="store_true",
+                        help="Permit --write with a widened --statuses. Owner decision "
+                             "2026-09-17: expired licences are shipped deliberately, at a "
+                             "measured accuracy cost. Never set this to make a build pass.")
     args = parser.parse_args()
 
-    merged, stats = build_reference(args.input, replace_bbl=args.replace_bbl)
+    statuses = tuple(s.strip() for s in args.statuses.split(",") if s.strip())
+    widened = frozenset(statuses) != frozenset(DEFAULT_STATUSES)
+    if widened and args.write and not args.allow_widened_write:
+        parser.error("--write refuses a widened --statuses. A probe registry is a "
+                     "measurement, not the shipped file; pass --output instead, or "
+                     "--allow-widened-write if widening is a deliberate owner decision.")
+    if widened and not args.output and not args.write:
+        parser.error("--statuses requires --output, so a probe never lands on the "
+                     "default proposed path.")
+
+    merged, stats = build_reference(args.input, replace_bbl=args.replace_bbl, statuses=statuses)
 
     print("Build summary:")
     for key, value in stats.items():
@@ -336,7 +357,7 @@ def main():
 
     print_collision_diagnostic(merged)
 
-    out_path = REFERENCE_PATH if args.write else PROPOSED_PATH
+    out_path = args.output or (REFERENCE_PATH if args.write else PROPOSED_PATH)
     merged.to_csv(out_path, index=False)
     print(f"\nWrote {len(merged)} rows to {out_path}")
     if not args.write:
