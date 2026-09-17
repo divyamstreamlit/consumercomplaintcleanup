@@ -708,3 +708,32 @@ authored 2026-09-07, before those fixes, so it under-reports the lane it
 measures. `data/synthetic/tenant_cases_v1.csv` is a protected path and was not
 edited; §7's rewrite of it remains unbuilt and is now below the writeup in
 priority. Recorded in `EVAL.md` row 76.
+
+---
+
+## 13. Revision note — 2026-09-17
+
+Appended per §11, the day of the presentation. The September registry was
+adopted on the 16th (`data/reference/SOURCE.md`, `EVAL.md` rows 93-95), and
+that adoption supersedes three passages here that still describe the July
+build:
+
+- §1's consequence 3 (line 68) and §5's bullet (line 471) both say the demo
+  still uses July data. It now runs on the adopted September registry —
+  19,053 rows, Tier A 200/200 over a 200-row frozen set — and the document
+  to speak from today is `docs/FLUENCY.md`, not this plan.
+- §6's paragraph at lines 524-525 repeats that sentence, then adds "September
+  adoption is blocked by its failing Tier A gate (189/201)." Adoption is no
+  longer blocked; it happened. That paragraph sits in prose after the
+  September housing-exclusion table, not inside the table itself, so it is
+  not covered by the correct-in-place precedent the "Four drifted" note above
+  it set for spoken-verbatim table cells. It is left as written and
+  superseded here instead.
+
+`docs/FLUENCY.md` carries the corrected figures throughout: §4, §6 and §7 now
+agree on the 19,053-row registry and its re-derived funnel — MEASURED
+2026-09-17 against `data/raw/incoming_2026-09-16/DC_Basic_Business_Licenses.csv`,
+and a rebuild from that export is byte-identical to the shipped file (sha256
+`2b6250e0ced28159…`, matching `EVAL.md` row 93). `docs/FLUENCY.md` is the live
+document for the 2pm presentation; this plan remains the dated record of the
+runway that got there.

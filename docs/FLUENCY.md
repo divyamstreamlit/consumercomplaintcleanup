@@ -219,8 +219,8 @@ found by the Head of IT halfway through is a retraction.
 
 **Tenant complaints do not resolve, by construction.** The revised builder uses
 `BUSINESSACTIVITY` to exclude **37,007 housing rows, 52.5% of September's 70,429
-active Business Licences**. The demo still uses the July registry.
-This is a settled scope boundary and not a backlog item: removing
+active Business Licences**. The demo runs on that September registry, adopted
+2026-09-16. This is a settled scope boundary and not a backlog item: removing
 the exclusion was tried on 2026-07-28, degraded matching broadly, was reverted
 the same day, and the item was dropped outright on 2026-08-15. The residential
 lane exists because of this exclusion, and it is lead-only for the same reason.
@@ -377,19 +377,24 @@ and nothing enforces it. No machine-learning stack in the default install.
 copy with columns added.
 
 **Where does the reference list come from?** Public DC government downloads —
-DLCP Basic Business Licences for the 18,048-row storefront registry, and DLCP
+DLCP Basic Business Licences for the 19,053-row storefront registry, and DLCP
 plus the DHCD Rent Registry for the residential lane. Local snapshots, not live
 queries.
 
-**Why does the shipped July registry have 18,048 rows?** Have the funnel
-rather than a hand-wave. MEASURED 2026-09-14: 268,400 raw → 70,788 active →
-68,205 also `Business License` → 31,206 after dropping the 36,999 housing
-licences → 31,054 with a usable name → 20,294 with a DC premise address →
-17,052 unique name-plus-premise → 16,080 after skipping near-duplicates, plus
-1,968 DSLBD rows = **18,048**. Two drops carry the weight and neither is a
-loss: **10,760** premises are outside DC — a DC licence does not mean a DC
-storefront — and **3,242** are renewals or several licences at one store. Only
-**353** rows are lost to unreadable source data.
+**Why does the shipped registry have 19,053 rows?** Have the funnel rather
+than a hand-wave. MEASURED 2026-09-17 against the September export: 278,616
+raw → 75,963 active → 70,429 also `Business License` → 33,414 in the
+storefront lane once `BUSINESSACTIVITY` removes 37,007 housing rows and
+quarantines 8 blank ones → 33,285 with a usable name → 21,780 with a DC
+premise address → 18,148 unique name-plus-premise → 17,085 after skipping
+near-duplicates of an existing DSLBD row, plus 1,968 DSLBD rows = **19,053**.
+Two drops carry the weight and neither is a loss: **11,089** premises are
+outside DC — a DC licence does not mean a DC storefront — and **3,632** are
+renewals or several licences at one store. Only **416** rows are lost to
+unreadable source data (298 zips that don't parse, 116 addresses with too few
+comma-separated parts, 2 placeholder cities). The rebuilt registry this funnel
+describes is byte-identical to the shipped file (sha256 `2b6250e0ced28159…`,
+matching `EVAL.md` row 93).
 
 **Who maintains it after the contract ends?** A fair question and an open one,
 so do not bluff it. The handover surface is real: a governance file, a code

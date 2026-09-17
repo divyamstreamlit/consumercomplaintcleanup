@@ -39,8 +39,9 @@ proof of ownership or common control.
 
 Measured from the 2026-09-16 BBL export using the shared `BUSINESSACTIVITY`
 housing rule. Eight blank-activity rows are quarantined separately and remain
-in the denominator. The shipped registry still uses July data; September
-adoption is blocked by its failing Tier A gate (189/201).
+in the denominator. The shipped registry now runs on that September data
+(19,053 rows, adopted 2026-09-16), and Tier A is 200/200 over a 200-row
+frozen set.
 
 **External contacts.** Default matching makes no third-party lookup. The CLI's
 optional `--use-foursquare` fallback sends an unresolved business name and address
