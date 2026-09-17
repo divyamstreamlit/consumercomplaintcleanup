@@ -173,6 +173,13 @@ NOTE_EXPLANATIONS = {
         "Identified by meaning rather than spelling, then confirmed against "
         "the registry address."
     ),
+    "residential_address_match": (
+        "No business registry match, but the address is on file in the "
+        "DC rental registry under a party name that closely matches what "
+        "was typed. Promoted to MEDIUM on that agreement — the suggested "
+        "name/address come from the rental registry, not the business "
+        "registry, so confirm the party's role before using it."
+    ),
 }
 
 

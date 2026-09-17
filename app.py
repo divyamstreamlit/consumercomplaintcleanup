@@ -37,6 +37,7 @@ from rapidfuzz import fuzz, process
 
 from column_mapping import apply_mapping, missing_required_columns
 from src.clean_names import normalize_name
+from src.config import MEDIUM_SCORE_THRESHOLD
 from src.pipeline import (
     NUM_ALTERNATES,
     process_complaints,
@@ -417,15 +418,36 @@ def residential_index(reference_version: str):
     return build_residential_index(RESIDENTIAL_SOURCE_PATHS)
 
 
+_STOREFRONT_MISS_CONFIDENCE = {"REVIEW", "NO_MATCH"}
+
+# A REVIEW row (not NO_MATCH -- see below) gets bumped to MEDIUM only when the
+# rental-registry address lookup returns a party whose name plausibly matches
+# what was typed, not merely an address that happens to be on file. Reusing
+# MEDIUM_SCORE_THRESHOLD (src/config.py, the same WRatio floor the storefront
+# matcher itself requires for MEDIUM) keeps "strong match" meaning the same
+# thing on both lanes instead of inventing a second bar. NO_MATCH is excluded
+# deliberately: an empty storefront result carries no confidence signal for
+# `classify_row` to have weighed the address against, so a name/address
+# coincidence there is weaker evidence than the same coincidence on a REVIEW
+# row the storefront matcher already found *something* worth surfacing for.
+_RESIDENTIAL_RECLASSIFY_NAME_SCORE = MEDIUM_SCORE_THRESHOLD
+
+
 def attach_residential_evidence(result_df: pd.DataFrame) -> pd.DataFrame:
-    """Attach reviewer-only property leads without changing machine decisions."""
+    """Attach reviewer-only property leads; also promotes a REVIEW storefront
+    row to MEDIUM when the rental registry independently confirms it (see
+    _RESIDENTIAL_RECLASSIFY_NAME_SCORE). Every other row's confidence and
+    suggestion are left exactly as the storefront pipeline set them.
+    """
     out = result_df.copy()
     index = residential_index(residential_reference_version())
     routed = []
     candidate_counts = []
     candidate_payloads = []
     quadrant_alternatives = []
-    for _, row in out.iterrows():
+    address_lead_payloads = []
+    reclassified_flags = []
+    for idx, row in out.iterrows():
         entity_id = row.get("entity_id")
         has_resolved_entity = (
             entity_id is not None
@@ -450,10 +472,50 @@ def attach_residential_evidence(result_df: pd.DataFrame) -> pd.DataFrame:
                 row.get("entered_address", row.get("premise_address", ""))
             )
         quadrant_alternatives.append("; ".join(alternatives))
+
+        # A storefront REVIEW/NO_MATCH still has an address, and the address
+        # alone (mar_id/ssl/street match, in ResidentialIndex.lookup) can hold
+        # a residential-source property even when the entered name carries
+        # none of the eight trigger words `is_residential_complaint` requires
+        # ("The Statesman" names no landlord/tenant/apartment word, but 2020 F
+        # St NW is on file as AVALONBAY COMMUNITIES property). This is
+        # additional context alongside the storefront candidates already
+        # shown, not a replacement lane: `is_residential` above still governs
+        # which lane owns the row's decision (see the residential_routed
+        # branch in single_lookup/render_review_row).
+        confidence = str(row.get("confidence", ""))
+        address_leads: list = []
+        if (
+            not is_residential
+            and not has_resolved_entity
+            and confidence in _STOREFRONT_MISS_CONFIDENCE
+            and index is not None
+        ):
+            address_leads = index.lookup_complaint(row)
+        address_lead_payloads.append(candidates_to_json(address_leads))
+
+        # address_leads is already sorted best-name_score-first (see
+        # ResidentialIndex.lookup); a name_score of None means nothing was
+        # typed to compare, which never clears a numeric threshold.
+        reclassified = False
+        if address_leads and confidence == "REVIEW":
+            top = address_leads[0]
+            if (
+                top.name_score is not None
+                and top.name_score >= _RESIDENTIAL_RECLASSIFY_NAME_SCORE
+            ):
+                out.at[idx, "confidence"] = "MEDIUM"
+                out.at[idx, "suggested_name"] = top.party_name
+                out.at[idx, "suggested_address"] = top.premise_address
+                out.at[idx, "resolution_notes"] = "residential_address_match"
+                reclassified = True
+        reclassified_flags.append(reclassified)
     out["residential_routed"] = routed
     out["residential_candidate_count"] = candidate_counts
     out["residential_candidates"] = candidate_payloads
     out["residential_quadrant_alternatives"] = quadrant_alternatives
+    out["residential_address_leads"] = address_lead_payloads
+    out["residential_reclassified"] = reclassified_flags
     return out
 
 
@@ -1421,6 +1483,55 @@ def render_address_leads(latest: dict):
     )
 
 
+def render_residential_address_leads(latest: dict):
+    """Show residential-source parties at this address for a storefront miss.
+
+    Same treatment as render_address_leads above for the common case: the
+    storefront lane still owns the row's decision (it did not resolve to a
+    landlord/tenant name, so it was never handed to the residential lane),
+    this just surfaces what the address itself holds in the rent registry so
+    the reviewer isn't blind to it. See attach_residential_evidence's
+    address_leads comment for why the entered name can miss this and the
+    address still finds it.
+
+    One exception: when attach_residential_evidence found a top candidate
+    whose name plausibly matched what was typed, it already bumped this row
+    to MEDIUM and swapped in that candidate's name/address as the suggestion
+    (residential_reclassified True). The caption below says so instead of
+    the generic "confirm before use" framing, since here the tool is
+    asserting a match, not just listing what's on file.
+    """
+    try:
+        candidates = candidates_from_json(latest.get("residential_address_leads", ""))
+    except (TypeError, ValueError):
+        candidates = []
+    if not candidates:
+        return
+    reclassified = str(latest.get("residential_reclassified", "")).lower() == "true"
+    st.markdown(
+        '<div class="field-label">Rental registry records at this address</div>',
+        unsafe_allow_html=True,
+    )
+    if reclassified:
+        st.caption(
+            "The top record's name matched closely enough to promote this to "
+            "MEDIUM and suggest it above. The others listed here did not."
+        )
+    else:
+        st.caption(
+            "The entered name didn't route this to the residential lane, but the "
+            "address is on file there. Confirm before use."
+        )
+    for candidate in candidates:
+        role = candidate.party_role.replace("_", " ").title()
+        st.markdown(
+            f'<div class="sugg-row">{_safe(candidate.party_name)} — {_safe(role)}'
+            f'<br>{_safe(candidate.premise_address)}</div>',
+            unsafe_allow_html=True,
+        )
+        st.caption(f"{candidate.source} · record {candidate.source_record_id} · {candidate.evidence_tier}")
+
+
 _CONTACT_FIELD_LABELS = [
     ("registered_agent", "Registered agent"),
     ("business_owner", "Business owner / principal"),
@@ -1608,6 +1719,7 @@ def single_lookup(reference_df):
         render_suggestions(latest)
         render_address_leads(latest)
         render_alternates(latest)
+        render_residential_address_leads(latest)
 
     if latest["entity_id"]:
         matched_row = reference_df[reference_df["entity_id"] == latest["entity_id"]]
