@@ -9,8 +9,11 @@
 # It blocks a push whose working tree does not meet the governed target:
 #
 #     pytest            816 passed, enforced as a FLOOR
-#     Tier A target     201/201  across four suites (45, 45, 21, 90)
-#     current code      201/201  (C122 earned by challenger demotion)
+#     Tier A target     200/200  across four suites (44, 45, 21, 90)
+#     current code      200/200
+#
+# The target was 201/201 across (45, 45, 21, 90) until 2026-09-16, when C028
+# was deleted from eval_dirty_cases_1.csv by owner decision. See EVAL row 95.
 #
 # The pytest count is a floor, not a note. Until 2026-09-04 this hook printed a
 # baseline beside the live count and compared nothing, so a change that deleted
@@ -151,7 +154,7 @@ import subprocess
 import sys
 
 SUITES = [
-    ("data/synthetic/eval_dirty_cases_1.csv", 45),
+    ("data/synthetic/eval_dirty_cases_1.csv", 44),
     ("data/synthetic/eval_dirty_cases_2.csv", 45),
     ("data/synthetic/eval_dirty_cases_3.csv", 21),
     ("data/synthetic/adversarial_cases_codex_3_address_alternates.csv", 90),
@@ -184,16 +187,16 @@ for path, expected in SUITES:
     else:
         print(f"  {flag} {path}  {got}/{n}")
 
-print(f"  Tier A total: {total}/201")
-if failed or total != 201:
+print(f"  Tier A total: {total}/200")
+if failed or total != 200:
     print()
-    print("  BLOCKED -- Tier A does not meet the governed 201/201 target.")
+    print("  BLOCKED -- Tier A does not meet the governed 200/200 target.")
     print("  Rule 4: report which rows changed decision, not just the total.")
     print("  If this change is a deliberate, explained baseline move:")
     print("      OAG_EVAL_BASELINE_MOVED=1 git push ...")
     sys.exit(1)
 SCRIPT
 
-echo "pre-push: gate passed -- $tests (floor $PYTEST_BASELINE), Tier A 201/201."
+echo "pre-push: gate passed -- $tests (floor $PYTEST_BASELINE), Tier A 200/200."
 echo "pre-push: Rule 1 still needs a scoreboard row appended to EVAL.md if this"
 echo "          push carries a build session's work."

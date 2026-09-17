@@ -1,10 +1,10 @@
 # TASK 11 — adopt the 2026-09-16 registry refresh
 
 **Date:** 2026-09-16
-**Status:** adopted. Tier A is **200/201**, a deliberate and explained baseline
-move; one row fails for a cause named in §6 and it is not a code defect.
-Adoption first landed at 198/201; `C306` and `C314` were re-pointed later the
-same day and are recorded in §6a and EVAL row 94.
+**Status:** adopted. Tier A is **200/200** against a frozen set that moved from
+201 rows to 200. Adoption first landed at 198/201; `C306` and `C314` were
+re-pointed later the same day (§6a, EVAL row 94), and `C028` was retired by
+owner decision (§6b, EVAL row 95). No code defect was found at any stage.
 **Predecessor:** `docs/tasks/TASK_11_registry_refresh_2026-09-16.md` implemented
 the five schema repairs and stopped at the adoption gate with the candidate
 scoring 189/201. This record covers the adoption itself.
@@ -18,7 +18,7 @@ scoring 189/201. This record covers the adoption itself.
 | `data/reference/dc_businesses.csv` | 18,048 rows | **19,053** |
 | `data/reference/approved_entity_group_mapping.csv` | 54 rows, 27 canonical | **50 rows, 27 canonical** |
 | pytest | 816 passed | **816 passed** |
-| Tier A | 201/201 | **200/201** (198/201 at adoption; see §6a) |
+| Tier A | 201/201 over 201 rows | **200/200** over 200 rows (198/201 at adoption; see §6a, §6b) |
 
 The registry is reproducible, not transcribed. Rebuilding it with
 
@@ -186,13 +186,52 @@ green while converting three guardrails into tautologies**, which is the opposit
 of their purpose. They are left failing as a visible marker.
 
 **`C028` is reclassified, and this is a finding rather than bookkeeping.** Its
-entered address is the bare street name `Marion Barry Ave SE` with **no house
-number**, and it now reaches MEDIUM in a 53-tenant building. The ablation shows
-its REVIEW came entirely from the competitor's presence — nothing caps confidence
-when an address carries no house number. The label's category,
-`multi_tenant_building_wrong_match`, reads like its author intended that
-principle, but the test only ever exercised it through the neighbour. **Suspected
-missing guard, not test rot.** A `src/` change with its own gate.
+entered address is the bare street name `Marion Barry Ave SE`, with **no house
+number**, and it now reaches MEDIUM. The ablation shows its REVIEW came entirely
+from the competitor's presence. The label's category,
+`multi_tenant_building_wrong_match`, reads like its author intended a wider
+principle, but the test only ever exercised it through the neighbour.
+**Suspected missing guard, not test rot.** A `src/` change with its own gate.
+
+**CORRECTED 2026-09-16 — the mechanism named above is wrong, and the correction
+changes the fix.** The paragraph as first written said "nothing caps confidence
+when an address carries no house number", which invites a house-number cap. That
+cap would be wrong, and a passing row already proves it: `C304` enters `Maketto`
+at `H St NE` — no house number, **884 registry rows on that corridor** — and
+both expects and earns MEDIUM. A blanket cap drags it to REVIEW.
+
+What actually distinguishes the two rows is **whether the name can carry the
+identification once the address stops constraining anything**, and MEASURED
+against the September registry `C028`'s cannot:
+
+| token | doc freq | generic at `GENERIC_TOKEN_MIN_ROWS = 15`? |
+|---|---:|---|
+| `ANACOSTIA` | 22 | yes — also a `DC_NEIGHBORHOOD_WORDS` entry |
+| `MEDICAL` | 60 | yes |
+| `SUPPLY` | 49 | yes |
+| `SUPPLIES` | 11 | no, by four rows |
+| `MAKETTO` (for contrast) | 1 | no |
+
+So `C028`'s entire claim to naming one business rests on `SUPPLIES` sitting four
+below an **absolute** floor that tightens as the registry grows.
+
+Three further measurements, all against the adopted registry, replace the
+figures first recorded here:
+
+- `Marion Barry Ave SE` carries **92** registry rows; `1231 Marion Barry Ave SE`
+  carries **32**. The "53-tenant building" in the original paragraph was a July
+  figure and is superseded.
+- The ranked alternates are `ANACOSTIA` (`Ba9fa2a3093b6`) at `1601 16TH ST SE`
+  and `All N' 1 Medical Supplies & Treasures` at `3938 EAST CAPITOL STREET NE` —
+  **neither on the entered street**. The corridor is not filtering candidates.
+- `FAMILY MEDICAL SUPPLY L.L.C.` (`Bdd6dea243741`) trades at `2447 Marion Barry
+  Ave SE`. The confusable competitor did not leave; it moved from the building
+  level to the corridor level, which is the level the complaint specified.
+
+The guard this row wants is therefore conditional, not blanket: **no house
+number, AND a name whose non-generic residue is thin, AND more than one
+plausible candidate on the corridor.** Any implementation must ablate `C304` and
+the other bare-street rows to show they do not move.
 
 ## 6a. AMENDMENT 2026-09-16 — `C306` and `C314` re-pointed, Tier A 200/201
 
@@ -243,6 +282,36 @@ A therefore stands at **200/201**, and the pre-push gate still requires
 relocate either competitor on any future refresh. That is intended: the failure
 surfaces as a broken precondition rather than a silent pass, which is the whole
 reason Tier A uses real registry ids.
+
+## 6b. AMENDMENT 2026-09-16 — `C028` retired, frozen set is 200 rows
+
+`C028` was deleted from `data/synthetic/eval_dirty_cases_1.csv` by owner
+decision. **§6's correction is the reason it was retired rather than
+re-pointed**: the row's category claimed
+`multi_tenant_building_wrong_match`, but the measurements show it was never
+exercising that principle — its REVIEW came from one neighbouring licence, and
+when that licence expired the row began asserting nothing the code should
+satisfy. Re-pointing it would have required first building the conditional guard
+§6 describes, so the test would have been written to a mechanism that does not
+exist yet.
+
+**What was re-baselined, and where.** The frozen set is the governed artefact,
+so every count that quotes it moved in this one commit:
+
+| file | was | is |
+|---|---|---|
+| `data/synthetic/eval_dirty_cases_1.csv` | 45 rows | 44 rows |
+| `.githooks/pre-push` suite table and target | `(45, 45, 21, 90)`, 201/201 | `(44, 45, 21, 90)`, **200/200** |
+| `tests/test_clean_names.py` Tier A sweep | `assert total == 201` | `assert total == 200` |
+| `docs/FLUENCY.md`, `PLAN_2026-09-11_presentation_runway.md` | "201 labelled rows", 200/201 | "200 labelled rows", **200/200** |
+
+**The finding is not deleted with the row.** The conditional guard §6 describes
+remains open and unbuilt, and nothing in the suite now tests for it. That is the
+cost of the deletion, stated plainly: the corridor case — no house number, a
+name whose non-generic residue is thin, more than one plausible candidate on the
+street — is documented and untested. Whoever builds the guard should write its
+regression row against the mechanism at that point, rather than restoring
+`C028`, which pinned an outcome without pinning a cause.
 
 ## 7. Test fixtures repaired, and one vindication
 

@@ -457,7 +457,10 @@ def test_non_business_name_predicate_has_zero_tier_a_false_positives():
                 row.entered_business_name, registered_names
             ):
                 flagged.append((path, row.entered_business_name))
-    assert total == 201
+    # 201 until 2026-09-16, when C028 was deleted from
+    # eval_dirty_cases_1.csv by owner decision (EVAL row 95). Raise or
+    # lower this only in the same commit that changes the frozen set.
+    assert total == 200
     assert flagged == []
 
 

@@ -26,7 +26,6 @@ C024,"Jackpot Janitorial","Southern Ave SE",,REVIEW,generic_vocabulary_name
 C025,"BIGMO Fitness","14th St NW",D411e137da566,HIGH,partial_address
 C026,"Ballinger Cleaning","Bowen Rd SE",D390adb8799cb,MEDIUM,partial_business_name
 C027,"Black Tie Security","4th St NW",Df3ecd100ee70,HIGH,partial_address
-C028,"Anacostia Medical Supplies","Marion Barry Ave SE",,REVIEW,multi_tenant_building_wrong_match
 C029,"Atlantic Electric","10th St NE",D08c9c3664aed,MEDIUM,generic_vocabulary_name
 C030,"Speedy Tax and Accounting","Georgia Ave NW",,REVIEW,generic_vocabulary_name
 C031,"Crypto Barber","N St NW",B4e55b71d6939,HIGH,partial_business_name
