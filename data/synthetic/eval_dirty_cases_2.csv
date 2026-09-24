@@ -1,20 +1,20 @@
 complaint_id,entered_business_name,entered_address,expected_entity_id,expected_outcome,test_category
-C101,the CVS across from the metro,near 3100 14th St NW,B39908b2ad5ad,HIGH,natural_conversational_reference
+C101,the CVS across from the metro,near 3100 14th St NW,BL400316901054,HIGH,natural_conversational_reference
 C102,that CVS by the zoo,Connecticut Ave NW by Woodley Park,,REVIEW,natural_conversational_reference
 C103,the CVS by Eastern Market,Pennsylvania Ave SE near 7th,,REVIEW,natural_conversational_reference
-C104,that Walgreens off 14th,1325 14th St NW,B6d48b7f6e50c,HIGH,natural_conversational_reference
-C105,the Starbucks near GWU,1000 H St NW,Bfd243913708d,HIGH,natural_conversational_reference
-C106,"love this cvs pharmacy, always clean",3100 14th St NW,B39908b2ad5ad,HIGH,yelp_style_phrase
-C107,my go-to cvs on conn ave,5013 Connecticut Ave NW,Bd2eda04e9525,HIGH,yelp_style_phrase
-C108,grabbed coffee at the starbucks on mass ave,50 Massachusetts Ave NE,Bf3e08ca49b98,HIGH,yelp_style_phrase
-C109,the joe's on 25th is always packed,1101 25th St NW,B304c8dad0426,HIGH,yelp_style_phrase
+C104,that Walgreens off 14th,1325 14th St NW,BL400325809893,HIGH,natural_conversational_reference
+C105,the Starbucks near GWU,1000 H St NW,BL931323000111,HIGH,natural_conversational_reference
+C106,"love this cvs pharmacy, always clean",3100 14th St NW,BL400316901054,HIGH,yelp_style_phrase
+C107,my go-to cvs on conn ave,5013 Connecticut Ave NW,BL70100309,HIGH,yelp_style_phrase
+C108,grabbed coffee at the starbucks on mass ave,50 Massachusetts Ave NE,BL930525000031,HIGH,yelp_style_phrase
+C109,the joe's on 25th is always packed,1101 25th St NW,BL930817000011,HIGH,yelp_style_phrase
 C110,that bakery place on Connecticut,3000 Connecticut Ave NW,,REVIEW,yelp_style_phrase
-C111,CVS Pharamcy,3100 14th St NW,B39908b2ad5ad,HIGH,phonetic_misspelling
-C112,Wallgreens,1325 14th St NW,B6d48b7f6e50c,HIGH,phonetic_misspelling
-C113,Starbcuks Coffee,1801 Connecticut Ave NW,B52e1bf275c90,MEDIUM,keyboard_adjacent_typo
-C114,Whole Foodz Market,1440 P St NW,B12d6a028a06d,HIGH,missing_letter_typo
-C115,Trader Joes,1101 25th St NW,B304c8dad0426,HIGH,missing_apostrophe
-C116,Targett,3100 14th St NW,B446616511d6c,HIGH,doubled_letter
+C111,CVS Pharamcy,3100 14th St NW,BL400316901054,HIGH,phonetic_misspelling
+C112,Wallgreens,1325 14th St NW,BL400325809893,HIGH,phonetic_misspelling
+C113,Starbcuks Coffee,1801 Connecticut Ave NW,BL39304069,MEDIUM,keyboard_adjacent_typo
+C114,Whole Foodz Market,1440 P St NW,BL40006396,HIGH,missing_letter_typo
+C115,Trader Joes,1101 25th St NW,BL930817000011,HIGH,missing_apostrophe
+C116,Targett,3100 14th St NW,BL400322000085,HIGH,doubled_letter
 C117,Home Depit,901 Rhode Island Ave NE,,REVIEW,phonetic_misspelling
 C118,AcqiuCore Consulting LLC,451 15th St NE,D69e7c4e47683,HIGH,transposed_letters
 C119,Iconci Plumbing LLC,1919 11th St NW,Dab405741b05e,HIGH,transposed_letters
@@ -29,17 +29,17 @@ C127,District Electrical Services Inc,New Jersey Ave SE near 11th,Dde16f172c9a7,
 C128,Clean Team Janitorial Service,700 12th Street Northwest,Dd18b3e2edc9e,HIGH,spelled_out_directional
 C129,Precision Truck Repair Inc,1075 Kenilworth Ave NE #201,D1de04b83b78a,HIGH,extra_unit_number
 C130,"Baked by Yael, LLC",3000 Connecticut Avenue NW (near Woodley Park),D60f5255c26b9,HIGH,landmark_plus_address
-C131,CVS on Connecticut,5013 Connecticut Ave NW,Bd2eda04e9525,HIGH,franchise_disambiguated_by_address
+C131,CVS on Connecticut,5013 Connecticut Ave NW,BL70100309,HIGH,franchise_disambiguated_by_address
 C132,Walgreens downtown,14th Wisconsin NW,,REVIEW,bogus_address
 C133,Starbucks near Union Station,Massachusetts Ave NE or H St NE,,REVIEW,franchise_ambiguity
 C134,Whole Foods near GW,P St NW or I St NW,,REVIEW,franchise_ambiguity
 C135,some cvs in dc,DC,,REVIEW,franchise_ambiguity
 C136,💅✨ best place ever ✨💅,,,NO_MATCH,garbage_input
-C137,<div>Starbucks Coffee</div>,<span>1501 Connecticut Ave NW</span>,B52e1bf275c90,HIGH,html_artifact
-C138,ร้านกาแฟ Starbucks,1801 Connecticut Ave NW,B52e1bf275c90,MEDIUM,non_english_characters
-C139,CVS Pharmacy blah blah blah long rant about parking and lines and staff and everything else,3100 14th St NW,B39908b2ad5ad,HIGH,extra_long_text
+C137,<div>Starbucks Coffee</div>,<span>1501 Connecticut Ave NW</span>,BL39304069,HIGH,html_artifact
+C138,ร้านกาแฟ Starbucks,1801 Connecticut Ave NW,BL39304069,MEDIUM,non_english_characters
+C139,CVS Pharmacy blah blah blah long rant about parking and lines and staff and everything else,3100 14th St NW,BL400316901054,HIGH,extra_long_text
 C140,BIGMO gym maybe? idk,near 14th St NW,D411e137da566,MEDIUM,natural_conversational_reference
-C141,Crypto barber dude,N St NW by 6th St,B4e55b71d6939,HIGH,natural_conversational_reference
+C141,Crypto barber dude,N St NW by 6th St,BL400321808192,HIGH,natural_conversational_reference
 C142,that studio up on Fulton,Fulton St NW near reservoir,,REVIEW,natural_conversational_reference
 C143,EL Studio yelp fave,Naylor Ct NW,,REVIEW,yelp_style_phrase
 C144,auto parts place over in ivy city,Florida Ave NE near 12th,D16124ca3cf9c,MEDIUM,natural_conversational_reference

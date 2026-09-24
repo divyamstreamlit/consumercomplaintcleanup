@@ -59,10 +59,15 @@ not availability. Implemented for the business registry in
 **D6. A business licence is keyed on `CUSTOMERNUMBER`.** MEASURED 2026-09-24:
 every July licence number survives into September, while `GLOBALID` and
 `OBJECTID` are regenerated on each publication and share nothing between
-exports. The current `entity_id` hashes name and address, so it changes
-whenever DC reformats either; see "The first live refresh" below for what
-that costs. *Migration is not yet done* and needs the owner decision under
-"Open".
+exports. The old `entity_id` hashed name and address, so it changed
+whenever DC reformatted either; "The first live refresh" below shows what
+that cost. **Implemented 2026-09-24** under an owner decision. A BBL row's ID
+is now `BL` plus the lowest licence number in its dedup group, and that same
+licence supplies the row's displayed name and activity, so a reordered export
+cannot change either. Every label file was re-keyed through a one-to-one
+crosswalk by `scripts/rekey_to_licence_ids.py`; no label changed its meaning.
+On today's live feed, Tier A rises from 182 to 195 of 200, and all 50
+approved-mapping rows resolve.
 
 **D7. Housing stays property-first and separate from the storefront
 registry.** The root is the MAR address ID, then the SSL parcel, then a safe
@@ -160,9 +165,15 @@ the next piece of work.
 
 ## Next, in order
 
-1. **Licence-keyed identity (D6).** Derive `B` IDs from `CUSTOMERNUMBER`, with
-   a crosswalk from old IDs. Re-run the live refresh; the Maketto and mapping
-   failures should disappear without any label changing its meaning.
+1. **Case-blind dedup key, shipped with its mapping cleanup.** The builder's
+   address key keeps case, so `1919 11th ST NW` and `1919 11TH STREET NW`
+   stay two businesses; that split causes the three Iconic Plumbing failures
+   on live data. Upper-casing the key drops 47 more BBL rows as DSLBD
+   duplicates. Of those, 21 are source rows in the approved mapping, whose
+   reviewers had merged by hand what the key missed, and 6 appear in Tier B
+   labels. The fix must therefore retire those mapping rows and re-point
+   those labels in the same change; alone, it scores 192 of 200 because the
+   mapping loader fails closed.
 2. **Reviewer state in SQLite (D3, D9).** Key decisions on input fingerprint,
    complaint ID, and snapshot ID, so a repeated filename or a changed snapshot
    cannot silently reuse old decisions. A corrupt store must fail loudly, not
@@ -176,12 +187,18 @@ the next piece of work.
 
 ## Open: owner decisions
 
-1. **Authorise the ID crosswalk for Tier A labels.** D6 changes every `B` ID.
-   `expected_entity_id` in the protected Tier A files must be rewritten
-   through a mechanical old→new crosswalk that changes no row's meaning. The
-   rules in `AGENTS.md` require an owner decision for any label-file edit.
-2. **Adjudicate four approved-mapping rows** whose businesses changed identity
-   in today's feed: Gold Coast Café & Mart, Enlightened Inc., Mindfinders
-   (suite 550 → 650), and Banneker Communities. D6 prevents most recurrences.
+1. *Resolved 2026-09-24:* the owner authorised the ID crosswalk, and D6
+   shipped with it.
+2. *Resolved 2026-09-24 by D6:* the four approved-mapping rows no longer
+   vanish, because their licence numbers survive the relisting.
 3. **Salesforce object and field names** from the office's admin; see the
    admin questions in the Salesforce walkthrough.
+4. **Can a complaint with no house number earn HIGH?** The labels disagree.
+   `C304` (Maketto, `H St NE`) expects MEDIUM, and its notes call that "the
+   honest cap". Five `partial_address` rows in `eval_dirty_cases_1` expect
+   HIGH on the same evidence. One of them names `14th St NW`, which carries
+   454 registry rows to H Street NE's 241 (street-line count). `C304` passed only while DC listed the business as
+   "MAKETTO, LLC.", which kept the name score below exact. A cap would make
+   `C304` pass and fail the other five; no cap leaves Tier A at 199 of 200.
+   The recommendation is the cap, because HIGH exports without review, but
+   it changes five labels and so is the owner's call.

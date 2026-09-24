@@ -17,9 +17,9 @@ T015,my landlord,4555 MacArthur Blvd NW,,NO_MATCH,multi_unit_condo_candidates_un
 T016,Metro Property Services,2309 Marion Barry Ave SE,,NO_MATCH,routing_boundary_housing_alone_must_not_route,HOUSING,both,not_applicable_router_test
 T017,Metro Property Services,2309 Marion Barry Ave SE,,NO_MATCH,routing_boundary_rental_alone_must_not_route,RENTAL,both,not_applicable_router_test
 T018,Metro Property Services,2309 Marion Barry Ave SE,,NO_MATCH,routing_boundary_rental_housing_must_route,RENTAL HOUSING,both,not_applicable_router_test
-T019,Maketto,1351 H St NE,Bbf450df33cfa,HIGH,storefront_control,,n/a,not_applicable_storefront_control
-T020,Pupatella Pizza,301 Massachusetts Ave NE,B5d69095a278e,HIGH,storefront_control,,n/a,not_applicable_storefront_control
-T021,Starbuck's Coffee,1501 Connecticut Ave NW,B52e1bf275c90,HIGH,storefront_control_typo,,n/a,not_applicable_storefront_control
+T019,Maketto,1351 H St NE,BL930322000018,HIGH,storefront_control,,n/a,not_applicable_storefront_control
+T020,Pupatella Pizza,301 Massachusetts Ave NE,BL931324000180,HIGH,storefront_control,,n/a,not_applicable_storefront_control
+T021,Starbuck's Coffee,1501 Connecticut Ave NW,BL39304069,HIGH,storefront_control_typo,,n/a,not_applicable_storefront_control
 T022,"Klasco, my landlord",427 7th St SE,,NO_MATCH,clean_address_corporate_owner_bbl_only_2,,bbl,correct_useful
 T023,"Eastgate Family, my landlord",5049 Kimi Gray Ct SE,,NO_MATCH,clean_address_corporate_owner_both_sources_2,,both,correct_useful
 T024,my landlord,1430 Howard Rd SE,,NO_MATCH,clean_address_individual_owner_bbl_only_redacted_2,,bbl,correct_useful

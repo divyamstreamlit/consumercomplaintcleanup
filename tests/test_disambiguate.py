@@ -443,7 +443,7 @@ def colocation_df():
             },
             # Same street, different number — must NOT come back for 504.
             {
-                "entity_id": "Bc69362a6a63e",
+                "entity_id": "BL400215000371",
                 "registered_name": "Ford's Theatre Society",
                 "address_line1": "514 10TH ST NW",
                 "city": "Washington", "state": "DC", "zip": 20004,
@@ -859,7 +859,7 @@ def colocated_same_brand_df():
                 "zip": 20003,
             },
             {
-                "entity_id": "B095f2fdd7e0b",
+                "entity_id": "BL400316000130",
                 "registered_name": "GRUBB'S CARE PHARMACY",
                 "address_line1": "326 EAST CAPITOL ST NE",
                 "city": "Washington",
@@ -1027,7 +1027,7 @@ def test_colocated_tie_stays_ambiguous_when_neither_name_leads():
     df = pd.DataFrame(
         [
             {
-                "entity_id": "B9ca3a42c0025",
+                "entity_id": "BL65004728",
                 "registered_name": "BUSBOYS AND POETS-14 & V",
                 "address_line1": "1390 V ST NW",
                 "city": "Washington",
@@ -1055,7 +1055,7 @@ def tied_no_name_lead_df():
     return pd.DataFrame(
         [
             {
-                "entity_id": "B9ca3a42c0025",
+                "entity_id": "BL65004728",
                 "registered_name": "BUSBOYS AND POETS-14 & V",
                 "address_line1": "1390 V ST NW",
                 "city": "Washington",
@@ -1082,7 +1082,7 @@ def test_approved_mapping_resolves_tie_when_no_name_lead(tied_no_name_lead_df):
     # rule unchanged -- MEDIUM, not invented as HIGH (see the companion
     # HIGH-confidence test below for the exact-house-number case).
     mapping = {
-        "B9ca3a42c0025": MappingEntry(canonical_entity_id="B4bc33ba517ab", group_id="GRP-TEST"),
+        "BL65004728": MappingEntry(canonical_entity_id="B4bc33ba517ab", group_id="GRP-TEST"),
         "B4bc33ba517ab": MappingEntry(canonical_entity_id="B4bc33ba517ab", group_id="GRP-TEST"),
     }
     result = disambiguate_by_address(
@@ -1097,7 +1097,7 @@ def test_approved_mapping_resolves_tie_when_no_name_lead(tied_no_name_lead_df):
 
 def test_approved_mapping_resolves_tie_with_house_number_is_high(tied_no_name_lead_df):
     mapping = {
-        "B9ca3a42c0025": MappingEntry(canonical_entity_id="B4bc33ba517ab", group_id="GRP-TEST"),
+        "BL65004728": MappingEntry(canonical_entity_id="B4bc33ba517ab", group_id="GRP-TEST"),
         "B4bc33ba517ab": MappingEntry(canonical_entity_id="B4bc33ba517ab", group_id="GRP-TEST"),
     }
     result = disambiguate_by_address(
@@ -1124,7 +1124,7 @@ def test_approved_mapping_does_not_fire_when_tied_candidates_split_canonical_ids
     # The two tied candidates map to two DIFFERENT canonical ids -- coincidentally
     # tied unrelated approved groups. Not the single-group case this exists for.
     mapping = {
-        "B9ca3a42c0025": MappingEntry(canonical_entity_id="B9ca3a42c0025", group_id="GRP-A"),
+        "BL65004728": MappingEntry(canonical_entity_id="BL65004728", group_id="GRP-A"),
         "B4bc33ba517ab": MappingEntry(canonical_entity_id="B4bc33ba517ab", group_id="GRP-B"),
     }
     result = disambiguate_by_address(
@@ -1156,8 +1156,8 @@ def test_name_lead_tie_break_takes_precedence_over_approved_mapping(colocated_sa
     # approved-mapping check is a last resort, tried only when name-lead
     # already failed to pick exactly one candidate.
     mapping = {
-        "D81f452a5e366": MappingEntry(canonical_entity_id="B095f2fdd7e0b", group_id="GRP-TEST"),
-        "B095f2fdd7e0b": MappingEntry(canonical_entity_id="B095f2fdd7e0b", group_id="GRP-TEST"),
+        "D81f452a5e366": MappingEntry(canonical_entity_id="BL400316000130", group_id="GRP-TEST"),
+        "BL400316000130": MappingEntry(canonical_entity_id="BL400316000130", group_id="GRP-TEST"),
     }
     result = disambiguate_by_address(
         "Grubb's Pharmacy", "326 East Capitol St NE", colocated_same_brand_df, mapping=mapping

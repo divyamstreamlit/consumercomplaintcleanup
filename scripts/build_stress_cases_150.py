@@ -240,12 +240,12 @@ no_match_data = [
 
 for i, (nm, ad, cat) in enumerate(no_match_data, start=131):
     # S132 is not a true negative. "Woodner Apartments Tenant Mgmt" at
-    # 4801 16th St NW is WOODNER APARTMENTS (Bef91ed1ab626, 3636 16TH ST NW):
+    # 4801 16th St NW is WOODNER APARTMENTS (BL50004282, 3636 16TH ST NW):
     # same name, same street, different house number. That is a conflict a human
     # should see, so MEDIUM against that entity -- not NO_MATCH. The assert in
     # add_case will fail loudly if the id ever leaves the registry.
     if f"S{i:03d}" == "S132":
-        add_case("S132", nm, ad, "Bef91ed1ab626", "MEDIUM", "same_street_house_number_conflict")
+        add_case("S132", nm, ad, "BL50004282", "MEDIUM", "same_street_house_number_conflict")
     else:
         add_case(f"S{i:03d}", nm, ad, "", "NO_MATCH", cat)
 

@@ -1,17 +1,17 @@
 complaint_id,entered_business_name,entered_address,expected_entity_id,expected_outcome,test_category
-C001,CVS on 14th street,"3100 14th NW",B39908b2ad5ad,HIGH,franchise_landmark_context
-C002,CVS Connecticut Ave,"5013 Conn Ave NW",Bd2eda04e9525,HIGH,abbreviation
-C003,"CVS by Eastern Market","661 Penn Ave SE",Bfcc0473e7b66,HIGH,nearby_landmark_reference
-C004,"Walgreens downtown","1325 14th St NW",B6d48b7f6e50c,HIGH,typo
-C005,"Walgreens 7th Street","801 7th Street NW",Bc9bc476b5066,HIGH,street_suffix_variation
-C006,"Starbucks Dupont","1501 Connecticut NW",B52e1bf275c90,HIGH,neighborhood_landmark
+C001,CVS on 14th street,"3100 14th NW",BL400316901054,HIGH,franchise_landmark_context
+C002,CVS Connecticut Ave,"5013 Conn Ave NW",BL70100309,HIGH,abbreviation
+C003,"CVS by Eastern Market","661 Penn Ave SE",BL70101483,HIGH,nearby_landmark_reference
+C004,"Walgreens downtown","1325 14th St NW",BL400325809893,HIGH,typo
+C005,"Walgreens 7th Street","801 7th Street NW",BL930813000023,HIGH,street_suffix_variation
+C006,"Starbucks Dupont","1501 Connecticut NW",BL39304069,HIGH,neighborhood_landmark
 C007,"Starbucks at the train station","50 Mass Ave NE",,REVIEW,multi_tenant_building_tie
-C008,"Starbucks on H Street","1000 H St NW",Bfd243913708d,HIGH,partial_address
+C008,"Starbucks on H Street","1000 H St NW",BL931323000111,HIGH,partial_address
 C009,"Whole Foods P Street","1400 block of P St NW",,REVIEW,block_range_address
-C010,"Whole Foods on I street","2200 I St NW",Bcdcf701a0ff7,MEDIUM,approximate_address
-C011,"Safeway Corcoran","Corcoran St NW & 17th",Bef5ef362078f,MEDIUM,intersection_style_address
-C012,"Trader Joes West End","1101 25th NW",B304c8dad0426,HIGH,missing_apostrophe
-C013,"Target on 14th","3100 14th St",B446616511d6c,HIGH,missing_quadrant
+C010,"Whole Foods on I street","2200 I St NW",BL931311003514,MEDIUM,approximate_address
+C011,"Safeway Corcoran","Corcoran St NW & 17th",BL930817000028,MEDIUM,intersection_style_address
+C012,"Trader Joes West End","1101 25th NW",BL930817000011,HIGH,missing_apostrophe
+C013,"Target on 14th","3100 14th St",BL400322000085,HIGH,missing_quadrant
 C014,"Home Depot Rhode Island","Rhode Island Ave NE",,REVIEW,partial_address
 C015,"AH Jordan Plumbing Suite 208A","1818 New York Ave NE #208A",Dd2d45159b864,HIGH,unit_format_variation
 C016,"Iconic Plumbing","1919 11th St",Dab405741b05e,HIGH,missing_quadrant
@@ -28,14 +28,14 @@ C026,"Ballinger Cleaning","Bowen Rd SE",D390adb8799cb,MEDIUM,partial_business_na
 C027,"Black Tie Security","4th St NW",Df3ecd100ee70,HIGH,partial_address
 C029,"Atlantic Electric","10th St NE",D08c9c3664aed,MEDIUM,generic_vocabulary_name
 C030,"Speedy Tax and Accounting","Georgia Ave NW",,REVIEW,generic_vocabulary_name
-C031,"Crypto Barber","N St NW",B4e55b71d6939,HIGH,partial_business_name
+C031,"Crypto Barber","N St NW",BL400321808192,HIGH,partial_business_name
 C032,"bestudio","Fulton St NW",Da11ea87d251a,MEDIUM,partial_business_name
 C033,"District Flora","56th St NE",D8f739d0a0598,MEDIUM,partial_business_name
 C034,"EL Studio","1319 Naylor Ct Northwest",,REVIEW,generic_vocabulary_name
 C035,"Americas Auto","1200 Florida Ave NE",D16124ca3cf9c,MEDIUM,partial_business_name
-C036,"the CVS on Connecticut","5013 Connecticut Ave NW",Bd2eda04e9525,HIGH,franchise_disambiguated_by_address
-C037,"CVS near Eastern Market","661 Pennsylvania Ave SE",Bfcc0473e7b66,HIGH,franchise_disambiguated_by_address
-C038,"Starbucks on Connecticut","1501 Connecticut Ave NW",B52e1bf275c90,HIGH,franchise_disambiguated_by_address
+C036,"the CVS on Connecticut","5013 Connecticut Ave NW",BL70100309,HIGH,franchise_disambiguated_by_address
+C037,"CVS near Eastern Market","661 Pennsylvania Ave SE",BL70101483,HIGH,franchise_disambiguated_by_address
+C038,"Starbucks on Connecticut","1501 Connecticut Ave NW",BL39304069,HIGH,franchise_disambiguated_by_address
 C039,"Whole Foods downtown","either P St or I St",,REVIEW,franchise_ambiguity
 C040,"Walgreens on the west side","Wisconsin or 14th NW",,REVIEW,franchise_ambiguity
 C041,"some grocery store","DC",,NO_MATCH,garbage_input

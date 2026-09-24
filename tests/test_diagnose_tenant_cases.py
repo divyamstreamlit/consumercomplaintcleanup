@@ -115,7 +115,7 @@ def test_q1_bucket_medium_with_entity_id_is_unsafe():
     # Ablation: treating MEDIUM as always-safe (ignoring entity_id) would
     # collapse this into the same bucket as a MEDIUM the pipeline correctly
     # left with no entity_id, hiding exactly the failure mode T015 measures.
-    assert dtc.q1_bucket("MEDIUM", "B4667fdc3711a") == "MEDIUM_with_entity_id (unsafe)"
+    assert dtc.q1_bucket("MEDIUM", "BL921126000001") == "MEDIUM_with_entity_id (unsafe)"
 
 
 def test_q1_bucket_medium_without_entity_id_is_not_reported_as_unsafe():

@@ -27,13 +27,13 @@ def real_doc_freq(real_reference_df):
     return token_document_frequency(real_reference_df)
 
 
-TATTE_ENTITY_ID = "B84ed11084607"  # 1545 Wisconsin Ave NW
+TATTE_ENTITY_ID = "BL931324000201"  # 1545 Wisconsin Ave NW
 # 3601 Wisconsin Ave NW 802. Was Be9dcf4e1d10c until the 2026-09-16 BBL
 # refresh, which rewrote the address as "3601 WISCONSIN AVE NW 802" -- the
 # export dropped the "STE" designator on 853 rows. entity_id hashes
 # address_line1 (src/entity_ids.py), so the same business at the same suite
 # derives a new id. Same company, same premises, same role in these tests.
-MAGIC_MAKER_ENTITY_ID = "B1e0fe880f3b4"
+MAGIC_MAKER_ENTITY_ID = "BL400314900263"
 
 
 def test_exact_overlap_family_includes_tatte_excludes_magic_maker(real_reference_df, real_doc_freq):
@@ -120,7 +120,7 @@ def test_compass_coffee_partial_address_ranks_555_13th_first(
     suggestions = suggest_for_row(
         "Compass Coffee", "13th St NW", real_reference_df, real_doc_freq
     )
-    assert suggestions[0].entity_id == "B576bc6486c72"
+    assert suggestions[0].entity_id == "BL931325000191"
     assert "555 13TH ST" in suggestions[0].address
     assert "street:name_type" in suggestions[0].rank_evidence
     assert "hn:unavailable" in suggestions[0].rank_evidence
@@ -138,8 +138,8 @@ def test_trader_joes_disjunctive_address_ranks_both_named_locations(
     )
 
     assert {suggestion.entity_id for suggestion in suggestions[:2]} == {
-        "B63c2ee098c92",
-        "B9a78ae3635b0",
+        "BL930825000026",
+        "BL930814000016",
     }
     assert all(
         "hn:match|street:name_type" in suggestion.rank_evidence
@@ -164,7 +164,7 @@ def test_c122_address_qualifiers_do_not_hide_the_trader_joes_family(
         real_doc_freq,
     )
 
-    assert suggestions[0].entity_id == "B304c8dad0426"
+    assert suggestions[0].entity_id == "BL930817000011"
     assert all("TRADER" in suggestion.name.upper() for suggestion in suggestions)
 
 
@@ -231,7 +231,7 @@ def test_disjunctive_fragments_preserve_the_whole_address_parse_fallback(
         real_reference_df,
         real_doc_freq,
     )
-    assert suggestions[0].entity_id == "B6d48b7f6e50c"
+    assert suggestions[0].entity_id == "BL400325809893"
     assert "1325 14TH ST NW" in suggestions[0].address
 
 

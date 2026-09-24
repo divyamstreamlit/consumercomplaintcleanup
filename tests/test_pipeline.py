@@ -690,7 +690,7 @@ def _medical_supply_reference_df():
             "zip": 20020,
         },
         {
-            "entity_id": "B2d7acd52f88f",
+            "entity_id": "BL400313900714",
             "registered_name": "Emergency Medical Supply and Training",
             "address_line1": "1231 Marion Barry Ave SE",
             "city": "Washington",
@@ -910,7 +910,7 @@ def tied_no_name_lead_reference_df():
     return pd.DataFrame(
         [
             {
-                "entity_id": "B9ca3a42c0025",
+                "entity_id": "BL65004728",
                 "registered_name": "BUSBOYS AND POETS-14 & V",
                 "address_line1": "1390 V ST NW",
                 "city": "Washington", "state": "DC", "zip": 20009,
@@ -935,11 +935,11 @@ _MAPPING_COLUMNS = [
 def _write_mapping_csv(path, group_id="GRP-TEST"):
     rows = [
         {
-            "source_entity_id": "B9ca3a42c0025",
+            "source_entity_id": "BL65004728",
             "canonical_entity_id": "B4bc33ba517ab",
             "group_id": group_id,
             "standardized_address": "1390 V ST NW, WASHINGTON, DC",
-            "source_entity_ids": "B9ca3a42c0025 | B4bc33ba517ab",
+            "source_entity_ids": "BL65004728 | B4bc33ba517ab",
             "registered_names": "BUSBOYS AND POETS-14 & V | TEACHING FOR CHANGE'S BUSBOYS AND POETS BOOKSTORE",
             "grouping_evidence": "same_storefront",
             "reviewer_notes": "test fixture",
@@ -950,7 +950,7 @@ def _write_mapping_csv(path, group_id="GRP-TEST"):
             "canonical_entity_id": "B4bc33ba517ab",
             "group_id": group_id,
             "standardized_address": "1390 V ST NW, WASHINGTON, DC",
-            "source_entity_ids": "B9ca3a42c0025 | B4bc33ba517ab",
+            "source_entity_ids": "BL65004728 | B4bc33ba517ab",
             "registered_names": "BUSBOYS AND POETS-14 & V | TEACHING FOR CHANGE'S BUSBOYS AND POETS BOOKSTORE",
             "grouping_evidence": "same_storefront",
             "reviewer_notes": "test fixture",
@@ -1018,7 +1018,7 @@ def test_process_complaints_default_mapping_path_resolves_real_cvs_case(registry
         warnings.simplefilter("error", ApprovedMappingLoadWarning)
         result = process_complaints(complaints, reference_df, **registry_indexes).iloc[0]
 
-    assert result["entity_id"] == "Bd2eda04e9525"
+    assert result["entity_id"] == "BL70100309"
     assert result["confidence"] == "HIGH"
     assert result["resolution_notes"] == "approved_entity_group_tie_break:GRP277a8c7a15ae"
 
@@ -1057,7 +1057,7 @@ def test_lowercased_quadrant_resolves_the_same_as_an_uppercased_one(registry_ind
     upper = result[result["complaint_id"] == "C002U"].iloc[0]
     lower = result[result["complaint_id"] == "C002L"].iloc[0]
 
-    assert upper["entity_id"] == "Bd2eda04e9525"
+    assert upper["entity_id"] == "BL70100309"
     assert upper["confidence"] == "HIGH"
     assert lower["entity_id"] == upper["entity_id"]
     assert lower["confidence"] == upper["confidence"]
@@ -1148,7 +1148,7 @@ def test_tatte_vaker_wisconsin_avenue_resolves_via_exact_overlap_tie_break(regis
         ]
     )
     result = process_complaints(complaints, reference_df, **registry_indexes).iloc[0]
-    assert result["entity_id"] == "B84ed11084607"
+    assert result["entity_id"] == "BL931324000201"
     assert result["confidence"] == "MEDIUM"
     assert result["resolution_notes"] == ""
 
@@ -1175,7 +1175,7 @@ def test_tatte_vaker_wisconsin_avenue_clustered_path_no_subcluster_disagreement(
         ]
     )
     result = process_complaints_clustered(complaints, reference_df)
-    assert (result["entity_id"] == "B84ed11084607").all()
+    assert (result["entity_id"] == "BL931324000201").all()
     assert (result["confidence"] == "MEDIUM").all()
     assert not (result["resolution_notes"] == "subcluster_disagreement").any()
 
@@ -1199,7 +1199,7 @@ def test_tatte_vaker_wrong_house_number_never_resolves_to_tatte(registry_indexes
         ]
     )
     result = process_complaints(complaints, reference_df, **registry_indexes).iloc[0]
-    assert result["entity_id"] != "B84ed11084607"
+    assert result["entity_id"] != "BL931324000201"
     assert pd.isna(result["entity_id"]) or result["entity_id"] is None
     assert result["confidence"] == "REVIEW"
 
@@ -1238,16 +1238,16 @@ def test_tatte_vaker_own_exact_house_number_still_resolves_high(registry_indexes
         ]
     )
     result = process_complaints(complaints, reference_df, **registry_indexes).iloc[0]
-    assert result["entity_id"] == "B84ed11084607"
+    assert result["entity_id"] == "BL931324000201"
     assert result["confidence"] == "HIGH"
 
 
 @pytest.mark.parametrize(
     "name,address,expected_entity_id,expected_confidence",
     [
-        ("Wallgreens", "1325 14th St NW", "B6d48b7f6e50c", "HIGH"),
-        ("Targett", "3100 14th St NW", "B446616511d6c", "HIGH"),
-        ("Starbcuks", "1501 Connecticut Ave NW", "B52e1bf275c90", "HIGH"),
+        ("Wallgreens", "1325 14th St NW", "BL400325809893", "HIGH"),
+        ("Targett", "3100 14th St NW", "BL400322000085", "HIGH"),
+        ("Starbcuks", "1501 Connecticut Ave NW", "BL39304069", "HIGH"),
         ("Grubbs Pharmacy", "326 E Capitol St NE", "D81f452a5e366", "HIGH"),
     ],
 )
@@ -1293,9 +1293,9 @@ def test_c122_demotes_wrong_cross_ordinal_assignment_for_exact_challenger(regist
     result = process_complaints(complaints, reference_df, **registry_indexes).iloc[0]
     assert pd.isna(result["entity_id"]) or result["entity_id"] is None
     assert result["confidence"] == "REVIEW"
-    assert result["suggested_entity_id"] == "B251170df4f17"
+    assert result["suggested_entity_id"] == "BL400313900791"
     assert result["resolution_notes"] == "stronger_exact_challenger"
-    assert result["sugg_1_entity_id"] == "B304c8dad0426"
+    assert result["sugg_1_entity_id"] == "BL930817000011"
 
 
 def test_tatte_vaker_wrong_quadrant_stays_review(registry_indexes):
@@ -1315,7 +1315,7 @@ def test_tatte_vaker_wrong_quadrant_stays_review(registry_indexes):
     )
     result = process_complaints(complaints, reference_df, **registry_indexes).iloc[0]
     assert result["confidence"] == "REVIEW"
-    assert result["entity_id"] != "B84ed11084607"
+    assert result["entity_id"] != "BL931324000201"
 
 
 # --- Reviewer suggestions (src/suggestions.py wiring) -----------------------
@@ -1347,7 +1347,7 @@ def test_compass_coffee_review_row_gets_address_aware_branch_without_rebuilding_
     result = process_complaints(complaints, reference_df).iloc[0]
 
     assert result["confidence"] == "REVIEW"
-    assert result["sugg_1_entity_id"] == "B576bc6486c72"
+    assert result["sugg_1_entity_id"] == "BL931325000191"
     assert "555 13TH ST" in result["sugg_1_address"]
 
 
@@ -1366,8 +1366,8 @@ def test_trader_joes_disjunctive_review_row_gets_both_address_aware_branches(reg
     assert pd.isna(result["entity_id"]) or not result["entity_id"]
     assert result["confidence"] == "REVIEW"
     assert {result["sugg_1_entity_id"], result["sugg_2_entity_id"]} == {
-        "B63c2ee098c92",
-        "B9a78ae3635b0",
+        "BL930825000026",
+        "BL930814000016",
     }
 
 
@@ -1416,7 +1416,7 @@ def test_sugg_columns_populated_only_for_review(reference_df, subtenant_referenc
         review_ref, **registry_indexes,
     ).iloc[0]
     assert review["confidence"] == "REVIEW"
-    assert review["sugg_1_entity_id"] == "B84ed11084607"
+    assert review["sugg_1_entity_id"] == "BL931324000201"
 
 
 def test_suggestion_wiring_leaves_automatic_fields_and_legacy_alt_unchanged(reference_df):
@@ -1452,7 +1452,7 @@ def test_tatte_bakery_wisconsin_ave_se_top_suggestion_is_pinned(registry_indexes
 
     assert result["confidence"] == "REVIEW"
     assert pd.isna(result["entity_id"]) or result["entity_id"] is None
-    assert result["sugg_1_entity_id"] == "B84ed11084607"
+    assert result["sugg_1_entity_id"] == "BL931324000201"
     assert result["sugg_1_name"] == "Tatte Bakery & Café"
     assert "1545 WISCONSIN AVE NW" in result["sugg_1_address"]
     assert "direction conflict" in result["sugg_1_reason"]
@@ -1537,7 +1537,7 @@ def test_blank_address_member_isolated_in_unknown_gets_no_address_suggestions():
     assert addressed_row["sub_cluster"] != "UNKNOWN"
     assert blank_row["brand_cluster"] == addressed_row["brand_cluster"]
 
-    assert addressed_row["sugg_1_entity_id"] == "B84ed11084607"
+    assert addressed_row["sugg_1_entity_id"] == "BL931324000201"
     for col in _SUGG_COLS:
         assert pd.isna(blank_row[col]) or blank_row[col] is None
 
@@ -1563,7 +1563,7 @@ def test_addressed_row_resolution_survives_a_blank_sibling_appended_after_it():
     result = process_complaints_clustered(complaints, reference_df)
     addressed_row = result[result["complaint_id"] == "TATTE_ADDR"].iloc[0]
 
-    assert addressed_row["entity_id"] == "B84ed11084607"
+    assert addressed_row["entity_id"] == "BL931324000201"
     assert addressed_row["resolution_notes"] != "subcluster_disagreement"
 
 
@@ -1590,7 +1590,7 @@ def test_addressed_row_resolution_survives_a_blank_sibling_appended_before_it():
     result = process_complaints_clustered(complaints, reference_df)
     addressed_row = result[result["complaint_id"] == "TATTE_ADDR"].iloc[0]
 
-    assert addressed_row["entity_id"] == "B84ed11084607"
+    assert addressed_row["entity_id"] == "BL931324000201"
     assert addressed_row["resolution_notes"] != "subcluster_disagreement"
 
 
@@ -1643,7 +1643,7 @@ def test_member_review_via_subcluster_disagreement_gets_its_own_suggestions(monk
 
     # Computed fresh from the member's own name/address via the real (not
     # mocked) suggest_for_row -- not copied from the fake representative.
-    assert member_row["sugg_1_entity_id"] == "B84ed11084607"
+    assert member_row["sugg_1_entity_id"] == "BL931324000201"
 
 
 def test_aliased_name_produces_identical_suggestions_through_both_paths():
@@ -1987,7 +1987,7 @@ def test_non_business_name_net_preserves_corroborating_address_evidence(registry
     result = process_complaints(complaints, reference_df, **registry_indexes)
 
     assert result.iloc[0]["confidence"] == "HIGH"
-    assert result.iloc[0]["entity_id"] == "Babd1cdacf41c"
+    assert result.iloc[0]["entity_id"] == "BL931314000150"
     assert result.iloc[1]["confidence"] == "REVIEW"
     assert result.iloc[1]["address_registered_businesses"]
 
@@ -2146,7 +2146,7 @@ def test_residential_rental_scope_does_not_reach_a_row_that_resolved(registry_in
     result = process_complaints(complaints, reference_df, **registry_indexes).iloc[0]
 
     assert result["confidence"] == "MEDIUM"
-    assert result["entity_id"] == "Bef91ed1ab626"
+    assert result["entity_id"] == "BL50004282"
 
 
 def test_residential_rental_scope_does_not_override_an_exact_registry_identity(registry_indexes):
@@ -2180,7 +2180,7 @@ def test_residential_rental_scope_does_not_override_an_exact_registry_identity(r
     verbatim = results.iloc[0]
     assert verbatim["confidence"] == "REVIEW"
     assert verbatim["resolution_notes"] == "registry_address_unverifiable"
-    assert verbatim["suggested_entity_id"] == "B561f8b471bad"
+    assert verbatim["suggested_entity_id"] == "BL400326808693"
 
     degraded = results.iloc[1]
     assert degraded["confidence"] == "NO_MATCH"

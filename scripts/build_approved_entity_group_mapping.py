@@ -195,7 +195,7 @@ def validate_approved_rows(approved: list, id_counts: Counter, by_id: dict) -> N
         # scoreboard row 49) and the answer was not "zips are noisy": one cell
         # is wrong. MEASURED on the registry's own corpus -- of the 204 rows on
         # the 200-1500 blocks of Pennsylvania Ave SE, 203 are filed 20003 and
-        # the single exception is `Bfcc0473e7b66`, whose own twin at the
+        # the single exception is `BL70101483`, whose own twin at the
         # identical address is 20003. So the gate is a token gate, not a hard
         # one, and the token means "the reviewer has identified the bad cell",
         # not "either zip might be right".

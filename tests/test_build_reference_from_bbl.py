@@ -13,9 +13,11 @@ against the real registry + BBL export before the fix: final_row_count
 """
 
 import importlib.util
+import zlib
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -35,6 +37,10 @@ def _bbl_row(**overrides):
         "ENTITYTRADENAME": "Some Trade Name",
     }
     row.update(overrides)
+    # Ids are DC licence numbers now (ARCHITECTURE.md D6). Derived from the row's
+    # own name and address so the same fixture row keeps its licence across runs.
+    row.setdefault("CUSTOMERNUMBER", str(zlib.crc32(
+        f"{row['ENTITYTRADENAME']}|{row['PREMISEADDRESS']}".encode())))
     # Activity now drives selection; keep these existing scenarios equivalent.
     row["BUSINESSACTIVITY"] = overrides.get("BUSINESSACTIVITY", {
         "Housing: Residential": "Apartment", "Housing: Transient": "Hotel",
@@ -357,3 +363,31 @@ def test_explicit_refresh_replaces_b_rows_and_preserves_other_sources(tmp_path, 
     built.to_csv(reference_path, index=False)
     rebuilt, _ = bbl_builder.build_reference(str(bbl_path), replace_bbl=True)
     pd.testing.assert_frame_equal(built, rebuilt)
+
+
+def test_the_lowest_licence_names_the_group_whatever_the_file_order(tmp_path, monkeypatch):
+    """D6: two licences for one premises collapse to one row, keyed and named
+    by the lower licence number. The publisher reorders rows between refreshes
+    (Maketto's two licences swapped overnight), so file order must not decide."""
+    restaurant = _bbl_row(CUSTOMERNUMBER="930322000018", ENTITYTRADENAME="MAKETTO, LLC.",
+                          PREMISEADDRESS="1351 H ST NE, Washington, DC, 20002")
+    caterer = _bbl_row(CUSTOMERNUMBER="930322000200", ENTITYTRADENAME="Maketto",
+                       PREMISEADDRESS="1351 H ST NE, Washington, DC, 20002")
+    reference_path = _write_reference(tmp_path / "reference.csv", [])
+    monkeypatch.setattr(bbl_builder, "REFERENCE_PATH", str(reference_path))
+
+    built = []
+    for order in ([restaurant, caterer], [caterer, restaurant]):
+        merged, _ = bbl_builder.build_reference(str(_write_csv(tmp_path / "bbl.csv", order)))
+        built.append(merged[["entity_id", "registered_name"]].values.tolist())
+
+    assert built[0] == built[1] == [["BL930322000018", "MAKETTO, LLC."]]
+
+
+def test_a_bbl_export_without_licence_numbers_is_refused(tmp_path, monkeypatch):
+    row = _bbl_row()
+    del row["CUSTOMERNUMBER"]
+    reference_path = _write_reference(tmp_path / "reference.csv", [])
+    monkeypatch.setattr(bbl_builder, "REFERENCE_PATH", str(reference_path))
+    with pytest.raises(ValueError, match="CUSTOMERNUMBER"):
+        bbl_builder.build_reference(str(_write_csv(tmp_path / "bbl.csv", [row])))

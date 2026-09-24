@@ -31,7 +31,7 @@ for Maketto/Pupatella/Starbucks Coffee Company. None of those ids exist in the
 *current* `data/reference/dc_businesses.csv` — the registry's `entity_id`
 values are regenerated on rebuild and are not stable across it. The three
 storefront-control rows below (T019-T021) use the ids actually present today
-(`Bbf450df33cfa`, `B5d69095a278e`, `B52e1bf275c90`, confirmed by `grep` against
+(`BL930322000018`, `BL931324000180`, `BL39304069`, confirmed by `grep` against
 the live file), not the spec's stale table. This is exactly the mistake
 `EVAL_CSV_SPEC.md` itself warns against; flagged here rather than silently
 fixed elsewhere, since the spec file is untouched.

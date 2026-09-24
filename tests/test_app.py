@@ -758,7 +758,7 @@ def test_teaching_an_alias_busts_the_run_pipeline_cache(tmp_path, monkeypatch):
         aliases.install_reviewer_aliases(store.as_table())
         after = app.run_pipeline(payload, "cache_probe.csv", "", store.fingerprint())
 
-        assert after.iloc[0]["entity_id"] == "B226d2b0b3798"
+        assert after.iloc[0]["entity_id"] == "BL931319000125"
     finally:
         aliases.clear_reviewer_aliases()
 

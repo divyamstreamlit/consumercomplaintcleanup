@@ -165,6 +165,12 @@ def test_is_intersection_address_true_cases():
         "corner of M and 33rd NW",
         "H St NE between 8th and 9th",
         "Pennsylvania Ave SE at 3rd",
+        # Two streets joined by "and"/"&" with no house number. Corcoran was
+        # pinned False until 2026-09-24, although Tier A labels it
+        # intersection_style_address (C011); "H and 14th NE" is C610.
+        "Corcoran St NW & 17th",
+        "H and 14th NE",
+        "14th & U St NW",
     ):
         assert is_intersection_address(addr) is True, addr
 
@@ -178,7 +184,8 @@ def test_is_intersection_address_false_cases():
         "Montana Ave NE",
         "N St NW by 6th St",
         "1403 14th St NW",
-        "Corcoran St NW & 17th",
+        "1351 H St and 14th",
+        "Suite 200 and 300",
     ):
         assert is_intersection_address(addr) is False, addr
 

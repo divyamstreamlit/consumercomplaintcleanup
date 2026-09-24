@@ -61,6 +61,40 @@ def content_entity_id(prefix: str, registered_name: str, address_line1: str) -> 
     return f"{prefix}{digest[:_DIGITS]}"
 
 
+#: Prefix for BBL rows keyed on DC's licence number. Starts with "B" so every
+#: `startswith("B")` source test still holds; "L" is not a hex digit, so a
+#: licence id is never mistaken for a legacy content hash.
+LICENCE_PREFIX = "BL"
+
+
+def licence_entity_ids(df, licence_column: str = "CUSTOMERNUMBER",
+                       tiebreak_column: str = "_dedupe_key") -> list[str]:
+    """`BL<licence number>` for every row of `df`.
+
+    Owner decision 2026-09-24 (ARCHITECTURE.md D6). The content hash above
+    re-keyed a business whenever DC relisted its name or reformatted its
+    address: the first live refresh re-keyed Maketto at 1351 H ST NE overnight
+    and broke eight Tier A rows without the tool's answer changing. DC's
+    `CUSTOMERNUMBER` does not move: all 263,148 July numbers survive into
+    September. The builder picks each row's licence as the lowest number in
+    its dedup group, so the id changes only when that licence itself leaves
+    the active set.
+
+    Two rows sharing a licence (one licence listed at two premises) keep
+    distinct ids: ordered by `tiebreak_column`, the first takes the plain id
+    and later ones get `-2`, `-3`. Never merged here.
+    """
+    bases = [f"{LICENCE_PREFIX}{str(value).strip()}" for value in df[licence_column]]
+    order = sorted(range(len(bases)), key=lambda i: (bases[i], str(df[tiebreak_column].iloc[i]), i))
+    seen: dict[str, int] = {}
+    ids = [""] * len(bases)
+    for i in order:
+        n = seen.get(bases[i], 0) + 1
+        seen[bases[i]] = n
+        ids[i] = bases[i] if n == 1 else f"{bases[i]}-{n}"
+    return ids
+
+
 def assign_entity_ids(df, prefix: str) -> list[str]:
     """Content-derived ids for every row of `df`, collisions broken by content.
 

@@ -46,7 +46,7 @@ from src.suggestions import BranchSuggestion
 REFERENCE = pd.DataFrame(
     [
         {
-            "entity_id": "B79310e3bcd3c",
+            "entity_id": "BL400325810469",
             "registered_name": "Compass Coffee",
             "address_line1": "555 13TH ST NW",
             "city": "Washington",
@@ -54,7 +54,7 @@ REFERENCE = pd.DataFrame(
             "zip": "20004",
         },
         {
-            "entity_id": "B51074d7ac139",
+            "entity_id": "BL400319805936",
             "registered_name": "Compass Coffee",
             "address_line1": "1535 7TH ST NW",
             "city": "Washington",
@@ -70,7 +70,7 @@ REFERENCE = pd.DataFrame(
             "zip": "20004",
         },
         {
-            "entity_id": "Bbf450df33cfa",
+            "entity_id": "BL930322000018",
             "registered_name": "Maketto, LLC.",
             "address_line1": "1351 H ST NE",
             "city": "Washington",
@@ -78,7 +78,7 @@ REFERENCE = pd.DataFrame(
             "zip": "20002",
         },
         {
-            "entity_id": "B3642fb4c7f35",
+            "entity_id": "BL930526000065",
             "registered_name": "M",
             "address_line1": "2210 BLADENSBURG RD NE",
             "city": "Washington",
@@ -86,7 +86,7 @@ REFERENCE = pd.DataFrame(
             "zip": "20018",
         },
         {
-            "entity_id": "B66d2b6f921a7",
+            "entity_id": "BL930122000007",
             "registered_name": "Georgetown Cupcake LLC",
             "address_line1": "3301 M ST NW",
             "city": "Washington",
@@ -153,12 +153,12 @@ def make_suggestion_slot(n, entity_id, name, address, reason, rank_evidence="bra
 
 
 def test_high_confidence_row_never_reaches_the_queue():
-    row = make_row(entity_id="B79310e3bcd3c", confidence="HIGH")
+    row = make_row(entity_id="BL400325810469", confidence="HIGH")
     assert classify_row(row) == BUCKET_AUTO
 
 
 def test_medium_confidence_row_is_a_quick_check():
-    row = make_row(entity_id="B79310e3bcd3c", confidence="MEDIUM")
+    row = make_row(entity_id="BL400325810469", confidence="MEDIUM")
     assert classify_row(row) == BUCKET_VERIFY
 
 
@@ -169,13 +169,13 @@ def test_withheld_match_becomes_a_confirm_decision():
     pipeline had already made, so the row arrives with both an answer and a
     stated objection — a yes/no rather than a search.
     """
-    row = make_row(suggested_entity_id="B79310e3bcd3c", resolution_notes="suffix_conflict")
+    row = make_row(suggested_entity_id="BL400325810469", resolution_notes="suffix_conflict")
     assert classify_row(row) == BUCKET_CONFIRM
 
 
 def test_strong_alternates_become_a_choose_decision():
     row = make_row(
-        alt_name_2="Compass Coffee", alt_entity_id_2="B51074d7ac139", alt_score_2=95.0,
+        alt_name_2="Compass Coffee", alt_entity_id_2="BL400319805936", alt_score_2=95.0,
         alt_address_2="1535 7TH ST NW",
     )
     assert classify_row(row) == BUCKET_CHOOSE
@@ -191,7 +191,7 @@ def test_no_match_alternates_remain_diagnostics_not_choices():
     """
     alternate = {
         "alt_name_2": "Compass Coffee",
-        "alt_entity_id_2": "B51074d7ac139",
+        "alt_entity_id_2": "BL400319805936",
         "alt_score_2": 95.0,
         "alt_address_2": "1535 7TH ST NW",
     }
@@ -207,7 +207,7 @@ def test_weak_alternates_are_not_offered_as_candidates():
     plausible-looking wrong pick on legal case data.
     """
     row = make_row(
-        alt_name_2="Street Work LLC", alt_entity_id_2="B7307c5c50eeb", alt_score_2=44.0
+        alt_name_2="Street Work LLC", alt_entity_id_2="BL400323001608", alt_score_2=44.0
     )
     assert named_alternates(row) == []
     assert classify_row(row) == BUCKET_SEARCH
@@ -237,7 +237,7 @@ def test_alternates_sharing_no_words_at_all_are_not_offered():
     row = make_row(
         entered_business_name="Maketto",
         alt_name_2="M",
-        alt_entity_id_2="B3642fb4c7f35",
+        alt_entity_id_2="BL930526000065",
         alt_score_2=86.0,
     )
     assert named_alternates(row, CONTEXT) == []
@@ -247,17 +247,17 @@ def test_a_genuine_alternate_survives_the_evidence_filter():
     row = make_row(
         entered_business_name="Compass Coffee",
         alt_name_2="Compass Coffee",
-        alt_entity_id_2="B51074d7ac139",
+        alt_entity_id_2="BL400319805936",
         alt_score_2=95.0,
     )
-    assert [c.entity_id for c in named_alternates(row, CONTEXT)] == ["B51074d7ac139"]
+    assert [c.entity_id for c in named_alternates(row, CONTEXT)] == ["BL400319805936"]
 
 
 def test_a_row_whose_only_alternates_are_junk_routes_to_manual_search():
     row = make_row(
         entered_business_name="Maketto",
         alt_name_2="M",
-        alt_entity_id_2="B3642fb4c7f35",
+        alt_entity_id_2="BL930526000065",
         alt_score_2=86.0,
     )
     assert classify_row(row) == BUCKET_CHOOSE           # without the registry
@@ -358,25 +358,25 @@ def test_nan_columns_are_treated_as_empty():
 
 
 def test_parse_address_leads_splits_name_and_id():
-    leads = parse_address_leads("Lincoln House Restaurant [Bd39cb9667ce8]; Compass Coffee [B79310e3bcd3c]")
-    assert leads == [("Lincoln House Restaurant", "Bd39cb9667ce8"), ("Compass Coffee", "B79310e3bcd3c")]
+    leads = parse_address_leads("Lincoln House Restaurant [Bd39cb9667ce8]; Compass Coffee [BL400325810469]")
+    assert leads == [("Lincoln House Restaurant", "Bd39cb9667ce8"), ("Compass Coffee", "BL400325810469")]
 
 
 def test_parse_address_leads_drops_the_truncation_marker():
     """The pipeline appends "(+N more)" for busy office towers; it names no
     entity, so it must not become a selectable candidate."""
-    leads = parse_address_leads("Compass Coffee [B79310e3bcd3c]; (+4 more)")
-    assert leads == [("Compass Coffee", "B79310e3bcd3c")]
+    leads = parse_address_leads("Compass Coffee [BL400325810469]; (+4 more)")
+    assert leads == [("Compass Coffee", "BL400325810469")]
 
 
 def test_candidates_put_the_withheld_match_first():
     row = make_row(
-        suggested_entity_id="B79310e3bcd3c",
+        suggested_entity_id="BL400325810469",
         resolution_notes="suffix_conflict",
-        alt_name_2="Compass Coffee", alt_entity_id_2="B51074d7ac139", alt_score_2=95.0,
+        alt_name_2="Compass Coffee", alt_entity_id_2="BL400319805936", alt_score_2=95.0,
     )
     candidates = candidates_for_row(row, REFERENCE)
-    assert candidates[0].entity_id == "B79310e3bcd3c"
+    assert candidates[0].entity_id == "BL400325810469"
     assert candidates[0].source == "withheld"
     assert candidates[0].address == "555 13TH ST NW"
 
@@ -392,7 +392,7 @@ def test_candidates_are_deduplicated_by_entity_keeping_the_stronger_reason():
 
 
 def test_candidate_names_come_from_the_registry_not_the_complaint():
-    row = make_row(suggested_entity_id="B79310e3bcd3c", suggested_name="COMPASS COFEE")
+    row = make_row(suggested_entity_id="BL400325810469", suggested_name="COMPASS COFEE")
     assert candidates_for_row(row, REFERENCE)[0].name == "Compass Coffee"
 
 
@@ -412,9 +412,9 @@ def test_queue_is_ordered_cheapest_decision_first_and_excludes_auto_rows():
     df = pd.DataFrame(
         [
             make_row(complaint_id="C1", confidence="NO_MATCH"),
-            make_row(complaint_id="C2", entity_id="B79310e3bcd3c", confidence="HIGH"),
-            make_row(complaint_id="C3", suggested_entity_id="B79310e3bcd3c"),
-            make_row(complaint_id="C4", entity_id="B79310e3bcd3c", confidence="MEDIUM"),
+            make_row(complaint_id="C2", entity_id="BL400325810469", confidence="HIGH"),
+            make_row(complaint_id="C3", suggested_entity_id="BL400325810469"),
+            make_row(complaint_id="C4", entity_id="BL400325810469", confidence="MEDIUM"),
         ]
     )
     queue = queue_frame(add_review_columns(df))
@@ -424,8 +424,8 @@ def test_queue_is_ordered_cheapest_decision_first_and_excludes_auto_rows():
 def test_queue_keeps_file_order_within_a_bucket():
     df = pd.DataFrame(
         [
-            make_row(complaint_id="C1", suggested_entity_id="B79310e3bcd3c"),
-            make_row(complaint_id="C2", suggested_entity_id="B51074d7ac139"),
+            make_row(complaint_id="C1", suggested_entity_id="BL400325810469"),
+            make_row(complaint_id="C2", suggested_entity_id="BL400319805936"),
         ]
     )
     assert list(queue_frame(add_review_columns(df))["complaint_id"]) == ["C1", "C2"]
@@ -446,8 +446,8 @@ def test_lead_coverage_counts_only_rows_arriving_with_something_to_go_on():
     handle, how many come with a concrete candidate rather than a blank."""
     df = pd.DataFrame(
         [
-            make_row(complaint_id="C1", entity_id="B79310e3bcd3c", confidence="HIGH"),
-            make_row(complaint_id="C2", suggested_entity_id="B79310e3bcd3c"),
+            make_row(complaint_id="C1", entity_id="BL400325810469", confidence="HIGH"),
+            make_row(complaint_id="C2", suggested_entity_id="BL400325810469"),
             make_row(complaint_id="C3", confidence="REVIEW"),
         ]
     )
@@ -459,7 +459,7 @@ def test_lead_coverage_counts_only_rows_arriving_with_something_to_go_on():
 
 
 def test_lead_coverage_is_one_when_nothing_needs_review():
-    df = pd.DataFrame([make_row(entity_id="B79310e3bcd3c", confidence="HIGH")])
+    df = pd.DataFrame([make_row(entity_id="BL400325810469", confidence="HIGH")])
     assert queue_metrics(add_review_columns(df))["lead_coverage"] == 1.0
 
 
@@ -472,11 +472,11 @@ def test_decisions_survive_a_reload(tmp_path):
     """A review pass over a real export is not one sitting."""
     path = str(tmp_path / "decisions.json")
     store = DecisionStore(path)
-    store.record(Decision(row_key="C1", action=ACTION_ACCEPT, entity_id="B79310e3bcd3c", name="Compass Coffee"))
+    store.record(Decision(row_key="C1", action=ACTION_ACCEPT, entity_id="BL400325810469", name="Compass Coffee"))
 
     reloaded = DecisionStore(path)
     assert len(reloaded) == 1
-    assert reloaded.get("C1").entity_id == "B79310e3bcd3c"
+    assert reloaded.get("C1").entity_id == "BL400325810469"
     assert reloaded.get("C1").action == ACTION_ACCEPT
 
 
@@ -492,7 +492,7 @@ def test_a_corrupt_store_does_not_block_review(tmp_path):
 def test_undo_removes_a_decision(tmp_path):
     path = str(tmp_path / "decisions.json")
     store = DecisionStore(path)
-    store.record(Decision(row_key="C1", action=ACTION_ACCEPT, entity_id="B79310e3bcd3c"))
+    store.record(Decision(row_key="C1", action=ACTION_ACCEPT, entity_id="BL400325810469"))
     store.clear("C1")
     assert DecisionStore(path).get("C1") is None
 
@@ -508,7 +508,7 @@ def test_unreviewed_rows_keep_the_tools_answer_and_are_labelled(tmp_path):
     df = add_review_columns(
         pd.DataFrame(
             [
-                make_row(complaint_id="C1", entity_id="B79310e3bcd3c", confidence="HIGH"),
+                make_row(complaint_id="C1", entity_id="BL400325810469", confidence="HIGH"),
                 make_row(complaint_id="C2", confidence="REVIEW"),
             ]
         )
@@ -516,7 +516,7 @@ def test_unreviewed_rows_keep_the_tools_answer_and_are_labelled(tmp_path):
     store = DecisionStore(str(tmp_path / "d.json"))
     exported = apply_decisions(df, store, REFERENCE)
     assert list(exported["review_status"]) == ["auto", "pending"]
-    assert exported.loc[0, "final_entity_id"] == "B79310e3bcd3c"
+    assert exported.loc[0, "final_entity_id"] == "BL400325810469"
     assert exported.loc[1, "final_entity_id"] == ""
 
 
@@ -526,27 +526,27 @@ def test_unreviewed_medium_rows_export_pending_not_auto(tmp_path):
     unfinished queue reads as confirmed output. The proposal is still visible
     in the pipeline's own entity_id column."""
     df = add_review_columns(
-        pd.DataFrame([make_row(complaint_id="C1", entity_id="B79310e3bcd3c", confidence="MEDIUM")])
+        pd.DataFrame([make_row(complaint_id="C1", entity_id="BL400325810469", confidence="MEDIUM")])
     )
     store = DecisionStore(str(tmp_path / "d.json"))
     exported = apply_decisions(df, store, REFERENCE)
     assert exported.loc[0, "review_bucket"] == "verify"
     assert exported.loc[0, "review_status"] == "pending"
     assert exported.loc[0, "final_entity_id"] == ""
-    assert exported.loc[0, "entity_id"] == "B79310e3bcd3c"
+    assert exported.loc[0, "entity_id"] == "BL400325810469"
 
 
 def test_a_reviewer_decision_overrides_the_tools_answer(tmp_path):
-    df = add_review_columns(pd.DataFrame([make_row(complaint_id="C1", suggested_entity_id="B79310e3bcd3c")]))
+    df = add_review_columns(pd.DataFrame([make_row(complaint_id="C1", suggested_entity_id="BL400325810469")]))
     store = DecisionStore(str(tmp_path / "d.json"))
     store.record(
         Decision(
-            row_key="C1", action=ACTION_ACCEPT, entity_id="B51074d7ac139",
+            row_key="C1", action=ACTION_ACCEPT, entity_id="BL400319805936",
             name="Compass Coffee", address="1535 7TH ST NW", reviewer="dsharma",
         )
     )
     exported = apply_decisions(df, store, REFERENCE)
-    assert exported.loc[0, "final_entity_id"] == "B51074d7ac139"
+    assert exported.loc[0, "final_entity_id"] == "BL400319805936"
     assert exported.loc[0, "final_address"] == "1535 7TH ST NW"
     assert exported.loc[0, "reviewed_by"] == "dsharma"
 
@@ -573,14 +573,14 @@ def test_progress_counts_only_queued_rows(tmp_path):
     df = add_review_columns(
         pd.DataFrame(
             [
-                make_row(complaint_id="C1", entity_id="B79310e3bcd3c", confidence="HIGH"),
-                make_row(complaint_id="C2", suggested_entity_id="B79310e3bcd3c"),
+                make_row(complaint_id="C1", entity_id="BL400325810469", confidence="HIGH"),
+                make_row(complaint_id="C2", suggested_entity_id="BL400325810469"),
             ]
         )
     )
     store = DecisionStore(str(tmp_path / "d.json"))
     assert progress(df, store) == (0, 1)
-    store.record(Decision(row_key="C2", action=ACTION_ACCEPT, entity_id="B79310e3bcd3c"))
+    store.record(Decision(row_key="C2", action=ACTION_ACCEPT, entity_id="BL400325810469"))
     assert progress(df, store) == (1, 1)
 
 
@@ -597,7 +597,7 @@ def test_progress_counts_only_queued_rows(tmp_path):
 def test_machine_verdicts_are_explained_without_jargon(note):
     """A reviewer who can't tell why a row was held back can only
     rubber-stamp it, which defeats the point of the queue."""
-    explanation = explain_row(make_row(suggested_entity_id="B79310e3bcd3c", resolution_notes=note))
+    explanation = explain_row(make_row(suggested_entity_id="BL400325810469", resolution_notes=note))
     assert note not in explanation
     assert "_" not in explanation
     assert len(explanation) > 40
@@ -608,8 +608,8 @@ def test_every_bucket_has_an_explanation():
         make_row(confidence="REVIEW"),
         make_row(confidence="NO_MATCH"),
         make_row(address_registered_businesses="Lincoln House Restaurant [Bd39cb9667ce8]"),
-        make_row(alt_name_2="Compass Coffee", alt_entity_id_2="B51074d7ac139", alt_score_2=95.0),
-        make_row(entity_id="B79310e3bcd3c", confidence="MEDIUM"),
+        make_row(alt_name_2="Compass Coffee", alt_entity_id_2="BL400319805936", alt_score_2=95.0),
+        make_row(entity_id="BL400325810469", confidence="MEDIUM"),
     ):
         assert explain_row(row).strip()
 
@@ -645,11 +645,11 @@ def test_decision_store_survives_an_unknown_field(tmp_path):
     lose a half-finished review pass."""
     path = tmp_path / "s.json"
     path.write_text(json.dumps({
-        "C1": {"row_key": "C1", "action": ACTION_ACCEPT, "entity_id": "B79310e3bcd3c",
+        "C1": {"row_key": "C1", "action": ACTION_ACCEPT, "entity_id": "BL400325810469",
                "field_from_another_build": "x"},
     }))
     store = DecisionStore(str(path))
-    assert store.get("C1").entity_id == "B79310e3bcd3c"
+    assert store.get("C1").entity_id == "BL400325810469"
 
 
 @pytest.mark.parametrize("payload", ['{"C1": "not-a-dict"}', '["a", "b"]', "{ not json",
@@ -664,16 +664,16 @@ def test_resolved_row_never_offers_the_entity_a_guardrail_rejected():
     """An enhancement pass that resolves a vetoed row supersedes the veto. If
     the rejected entity survived in suggested_entity_id it would be offered
     above the real match, pre-selected, one click from being accepted."""
-    row = make_row(entity_id="B51074d7ac139", suggested_entity_id="B79310e3bcd3c",
+    row = make_row(entity_id="BL400319805936", suggested_entity_id="BL400325810469",
                    confidence="MEDIUM", resolution_notes="embedding")
     first = candidates_for_row(row, REFERENCE)[0]
     assert first.source == "withheld", "guard the assumption this test protects"
 
     # What the pipeline must actually produce: no stale veto on a resolved row.
-    resolved = make_row(entity_id="B51074d7ac139", suggested_entity_id="",
+    resolved = make_row(entity_id="BL400319805936", suggested_entity_id="",
                         confidence="MEDIUM", resolution_notes="embedding")
     candidates = candidates_for_row(resolved, REFERENCE)
-    assert candidates[0].entity_id == "B51074d7ac139"
+    assert candidates[0].entity_id == "BL400319805936"
     assert all(c.source != "withheld" for c in candidates)
 
 
@@ -701,7 +701,7 @@ def test_branch_suggestions_empty_for_high_and_medium_confidence():
     gate must hold even if something calls branch_suggestions directly."""
     for confidence in ("HIGH", "MEDIUM"):
         row = make_row(
-            entity_id="B79310e3bcd3c",
+            entity_id="BL400325810469",
             confidence=confidence,
             **make_suggestion_slot(1, "B1", "Branch One", "100 A ST NW", "exact brand"),
         )
@@ -723,7 +723,7 @@ def test_branch_suggestions_empty_once_the_row_is_resolved():
     show suggestions here if confidence lagged; gating on confidence alone
     would show them here since it's still REVIEW. Both must be checked."""
     row = make_row(
-        entity_id="B51074d7ac139",
+        entity_id="BL400319805936",
         confidence="REVIEW",
         **make_suggestion_slot(1, "B1", "Branch One", "100 A ST NW", "exact brand"),
     )
@@ -766,7 +766,7 @@ def test_branch_suggestions_preserves_direction_conflict_text_verbatim():
     row = make_row(
         confidence="REVIEW",
         **make_suggestion_slot(
-            1, "B84ed11084607", "Tatte Bakery & Café",
+            1, "BL931324000201", "Tatte Bakery & Café",
             "1545 WISCONSIN AVE NW, WASHINGTON, DC 20007", reason,
         ),
     )
@@ -789,12 +789,12 @@ def test_branch_suggestions_return_type_is_not_a_candidate():
 def test_classify_row_unaffected_by_sugg_columns():
     """sugg_* is a display-only annex; bucketing must not even glance at it."""
     rows_by_bucket = {
-        BUCKET_CONFIRM: make_row(suggested_entity_id="B79310e3bcd3c", resolution_notes="suffix_conflict"),
+        BUCKET_CONFIRM: make_row(suggested_entity_id="BL400325810469", resolution_notes="suffix_conflict"),
         BUCKET_CHOOSE: make_row(
-            alt_name_2="Compass Coffee", alt_entity_id_2="B51074d7ac139", alt_score_2=95.0,
+            alt_name_2="Compass Coffee", alt_entity_id_2="BL400319805936", alt_score_2=95.0,
             alt_address_2="1535 7TH ST NW",
         ),
-        BUCKET_VERIFY: make_row(entity_id="B79310e3bcd3c", confidence="MEDIUM"),
+        BUCKET_VERIFY: make_row(entity_id="BL400325810469", confidence="MEDIUM"),
         BUCKET_LEAD: make_row(address_registered_businesses="Lincoln House Restaurant [Bd39cb9667ce8]"),
         BUCKET_SEARCH: make_row(confidence="REVIEW"),
         BUCKET_DISCARD: make_row(confidence="NO_MATCH"),
@@ -827,9 +827,9 @@ def test_residential_property_evidence_turns_no_match_into_a_lead():
 def test_candidates_for_row_unaffected_by_sugg_columns():
     """A suggestion's entity_id must never leak into the selectable list,
     even when it names the same business as the withheld candidate."""
-    row = make_row(suggested_entity_id="B79310e3bcd3c", resolution_notes="suffix_conflict")
+    row = make_row(suggested_entity_id="BL400325810469", resolution_notes="suffix_conflict")
     with_sugg = make_row(
-        suggested_entity_id="B79310e3bcd3c", resolution_notes="suffix_conflict",
+        suggested_entity_id="BL400325810469", resolution_notes="suffix_conflict",
         **make_suggestion_slot(1, "Bd39cb9667ce8", "Lincoln House Restaurant", "504 506 10TH ST NW", "exact brand"),
     )
     candidates_without = candidates_for_row(row, REFERENCE)
@@ -840,11 +840,11 @@ def test_candidates_for_row_unaffected_by_sugg_columns():
 
 def test_named_alternates_unaffected_by_sugg_columns():
     row = make_row(
-        alt_name_2="Compass Coffee", alt_entity_id_2="B51074d7ac139", alt_score_2=95.0,
+        alt_name_2="Compass Coffee", alt_entity_id_2="BL400319805936", alt_score_2=95.0,
         alt_address_2="1535 7TH ST NW",
     )
     with_sugg = make_row(
-        alt_name_2="Compass Coffee", alt_entity_id_2="B51074d7ac139", alt_score_2=95.0,
+        alt_name_2="Compass Coffee", alt_entity_id_2="BL400319805936", alt_score_2=95.0,
         alt_address_2="1535 7TH ST NW",
         **make_suggestion_slot(1, "B1", "Branch One", "100 A ST NW", "exact brand"),
     )
@@ -854,16 +854,16 @@ def test_named_alternates_unaffected_by_sugg_columns():
 
 def test_apply_decisions_unaffected_by_sugg_columns_and_export_keeps_them(tmp_path):
     without_sugg = add_review_columns(
-        pd.DataFrame([make_row(complaint_id="C1", suggested_entity_id="B79310e3bcd3c")])
+        pd.DataFrame([make_row(complaint_id="C1", suggested_entity_id="BL400325810469")])
     )
     with_sugg = add_review_columns(
         pd.DataFrame([make_row(
-            complaint_id="C1", suggested_entity_id="B79310e3bcd3c",
+            complaint_id="C1", suggested_entity_id="BL400325810469",
             **make_suggestion_slot(1, "B1", "Branch One", "100 A ST NW", "exact brand"),
         )])
     )
     store = DecisionStore(str(tmp_path / "d.json"))
-    store.record(Decision(row_key="C1", action=ACTION_ACCEPT, entity_id="B79310e3bcd3c", name="Compass Coffee"))
+    store.record(Decision(row_key="C1", action=ACTION_ACCEPT, entity_id="BL400325810469", name="Compass Coffee"))
 
     exported_without = apply_decisions(without_sugg, store, REFERENCE)
     exported_with = apply_decisions(with_sugg, store, REFERENCE)
@@ -916,16 +916,16 @@ def test_suggestion_sharing_an_id_with_a_candidate_does_not_affect_candidates():
     shown — but the candidate list itself must be identical to what it would
     be with no suggestion data at all."""
     baseline = candidates_for_row(
-        make_row(suggested_entity_id="B79310e3bcd3c", resolution_notes="suffix_conflict"),
+        make_row(suggested_entity_id="BL400325810469", resolution_notes="suffix_conflict"),
         REFERENCE,
     )
     row = make_row(
-        suggested_entity_id="B79310e3bcd3c", resolution_notes="suffix_conflict",
-        **make_suggestion_slot(1, "B79310e3bcd3c", "Compass Coffee", "555 13TH ST NW", "exact brand"),
+        suggested_entity_id="BL400325810469", resolution_notes="suffix_conflict",
+        **make_suggestion_slot(1, "BL400325810469", "Compass Coffee", "555 13TH ST NW", "exact brand"),
     )
     candidates = candidates_for_row(row, REFERENCE)
     suggestions = branch_suggestions(row)
 
     assert candidates == baseline
-    assert any(c.entity_id == "B79310e3bcd3c" for c in candidates)
-    assert any(s.entity_id == "B79310e3bcd3c" for s in suggestions)
+    assert any(c.entity_id == "BL400325810469" for c in candidates)
+    assert any(s.entity_id == "BL400325810469" for s in suggestions)

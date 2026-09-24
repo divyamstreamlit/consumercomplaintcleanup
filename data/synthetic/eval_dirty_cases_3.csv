@@ -1,22 +1,22 @@
 complaint_id,entered_business_name,entered_address,expected_entity_id,expected_outcome,test_category
-C301,Pupatella Pizzaa,301 Massachusetts Ave NE,B5d69095a278e,HIGH,typo
-C302,Maketto,1351 H St NE,Bbf450df33cfa,HIGH,exact_name
-C303,the pizza spot Pupatella,301 Mass Ave NE,B5d69095a278e,HIGH,colloquial_reference
-C304,Maketto,H St NE,Bbf450df33cfa,MEDIUM,street_without_house_number
+C301,Pupatella Pizzaa,301 Massachusetts Ave NE,BL931324000180,HIGH,typo
+C302,Maketto,1351 H St NE,BL930322000018,HIGH,exact_name
+C303,the pizza spot Pupatella,301 Mass Ave NE,BL931324000180,HIGH,colloquial_reference
+C304,Maketto,H St NE,BL930322000018,MEDIUM,street_without_house_number
 C305,Busboys and Poets,,,REVIEW,franchise_ambiguity
 C306,Schmidt's Electrical Enterprise,2811 Pennsylvania Ave SE,,REVIEW,colocated_same_brand_tie
 C307,Compass Coffee,555 13th St NW,,REVIEW,franchise_disambiguated_by_address
 C308,Compass Coffee,13th St NW,,REVIEW,franchise_ambiguity
-C309,Maketto,1351 H St,Bbf450df33cfa,HIGH,missing_quadrant
+C309,Maketto,1351 H St,BL930322000018,HIGH,missing_quadrant
 C310,Maketto,1351 H St NW,,REVIEW,quadrant_swap_ambiguous
 C311,Lincoln's Waffle Shop,504 10th St NW,,REVIEW,subtenant_reverse_address
 C312,Cafe Riggs,900 F St NW,,REVIEW,subtenant_reverse_address
 C313,Cafe Riggs,F St NW,,REVIEW,subtenant_no_house_number
 C314,Ms Lee Alteration,1424 Wisconsin Ave NW,,REVIEW,near_name_at_shared_address
 C315,🍕🍕 the best 🍕🍕,,,NO_MATCH,garbage_input
-C316,<div>Maketto</div>,<span>1351 H St NE</span>,Bbf450df33cfa,HIGH,html_artifact
+C316,<div>Maketto</div>,<span>1351 H St NE</span>,BL930322000018,HIGH,html_artifact
 C317,Trader Joe's,701 Monroe St or 1914 14th St NW,,REVIEW,disjunctive_address
 C318,Trader Joes,,,REVIEW,franchise_ambiguity
-C319,Trader Joe's,5335 Wisconsin Ave NW,B030720a98c8f,HIGH,franchise_disambiguated_by_address
+C319,Trader Joe's,5335 Wisconsin Ave NW,BL930826000006,HIGH,franchise_disambiguated_by_address
 C320,,,,NO_MATCH,blank_input
-C321,Starbcuks,1501 Connecticut Ave NW,B52e1bf275c90,HIGH,typo_franchise
+C321,Starbcuks,1501 Connecticut Ave NW,BL39304069,HIGH,typo_franchise

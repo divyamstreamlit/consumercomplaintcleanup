@@ -77,16 +77,16 @@ CSV_COLUMNS = [
 # Manually seeded cases, layered on top of the algorithm -- not decided by
 # it. See the plan for why each pair is here.
 _CVS_SEEDS = [
-    (frozenset({"Bc21643d5557e", "Bd2eda04e9525"}), "CVS_TARGET_REVIEW", "LOW"),
-    (frozenset({"Bfcc0473e7b66", "Baf6d3e21d9a7"}), "CVS_TARGET_REVIEW", "LOW"),
+    (frozenset({"BL70100306", "BL70100309"}), "CVS_TARGET_REVIEW", "LOW"),
+    (frozenset({"BL70101483", "BL910121804319"}), "CVS_TARGET_REVIEW", "LOW"),
 ]
 # These two pairs are NOT expected to link algorithmically -- the narrow
 # rule correctly rejects both (confirmed in the audit). They are
 # force-inserted as their own rows so a reviewer sees the calibration
 # examples the grouping rule was designed against.
 _REJECT_SEED_PAIRS = [
-    (frozenset({"D81f452a5e366", "B095f2fdd7e0b"}), "KNOWN_REJECT", "HIGH"),  # Grubb's Pharmacy
-    (frozenset({"B9ca3a42c0025", "B4bc33ba517ab"}), "KNOWN_REJECT", "HIGH"),  # Busboys and Poets
+    (frozenset({"D81f452a5e366", "BL400316000130"}), "KNOWN_REJECT", "HIGH"),  # Grubb's Pharmacy
+    (frozenset({"BL65004728", "B4bc33ba517ab"}), "KNOWN_REJECT", "HIGH"),  # Busboys and Poets
 ]
 _CONCESSIONS_ADDRESS_PREFIX = "1500 CAPITOL ST SE"
 

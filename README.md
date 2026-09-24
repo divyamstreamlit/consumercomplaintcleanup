@@ -29,7 +29,7 @@ Adding them to the storefront matcher regressed Tier A matching broadly in the
 Measured from the 2026-09-16 BBL export using the shared `BUSINESSACTIVITY`
 housing rule. Eight blank-activity rows are quarantined separately and remain
 in the denominator. The shipped registry now runs on that September data
-(19,053 rows, adopted 2026-09-16), and Tier A is 200/200 over a 200-row
+(19,053 rows, adopted 2026-09-16), and Tier A is 199/200 over a 200-row
 frozen set.
 
 The reviewer app now has a separate, **lead-only residential property lane**

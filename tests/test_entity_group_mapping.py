@@ -144,9 +144,9 @@ def test_real_mapping_file_loads_against_real_registry():
 
     reference_df = pd.read_csv("data/reference/dc_businesses.csv")
     mapping = load_approved_mapping(DEFAULT_MAPPING_PATH, reference_df)
-    assert mapping["Bc21643d5557e"] == MappingEntry(
-        canonical_entity_id="Bd2eda04e9525", group_id="GRP277a8c7a15ae"
+    assert mapping["BL70100306"] == MappingEntry(
+        canonical_entity_id="BL70100309", group_id="GRP277a8c7a15ae"
     )
-    assert mapping["Baf6d3e21d9a7"] == MappingEntry(
-        canonical_entity_id="Bfcc0473e7b66", group_id="GRPd7bc1ae40808"
+    assert mapping["BL910121804319"] == MappingEntry(
+        canonical_entity_id="BL70101483", group_id="GRPd7bc1ae40808"
     )

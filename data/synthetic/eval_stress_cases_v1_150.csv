@@ -1,34 +1,34 @@
 case_id,entered_name,entered_address,expected_entity_id,expected_confidence,category
-S1001,"PLAID DUCK BEVERAGES, LLC",1629 K St NW,Bcdf037ed1c86,HIGH,commercial_tower_distinctive_high
-S1002,The Healing Palace,1629 K St NW,B746acb0e13cb,HIGH,commercial_tower_distinctive_high
-S1003,ELDERHILL INC,1629 K St NW,B0f2a1558dcd0,HIGH,commercial_tower_distinctive_high
-S1004,MR CONTRACTING,1629 K St NW,B56b54459a564,HIGH,commercial_tower_distinctive_high
-S1005,FDR Memorial Legacy Committee,1629 K St NW,B1f15a162e034,HIGH,commercial_tower_distinctive_high
-S1006,LLJ Health & Executive Consulting LLC,1629 K St NW,Badb74faf66ff,HIGH,commercial_tower_distinctive_high
-S1007,JGLC,1629 K Street Northwest Suite 400,Bb33215600e4c,HIGH,commercial_tower_suite_noise
-S1008,ASTIR LIFEPATH LLC,1629 K Street Northwest Suite 400,B7c948962055d,HIGH,commercial_tower_suite_noise
+S1001,"PLAID DUCK BEVERAGES, LLC",1629 K St NW,BL400323808553,HIGH,commercial_tower_distinctive_high
+S1002,The Healing Palace,1629 K St NW,BL400125000042,HIGH,commercial_tower_distinctive_high
+S1003,ELDERHILL INC,1629 K St NW,BL400323806442,HIGH,commercial_tower_distinctive_high
+S1004,MR CONTRACTING,1629 K St NW,BL410513000376,HIGH,commercial_tower_distinctive_high
+S1005,FDR Memorial Legacy Committee,1629 K St NW,BL400223000273,HIGH,commercial_tower_distinctive_high
+S1006,LLJ Health & Executive Consulting LLC,1629 K St NW,BL400315902153,HIGH,commercial_tower_distinctive_high
+S1007,JGLC,1629 K Street Northwest Suite 400,BL400324804165,HIGH,commercial_tower_suite_noise
+S1008,ASTIR LIFEPATH LLC,1629 K Street Northwest Suite 400,BL400324806024,HIGH,commercial_tower_suite_noise
 S1009,"TESSERACT RESEARCH CENTER, INC.",1629 K Street Northwest Suite 400,Bcc3aee48edd9,MEDIUM,commercial_tower_suite_noise
-S1010,CREEKSIDE CARING PROFESSIONAL INC,1629 K Street Northwest Suite 400,Bd2297ad117d3,HIGH,commercial_tower_suite_noise
-S1011,George's Healthcare,1629 K Street Northwest Suite 400,B35690a81d01a,HIGH,commercial_tower_suite_noise
-S1012,MQCC Bungay International,1629 K Street Northwest Suite 400,B2b272933c87d,HIGH,commercial_tower_suite_noise
+S1010,CREEKSIDE CARING PROFESSIONAL INC,1629 K Street Northwest Suite 400,BL400323807323,HIGH,commercial_tower_suite_noise
+S1011,George's Healthcare,1629 K Street Northwest Suite 400,BL400324000849,HIGH,commercial_tower_suite_noise
+S1012,MQCC Bungay International,1629 K Street Northwest Suite 400,BL400324800483,HIGH,commercial_tower_suite_noise
 S1013,Velora Consulting Group,1629 K St NW,,REVIEW,commercial_tower_dense_ambiguous_review
 S1014,MIK Consulting Group,1629 K St NW,,REVIEW,commercial_tower_dense_ambiguous_review
 S1015,JAS Consulting Group,1629 K St NW,,REVIEW,commercial_tower_dense_ambiguous_review
 S1016,I Consulting Group,1629 K St NW,,REVIEW,commercial_tower_dense_ambiguous_review
 S1017,Jayines Consulting Group,1629 K St NW,,REVIEW,commercial_tower_dense_ambiguous_review
 S1018,Employ Consulting Group,1629 K St NW,,REVIEW,commercial_tower_dense_ambiguous_review
-S1019,"AFRICAN AMERICAN MAYORS ASSOCIATION, INC.",80 M St SE,Baa48c8d20a42,HIGH,commercial_tower_se_high
-S1020,NSight365 LLC,80 M St SE,Bc9861bb357e9,HIGH,commercial_tower_se_high
-S1021,Burgess & Niple,80 M St SE,B4bf58f99aa95,HIGH,commercial_tower_se_high
-S1022,"DREAMING OUT LOUD, INC.",80 M St SE,B2910acd96907,HIGH,commercial_tower_se_high
-S1023,"groundswell, inc.",80 M Street Southeast,Bb7bdbac9a02f,HIGH,commercial_tower_se_address_variant
+S1019,"AFRICAN AMERICAN MAYORS ASSOCIATION, INC.",80 M St SE,BL400217000164,HIGH,commercial_tower_se_high
+S1020,NSight365 LLC,80 M St SE,BL400320800956,HIGH,commercial_tower_se_high
+S1021,Burgess & Niple,80 M St SE,BL400322805972,HIGH,commercial_tower_se_high
+S1022,"DREAMING OUT LOUD, INC.",80 M St SE,BL400217000507,HIGH,commercial_tower_se_high
+S1023,"groundswell, inc.",80 M Street Southeast,BL400224000472,HIGH,commercial_tower_se_address_variant
 S1024,answer title & escrow llc.,80 M Street Southeast,Be6bb4a854020,HIGH,commercial_tower_se_address_variant
 S1025,EXCELLENT Associates,80 M St SE,,REVIEW,commercial_tower_se_review
 S1026,AIRTOWER Associates,80 M St SE,,REVIEW,commercial_tower_se_review
-S1027,SPEDucator Solutions,1140 3rd St NE,B31b493e3cc3a,HIGH,commercial_tower_ne_high
-S1028,Yoke Management LLC,1140 3rd St NE,Bb75480d350f4,HIGH,commercial_tower_ne_high
-S1029,WOODBRIDGE PROPERTIES DEVELOPMENT L.L.C.,1140 3rd Street Northeast,Bf018511bf775,HIGH,commercial_tower_ne_address_variant
-S1030,HSS Enterprises,1140 3rd Street Northeast,B65002ac2fbe9,HIGH,commercial_tower_ne_address_variant
+S1027,SPEDucator Solutions,1140 3rd St NE,BL400324800553,HIGH,commercial_tower_ne_high
+S1028,Yoke Management LLC,1140 3rd St NE,BL400326802318,HIGH,commercial_tower_ne_high
+S1029,WOODBRIDGE PROPERTIES DEVELOPMENT L.L.C.,1140 3rd Street Northeast,BL410523000159,HIGH,commercial_tower_ne_address_variant
+S1030,HSS Enterprises,1140 3rd Street Northeast,BL400323000866,HIGH,commercial_tower_ne_address_variant
 S1031,"Ad Agency, The","1331 MARYLAND AVENUE SW, Suite 530",D3cebc17944d0,HIGH,geographic_sw_high
 S1032,Advance TehcK,35 PARKER ROW SW,D247403f6d3b4,HIGH,geographic_sw_high
 S1033,A-Squared Services,229 O STREET SW,Ddf0aa7cf43b5,HIGH,geographic_sw_high
@@ -72,38 +72,38 @@ S1070,Eagle Eye Photos,2617 DOUGLAS PLACE SE,D5c29a591f305,HIGH,multilingual_min
 S1071,Imagine Photography,1328 FLORIDA AVENUE NW,Dfc47965691a3,HIGH,multilingual_minority_high
 S1072,Phoenix Infrastructure Group,5315 SHERIER PLACE NW,D2e1343c019b5,HIGH,multilingual_minority_high
 S1073,"Phoenix Movers, LLC",2012 RHODE ISLAND AVENUE NE,D993bad9d8ad7,HIGH,multilingual_minority_high
-S1074,Cafeteria & Taqueria La Loca ,1018 RHODE ISLAND AVE NW,Bc66980fad337,HIGH,multilingual_minority_high
-S1075,the huephoria with mb,4738 TILDEN ST NW,Bc290a6386903,HIGH,multilingual_conversational_name
-S1076,the xiphos solutions,1050 CONNECTICUT AVE NW,Bb1b664f23ac6,HIGH,multilingual_conversational_name
-S1077,the das ethiopian cusine,1201 28TH ST NW,B1bfe4b174b6c,HIGH,multilingual_conversational_name
-S1078,the mauricio's photos,3415 HOLMEAD PL NW UNIT B,B7fd41226eb7c,HIGH,multilingual_conversational_name
+S1074,Cafeteria & Taqueria La Loca ,1018 RHODE ISLAND AVE NW,BL930525000125,HIGH,multilingual_minority_high
+S1075,the huephoria with mb,4738 TILDEN ST NW,BL400326800176,HIGH,multilingual_conversational_name
+S1076,the xiphos solutions,1050 CONNECTICUT AVE NW,BL400325802249,HIGH,multilingual_conversational_name
+S1077,the das ethiopian cusine,1201 28TH ST NW,BL71102136,HIGH,multilingual_conversational_name
+S1078,the mauricio's photos,3415 HOLMEAD PL NW UNIT B,BL400322805666,HIGH,multilingual_conversational_name
 S1079,the kfcvf photography,2218 1ST ST NW 1,Bb7cdeed6dade,HIGH,multilingual_conversational_name
 S1080,the taqueria xochi yard,300 Tingey ST SE STE 170,B366211a751c1,HIGH,multilingual_conversational_name
-S1081,"the afro-american historical and genealogical society,",1717 N ST NW STE 1,Be2a938b99a83,HIGH,multilingual_conversational_name
-S1082,the charmthai,2514 L ST NW,Bc712c175b3f7,HIGH,multilingual_conversational_name
-S1083,the dba afro foods kitchen llc,2000 5TH ST NE,B40e7985c1d72,HIGH,multilingual_conversational_name
-S1084,the phone repair tech,1796 COLUMBIA RD NW,Ba32c1b3434db,HIGH,multilingual_conversational_name
+S1081,"the afro-american historical and genealogical society,",1717 N ST NW STE 1,BL400225000537,HIGH,multilingual_conversational_name
+S1082,the charmthai,2514 L ST NW,BL931319000104,HIGH,multilingual_conversational_name
+S1083,the dba afro foods kitchen llc,2000 5TH ST NE,BL930526000050,HIGH,multilingual_conversational_name
+S1084,the phone repair tech,1796 COLUMBIA RD NW,BL400326800493,HIGH,multilingual_conversational_name
 S1085,kpm,Columbia Heights / Adams Morgan,,REVIEW,multilingual_bare_trade_word
 S1086,HI,Columbia Heights / Adams Morgan,,NO_MATCH,multilingual_bare_trade_word
 S1087,CANTINA,Columbia Heights / Adams Morgan,,REVIEW,multilingual_bare_trade_word
 S1088,ETHIOPIAN,Columbia Heights / Adams Morgan,,NO_MATCH,multilingual_bare_trade_word
 S1089,BODEGA,Columbia Heights / Adams Morgan,,REVIEW,multilingual_bare_trade_word
 S1090,ABEBECH,Columbia Heights / Adams Morgan,,REVIEW,multilingual_bare_trade_word
-S1091,SUBWAY STORE #412,1201 TUCKERMAN ST NW,B7923e953f916,HIGH,chain_exact_address_high
-S1092,Safeway # 2912,1855 WISCONSIN AVE NW,B08badf4f9b2a,HIGH,chain_exact_address_high
-S1093,STARBUCKS,901 MASSACHUSETTS AVE NW,Babd1cdacf41c,HIGH,chain_exact_address_high
-S1094,CVS/PHARMACY #10415,804 MAINE AVE SW,B633193fe568b,HIGH,chain_exact_address_high
-S1095,STARBUCKS COFFEE,1304 F ST NW,Bf7b62147a768,HIGH,chain_exact_address_high
-S1096,CVS#1842,1275 PENNSYLVANIA AVE NW,B93c489e0a1a3,HIGH,chain_exact_address_high
-S1097,SUBWAY,2861 ALABAMA AVE SE,B7f649a5e1dfa,HIGH,chain_exact_address_high
-S1098,"GIANT OF MARYLAND, LLC",1535 ALABAMA AVE SE,Bfc30a6d296c1,HIGH,chain_exact_address_high
-S099,Tatte Bakery & Cafe,1835 COLUMBIA RD NW,Bbf99712c1c8b,HIGH,chain_address_variant
-S100,CVS/PHARMACY #2104,5013 CONNECTICUT Avenue NW 23062A,Bc21643d5557e,HIGH,chain_address_variant
-S101,DOS Dunkin,2201 C Street NW,B2074f4f122a4,HIGH,chain_address_variant
-S102,Starbucks Coffee,1000 H Street NW,Bfd243913708d,HIGH,chain_address_variant
-S103,GIANT FOOD #378,1345 PARK RD NW,Bcb0245d10507,HIGH,chain_address_variant
-S104,GIANT OF MARYLAND LLC,4303 CONNECTICUT Avenue NW,B450f612daa65,HIGH,chain_address_variant
-S105,Safeway #2737,490 L Street NW MCU,Beb6975b71ded,HIGH,chain_address_variant
+S1091,SUBWAY STORE #412,1201 TUCKERMAN ST NW,BL931323000211,HIGH,chain_exact_address_high
+S1092,Safeway # 2912,1855 WISCONSIN AVE NW,BL930817000034,HIGH,chain_exact_address_high
+S1093,STARBUCKS,901 MASSACHUSETTS AVE NW,BL931314000150,HIGH,chain_exact_address_high
+S1094,CVS/PHARMACY #10415,804 MAINE AVE SW,BL400318000060,HIGH,chain_exact_address_high
+S1095,STARBUCKS COFFEE,1304 F ST NW,BL931316000074,HIGH,chain_exact_address_high
+S1096,CVS#1842,1275 PENNSYLVANIA AVE NW,BL70101670,HIGH,chain_exact_address_high
+S1097,SUBWAY,2861 ALABAMA AVE SE,BL931316000043,HIGH,chain_exact_address_high
+S1098,"GIANT OF MARYLAND, LLC",1535 ALABAMA AVE SE,BL67006632,HIGH,chain_exact_address_high
+S099,Tatte Bakery & Cafe,1835 COLUMBIA RD NW,BL931326000067,HIGH,chain_address_variant
+S100,CVS/PHARMACY #2104,5013 CONNECTICUT Avenue NW 23062A,BL70100306,HIGH,chain_address_variant
+S101,DOS Dunkin,2201 C Street NW,BL930524000082,HIGH,chain_address_variant
+S102,Starbucks Coffee,1000 H Street NW,BL931323000111,HIGH,chain_address_variant
+S103,GIANT FOOD #378,1345 PARK RD NW,BL65003105,HIGH,chain_address_variant
+S104,GIANT OF MARYLAND LLC,4303 CONNECTICUT Avenue NW,BL50008232,HIGH,chain_address_variant
+S105,Safeway #2737,490 L Street NW MCU,BL930817000024,HIGH,chain_address_variant
 S106,CVS Pharmacy,Washington DC,,REVIEW,chain_bare_brand_no_address_review
 S107,Starbucks Coffee,Washington DC,,REVIEW,chain_bare_brand_no_address_review
 S108,Sweetgreen,Washington DC,,REVIEW,chain_bare_brand_no_address_review
@@ -119,8 +119,8 @@ S117,Starbucks Store,Washington DC,,REVIEW,chain_bare_brand_no_address_review
 S118,Tatte Cafe,Washington DC,,REVIEW,chain_bare_brand_no_address_review
 S119,Sweetgreen Salads,Washington DC,,REVIEW,chain_bare_brand_no_address_review
 S120,Chipotle,Washington DC,,REVIEW,chain_bare_brand_no_address_review
-S121,"Chevy Chase Distributor, LLC",0 SE,B402289563a3d,REVIEW,dual_license_distinct
-S124,PERFECT MATCH HEALTH SERVICES,0 SE,B4005780994bd,REVIEW,dual_license_distinct
+S121,"Chevy Chase Distributor, LLC",0 SE,BL400326808308,REVIEW,dual_license_distinct
+S124,PERFECT MATCH HEALTH SERVICES,0 SE,BL400326800422,REVIEW,dual_license_distinct
 S122,EMX Corporation,1 THOMAS CIRCLE NW,D562d5e571c2e,HIGH,dual_license_distinct
 S125,T&R Development,1 THOMAS CIRCLE NW,Daae7d0b70d08,HIGH,dual_license_distinct
 S123,REUZE,10 K STREET SE,D0e535238e2cd,HIGH,dual_license_distinct
@@ -130,7 +130,7 @@ S129,Commercial Enterprises,10 THOMAS CIR NW,,REVIEW,dual_license_ambiguous_tie_
 S128,The Management Group,100 M ST SE 950,,REVIEW,dual_license_ambiguous_tie_review
 S130,Commercial Enterprises,100 M ST SE 950,,REVIEW,dual_license_ambiguous_tie_review
 S131,Park Crest Apartments LLC,2075 Park Rd NW Apt 402,,NO_MATCH,no_match_residential_rental_housing_excluded
-S132,Woodner Apartments Tenant Mgmt,4801 16th St NW,Bef91ed1ab626,MEDIUM,same_street_house_number_conflict
+S132,Woodner Apartments Tenant Mgmt,4801 16th St NW,BL50004282,MEDIUM,same_street_house_number_conflict
 S133,Colchester Residential Leasing,1435 N St NW Unit 12,,NO_MATCH,no_match_residential_rental_housing_excluded
 S134,Unlicensed Private Landlord Rental,1200 Florida Ave NE Apt 3,,NO_MATCH,no_match_residential_rental_housing_excluded
 S135,Capitol Hill Residential Flat 301,300 Constitution Ave NE,,NO_MATCH,no_match_residential_rental_housing_excluded

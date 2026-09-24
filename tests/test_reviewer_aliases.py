@@ -174,7 +174,7 @@ def test_benign_reviewer_alias_moves_a_review_row_to_resolved(
     aliases.install_reviewer_aliases({"BULLFROG BAGELS/BAR BULLFROG": ["BB"]})
     after = resolve("BB", "1341 H St NE", registry_df, registry_indexes)
 
-    assert after["entity_id"] == "B226d2b0b3798"
+    assert after["entity_id"] == "BL931319000125"
     assert after["confidence"] == "HIGH"
 
 

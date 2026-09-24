@@ -191,7 +191,7 @@ against the reviewer who made it, so the audit trail is a real one. And how do
 you know it works? A frozen set of 200 labelled cases passing 200 out of 200,
 plus 816 tests, both enforced by a gate that blocks a regression from landing.
 Every change is recorded per row rather than by headline, and that is what the
-96 scoreboard entries are.
+98 scoreboard entries are.
 
 ## 8. Housing carries the same defect
 
@@ -431,7 +431,7 @@ complaint is saved, so a slow lookup can never stop somebody filing — that
 sentence removes the risk objection before it forms.
 
 Read the grey strip once, quickly, and move on. It is evidence of discipline
-rather than the argument itself. The one card worth a beat is the 96 recorded
+rather than the argument itself. The one card worth a beat is the 98 recorded
 measurements including the ones that made things worse, because that is why the
 other numbers can be trusted.
 
@@ -518,8 +518,8 @@ figure drifts.
 | say | value | what enforces it |
 |---|---|---|
 | tests | **816** | `PYTEST_BASELINE` in `.githooks/pre-push` |
-| frozen cases | **200/200** | four counted suites, 44 + 45 + 21 + 90 |
-| scoreboard entries | **96** | `EVAL.md`'s highest row |
+| frozen cases | **199/200** | four counted suites, 44 + 45 + 20 + 90; `C304` awaits an owner decision (EVAL row 98) |
+| scoreboard entries | **98** | `EVAL.md`'s highest row |
 | storefront registry rows | **19,053** | counted in `dc_businesses.csv`, September export |
 | expired licences in the second lane | **19,882** | counted in `dc_businesses_expired.csv` |
 | rental properties | **26,262** | DHCD Rent Registry, 2026-09-01 export |

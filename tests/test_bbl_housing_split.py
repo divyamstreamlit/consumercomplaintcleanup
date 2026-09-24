@@ -8,7 +8,8 @@ from scripts import build_residential_reference as residential
 def source(tmp_path, activities, *, subtype=None):
     rows = []
     for i, activity in enumerate(activities):
-        row = dict(LICENSESTATUS='Active', LICENSETYPE='Business License',
+        row = dict(CUSTOMERNUMBER=str(1000 + i),
+                   LICENSESTATUS='Active', LICENSETYPE='Business License',
                    BUSINESSACTIVITY=activity, ENTITYNAME=f'Example {i}',
                    ENTITYTRADENAME=f'Example {i}',
                    PREMISEADDRESS=f'{100+i} Main St NW, Washington, DC, 20001')

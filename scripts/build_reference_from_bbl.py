@@ -89,7 +89,7 @@ from src.clean_addresses import (
     parse_address,
 )
 from src.clean_names import is_generic_token, normalize_name, token_document_frequency
-from src.entity_ids import assign_entity_ids
+from src.entity_ids import licence_entity_ids
 from scripts.bbl_activity import DEFAULT_STATUSES, active_business_lanes
 
 REFERENCE_PATH = "data/reference/dc_businesses.csv"
@@ -169,6 +169,15 @@ def _address_dedup_key(address_line1: str) -> str:
     (src.clean_addresses) so "3405 8TH STREET NE" and "3405 8TH ST NE"
     dedup-match, while genuinely different addresses (different quadrant,
     different number) don't get incorrectly merged.
+
+    Known defect, deliberately not yet fixed: the key keeps case, so DC's
+    "1919 11th ST NW" and "1919 11TH STREET NW" never match and a BBL copy of
+    a DSLBD row can escape the near-duplicate check. MEASURED 2026-09-24:
+    upper-casing it drops 47 more BBL rows as DSLBD duplicates, but 21 of them
+    are source rows in approved_entity_group_mapping.csv (reviewers merged by
+    hand what this key missed), whose loader fails closed, and 6 are in the
+    Tier B cluster labels. Ship the fix together with retiring those mapping
+    rows and re-pointing those labels, never alone.
     """
     parsed = parse_address(address_line1)
     if "StreetName" not in parsed:
@@ -217,6 +226,8 @@ def parse_premise_address(raw: str):
 
 def load_bbl_storefronts(path: str, *, statuses=DEFAULT_STATUSES) -> pd.DataFrame:
     df = pd.read_csv(path, low_memory=False)
+    if "CUSTOMERNUMBER" not in df.columns:
+        raise ValueError(f"{path}: no CUSTOMERNUMBER column; BBL entity ids are licence numbers")
     # Deliberately not filtering on PREMISEINDC: spot-checking found it's
     # wrong for at least some real DC storefronts (the actual Google Store
     # Georgetown record has PREMISEINDC=N despite PREMISEADDRESS clearly
@@ -238,7 +249,7 @@ def load_bbl_storefronts(path: str, *, statuses=DEFAULT_STATUSES) -> pd.DataFram
     filtered["zip"] = [p[3] for p in parsed]
     # Descriptive licensed activity, not a canonical industry or primary activity.
     # Present in both snapshots; CATEGORYSERVICETYPE is broader and September-only.
-    # Deduplication below keeps the first source record and its activity together.
+    # Deduplication below keeps the lowest licence and its activity together.
     filtered["business_type"] = filtered["BUSINESSACTIVITY"]
 
     # Drop duplicates within BBL itself (e.g. renewal records, or multiple
@@ -247,9 +258,18 @@ def load_bbl_storefronts(path: str, *, statuses=DEFAULT_STATUSES) -> pd.DataFram
     filtered["_dedupe_key"] = (
         filtered["registered_name"].apply(_name_dedup_key) + "|" + filtered["address_line1"].apply(_address_dedup_key)
     )
+    # The lowest licence number represents each group, for its id and for its
+    # displayed name and activity. Until 2026-09-24 the first row in file
+    # order won, and the publisher reorders rows between refreshes: Maketto's
+    # Restaurant and Caterers licences swapped places overnight, so the row's
+    # name, activity and id all changed while the business did not.
+    filtered["CUSTOMERNUMBER"] = filtered["CUSTOMERNUMBER"].astype(str).str.strip()
+    filtered["_licence_sort"] = pd.to_numeric(filtered["CUSTOMERNUMBER"], errors="coerce")
+    filtered = filtered.sort_values(["_licence_sort", "CUSTOMERNUMBER"], kind="stable", na_position="last")
     filtered = filtered.drop_duplicates(subset="_dedupe_key")
 
-    return filtered[["registered_name", "address_line1", "city", "state", "zip", "business_type", "_dedupe_key"]]
+    return filtered[["registered_name", "address_line1", "city", "state", "zip", "business_type",
+                     "CUSTOMERNUMBER", "_dedupe_key"]]
 
 
 def build_reference(bbl_path: str, *, replace_bbl: bool = False,
@@ -289,17 +309,17 @@ def build_reference(bbl_path: str, *, replace_bbl: bool = False,
     )
     is_dslbd_dup = bbl["_dedupe_key"].isin(d_keys)
     is_existing_b_dup = bbl["_dedupe_key"].isin(b_keys) & ~is_dslbd_dup
-    bbl_new = bbl[~(is_dslbd_dup | is_existing_b_dup)].drop(columns="_dedupe_key")
+    bbl_new = bbl[~(is_dslbd_dup | is_existing_b_dup)]
     stats["skipped_dslbd_duplicates"] = int(is_dslbd_dup.sum())
     stats["skipped_existing_b_duplicates"] = int(is_existing_b_dup.sum())
 
     bbl_new = bbl_new.reset_index(drop=True)
-    # Content-derived, not positional: adding rows must not renumber the rows
-    # already here, or every label file silently points at a different business.
-    # (Roadmap item 3's 36,999 rental-housing rows were the case that forced
-    # this; that item is dropped, but any future rebuild has the same hazard.)
-    # See src/entity_ids.py.
-    bbl_new.insert(0, "entity_id", assign_entity_ids(bbl_new, "B"))
+    # Keyed on DC's licence number, not row content and not position: adding
+    # rows must not renumber existing ones, and a relisted name or reformatted
+    # address must not re-key a business. See src/entity_ids.py.
+    ids = licence_entity_ids(bbl_new)
+    bbl_new = bbl_new.drop(columns=["_dedupe_key", "CUSTOMERNUMBER"])
+    bbl_new.insert(0, "entity_id", ids)
     stats["new_b_rows"] = len(bbl_new)
 
     merged = pd.concat([kept, bbl_new], ignore_index=True)
