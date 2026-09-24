@@ -168,9 +168,17 @@ in the table, every MEDIUM rule to have reviewer text in
 - A corrected address keeps the unit the complainant entered. Before this,
   31 HIGH rows lost it (`C129` "#201", `S1007` "Suite 400"). On the corpus
   283 rows changed, all in `suggested_address`.
-- A chain with several registry locations and no street resolves to no
-  entity at REVIEW, as the step 1 goal requires. The adversarial set pins
-  this for four chains, with a blank address and with a ZIP-only one.
+- A chain name without a street resolves to no entity at REVIEW
+  (`chain_without_location`), as the step 1 goal requires. The
+  `chain_location` stage finds a chain by brand words, not the exact
+  registered name, so store numbers and legal words are ignored: "Giant Food"
+  finds its branches at Park Rd NW, Brentwood Rd NE and Connecticut Ave NW.
+  A ZIP that holds exactly one branch picks it at MEDIUM
+  (`chain_branch_by_zip`).
+- An address that gives only a city, state or ZIP is treated as blank (owner
+  ruling 2026-09-24: an address without a ZIP or street is still matched if
+  possible). A unique name on such an address matches at MEDIUM under C1
+  instead of being held at REVIEW by C3.
 - `scripts/policy_category_map.py` prints the rule each Tier A category
   reaches. Of the 75 categories, 10 reach more than one rule, because a
   category describes how the input is dirty rather than which rule should
@@ -184,13 +192,9 @@ in the table, every MEDIUM rule to have reviewer text in
 2. Decide whether to rename the tiers by next action (AUTO, CONFIRM, RESEARCH,
    NONE). The rename touches the Salesforce status field (D4) and every label
    file.
-3. Decide how a chain with a single registry entry should resolve. "Giant
-   Food" and "Dunkin" each appear once under that name, so a complaint with no
-   address resolves to that entry at MEDIUM under C1. The tool cannot tell
-   they are chains.
-4. Decide whether a city-only address is a blank address. "Washington, DC"
-   is held at REVIEW by C3, but "DC 20001" and a blank address reach MEDIUM
-   under C1.
+3. Decide whether a ZIP that contradicts a single-location business should
+   stop the match. "Pupatella, DC 20010" still matches its one registry
+   location in 20003 at MEDIUM.
 
 ## Registry sources
 

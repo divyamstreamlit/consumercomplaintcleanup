@@ -161,6 +161,16 @@ NOTE_EXPLANATIONS = {
         "check whether the consumer meant its DC location or a different "
         "business outside DC."
     ),
+    "chain_branch_by_zip": (
+        "The name belongs to a chain with several DC locations. The complaint "
+        "gives no street, but its ZIP holds only one of them, so that branch "
+        "is suggested. Confirm it is the location the consumer meant."
+    ),
+    "chain_without_location": (
+        "The name belongs to a chain with several DC locations, and the "
+        "complaint gives no street to tell them apart. Find which location "
+        "the consumer meant before assigning one."
+    ),
     "no_house_number": (
         "The complaint gives no house number. "
         "Without one the tool cannot confirm which location the consumer "

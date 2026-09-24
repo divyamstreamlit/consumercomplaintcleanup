@@ -3,6 +3,7 @@ from src.clean_addresses import (
     has_house_number,
     is_intersection_address,
     is_out_of_district,
+    names_no_location,
     names_no_street,
     names_street_without_number,
     normalize_whitespace_punctuation,
@@ -329,8 +330,17 @@ def test_is_intersection_address_named_cross_street_yields_to_a_house_number():
 
 
 def test_names_no_street_true_for_a_landmark_only_address():
-    for addr in ("Union Market near 5th and Neal", "DC", "Wisconsin between P and Q NW"):
+    for addr in ("Union Market near 5th and Neal", "Wisconsin between P and Q NW"):
         assert names_no_street(addr) is True, addr
+
+
+def test_city_or_zip_only_address_is_blank_not_a_landmark():
+    """Owner ruling 2026-09-24: an address without a street or ZIP is still
+    matched if possible. "DC" was once a landmark held at REVIEW (C3); it is now
+    treated like a blank address, capped at MEDIUM by C1."""
+    for addr in ("DC", "Washington, DC", "DC 20001", "Washington DC 20009"):
+        assert names_no_street(addr) is False, addr
+        assert names_no_location(addr) is True, addr
 
 
 def test_names_no_street_false_when_the_text_names_streets():

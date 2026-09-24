@@ -15,6 +15,7 @@ STAGE_CODES = {
         "house_number_mismatch", "suite_conflict",
     ),
     dec.stronger_challenger: ("stronger_exact_challenger",),
+    dec.chain_location: ("chain_branch_by_zip", "chain_without_location"),
     dec.ceilings: ("no_house_number", "intersection_address"),
     dec.no_street: ("address_names_no_street",),
     dec.out_of_district: ("out_of_district",),

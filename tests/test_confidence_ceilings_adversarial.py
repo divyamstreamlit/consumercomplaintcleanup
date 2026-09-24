@@ -105,11 +105,26 @@ def test_out_of_district_name_match_is_held_for_review(registry_df, registry_ind
     assert row.suggested_entity_id == "BL931324000180"
 
 
-@pytest.mark.parametrize("name", ["Starbucks", "Compass Coffee", "Sweetgreen", "McDonald's"])
-@pytest.mark.parametrize("address", ["", "DC 20001"])
+@pytest.mark.parametrize("name", ["Starbucks", "Compass Coffee", "Sweetgreen", "McDonald's",
+                                  "Giant Food", "Dunkin"])
+@pytest.mark.parametrize("address", ["", "DC 20001", "Washington, DC"])
 def test_chain_name_without_a_location_is_held_for_review(registry_df, registry_indexes, name, address):
     """Step 1 policy: a chain with several registry locations and no street
     cannot pick a branch, so it resolves to no entity."""
     row = _run(registry_df, registry_indexes, name, address)
     assert row.confidence == "REVIEW"
     assert pd.isna(row.entity_id) or not row.entity_id
+
+
+def test_chain_name_with_a_zip_holding_one_branch_matches_it(registry_df, registry_indexes):
+    """Giant has one registry branch in 20010 (1345 Park Rd NW); a ZIP-only
+    address picks it, at MEDIUM because no house number confirms it."""
+    row = _run(registry_df, registry_indexes, "Giant Food", "Washington DC 20010")
+    assert (row.confidence, row.resolution_notes, row.entity_id) == (
+        "MEDIUM", "chain_branch_by_zip", "BL65003105")
+
+
+def test_single_location_business_with_city_only_address_still_matches(registry_df, registry_indexes):
+    """A city-only address is treated as blank: a unique name still matches, capped by C1."""
+    row = _run(registry_df, registry_indexes, "Pupatella", "Washington, DC")
+    assert (row.confidence, row.entity_id) == ("MEDIUM", "BL931324000180")

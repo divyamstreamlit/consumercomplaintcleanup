@@ -22,8 +22,10 @@ from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
 from src.clean_addresses import (
+    entered_zip,
     is_intersection_address,
     is_out_of_district,
+    names_no_location,
     names_no_street,
     names_street_without_number,
     parse_address,
@@ -48,6 +50,33 @@ MAX_ADDRESS_LEADS = 6  # cap co-located businesses listed for one address (busy 
 
 _ADDRESS_VETOES = ("street_name_mismatch", "suffix_conflict", "registry_address_unverifiable")
 _ADDRESS_DEMOTIONS = ("house_number_mismatch", "suite_conflict")
+
+# Words in a registered name that say nothing about the brand.
+_NON_BRAND_TOKENS = frozenset({
+    "LLC", "INC", "CO", "CORP", "CORPORATION", "COMPANY", "THE", "LTD", "LLP",
+    "STORE", "STORES", "LOC", "DOS",
+})
+
+
+def _brand_tokens(name) -> frozenset:
+    tokens = normalize_name(name if isinstance(name, str) else "").replace("'", "").split()
+    return frozenset(t for t in tokens if not any(ch.isdigit() for ch in t) and t not in _NON_BRAND_TOKENS)
+
+
+# The registry's brand-token index, built once per reference_by_id.
+_BRAND_INDEX: dict = {}
+
+
+def _brand_index(reference_by_id) -> dict:
+    key = id(reference_by_id)
+    if key not in _BRAND_INDEX:
+        index: dict = {}
+        for entity_id, r in reference_by_id.items():
+            for t in _brand_tokens(r.registered_name):
+                index.setdefault(t, set()).add(entity_id)
+        _BRAND_INDEX.clear()
+        _BRAND_INDEX[key] = index
+    return _BRAND_INDEX[key]
 
 
 @dataclass(frozen=True)
@@ -129,6 +158,24 @@ class Evidence:
         if "error" in parsed and not (parsed.get("OccupancyType") and parsed.get("OccupancyIdentifier")):
             return {}
         return parsed
+
+    def chain_branches(self, entity_id) -> dict:
+        """Registry premises sharing ``entity_id``'s brand: every entity whose
+        name carries all of its brand words, one per street address, keyed by
+        address. Store numbers and legal words are ignored, so "GIANT FOOD #378"
+        and "GIANT FOOD STORE #375" are branches of one brand."""
+        refs = self.ctx.reference_by_id
+        brand = _brand_tokens(refs[entity_id].registered_name)
+        if not brand:
+            return {}
+        index = _brand_index(refs)
+        ids = set.intersection(*(index.get(t, set()) for t in brand))
+        branches: dict = {}
+        for eid in sorted(ids):
+            line = str(refs[eid].address_line1 or "").strip().upper()
+            if line:
+                branches.setdefault(line, eid)
+        return branches
 
     def address_verdict(self, entity_id) -> str:
         return address_consistency_check(
@@ -244,6 +291,43 @@ def address_consistency(d: Decision, ev: Evidence) -> Decision:
             resolution_note=d.resolution_note or verdict,
         )
     return dataclasses.replace(d, suggested_address=registry_address)
+
+
+def chain_location(d: Decision, ev: Evidence) -> Decision:
+    """Step 1 policy: a chain name without a location is REVIEW. When the
+    matched business has two or more registry premises and the complaint gives
+    no street (blank, or only city, state and ZIP), the name cannot pick a
+    branch. A ZIP that holds exactly one branch picks it, at MEDIUM because no
+    house number confirms it (C1); otherwise the row goes to a reviewer with no
+    branch suggested, since any one would be a guess."""
+    address = ev.row.entered_address
+    if d.entity_id is None or not names_no_location(address):
+        return d
+    branches = ev.chain_branches(d.entity_id)
+    if len(branches) < 2:
+        return d
+    zip5 = entered_zip(address)
+    in_zip = [eid for eid in branches.values()
+              if zip5 and str(ev.ctx.reference_by_id[eid].zip).strip()[:5] == zip5]
+    if len(in_zip) == 1:
+        eid = in_zip[0]
+        return d.apply(
+            "chain_branch_by_zip",
+            entity_id=eid,
+            suggested_name=ev.ctx.reference_by_id[eid].registered_name,
+            suggested_address=ev.registry_address(eid),
+            confidence="MEDIUM",
+            resolution_note="chain_branch_by_zip",
+        )
+    return d.apply(
+        "chain_without_location",
+        entity_id=None,
+        suggested_entity_id=None,
+        suggested_name=ev.entered_name,
+        suggested_address=ev.entered_address,
+        confidence="REVIEW",
+        resolution_note="chain_without_location",
+    )
 
 
 def stronger_challenger(d: Decision, ev: Evidence) -> Decision:
@@ -412,6 +496,7 @@ def multiple_businesses(d: Decision, ev: Evidence) -> Decision:
 STAGES: tuple[Callable[[Decision, Evidence], Decision], ...] = (
     address_consistency,
     stronger_challenger,
+    chain_location,
     ceilings,
     no_street,
     out_of_district,

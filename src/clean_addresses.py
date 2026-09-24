@@ -236,6 +236,29 @@ _INTERSECTION_NAMED_CROSS_STREET_RE = re.compile(
 
 
 
+_CITY_ONLY_TOKENS = frozenset({"WASHINGTON", "DC", "D.C.", "D.C", "DISTRICT", "OF", "COLUMBIA", "USA", "US"})
+_ZIP_TOKEN_RE = re.compile(r"^\d{5}(?:-\d{4})?$")
+
+
+def names_no_location(raw) -> bool:
+    """True if `raw` is blank or gives only the city, state and ZIP ("Washington,
+    DC", "DC 20001"). Such an address is treated as blank: it names no street to
+    check, but it is not a landmark either, so a unique name may still match
+    (at MEDIUM, ceiling C1)."""
+    if not isinstance(raw, str):
+        return True
+    tokens = normalize_whitespace_punctuation(raw).replace(",", " ").upper().split()
+    return all(t in _CITY_ONLY_TOKENS or _ZIP_TOKEN_RE.match(t) for t in tokens)
+
+
+def entered_zip(raw) -> str:
+    """The five-digit ZIP in `raw`, or "" if it names none."""
+    if not isinstance(raw, str):
+        return ""
+    m = re.search(r"\b(\d{5})(?:-\d{4})?\b\s*$", raw.strip())
+    return m.group(1) if m else ""
+
+
 def names_no_street(raw: str) -> bool:
     """True if `raw` says where something is without naming a street at all.
 
@@ -258,7 +281,7 @@ def names_no_street(raw: str) -> bool:
     two together would change behaviour far beyond what this predicate is for.
     """
     cleaned = normalize_whitespace_punctuation(raw)
-    if not cleaned:
+    if not cleaned or names_no_location(cleaned):
         return False
     parsed = parse_address(cleaned)
     if "StreetName" in parsed or "AddressNumber" in parsed:
