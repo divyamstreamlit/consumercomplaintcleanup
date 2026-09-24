@@ -156,9 +156,10 @@ NOTE_EXPLANATIONS = {
     ),
     "out_of_district": (
         "The address is in another jurisdiction — a Virginia or Maryland "
-        "city, not DC. The DC registry only records businesses registered "
-        "here, so there is no record to match this against, whatever the "
-        "name resembles."
+        "city or ZIP code, not DC. The DC registry only records businesses "
+        "registered here. If a DC business with this name is suggested, "
+        "check whether the consumer meant its DC location or a different "
+        "business outside DC."
     ),
     "no_house_number": (
         "The name and street match, but the complaint gives no house number. "

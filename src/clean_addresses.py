@@ -288,6 +288,9 @@ def names_street_without_number(raw: str) -> bool:
     return "StreetName" in parsed and "AddressNumber" not in parsed
 
 
+_ORDINAL_RE = re.compile(r"^\d+(?:st|nd|rd|th)$", re.IGNORECASE)
+
+
 def has_house_number(raw) -> bool:
     """True if `raw` carries a house number ("1351 H St NE").
 
@@ -298,7 +301,18 @@ def has_house_number(raw) -> bool:
     """
     if not isinstance(raw, str) or not raw.strip():
         return False
-    return "AddressNumber" in parse_address(normalize_whitespace_punctuation(raw))
+    parsed = parse_address(normalize_whitespace_punctuation(raw))
+    # "Apt 3316, 14th St NW": usaddress tags the unit's number as AddressNumber
+    # when a unit type has no identifier of its own, so the building number is
+    # in fact absent.
+    if "OccupancyType" in parsed and "OccupancyIdentifier" not in parsed:
+        return False
+    # usaddress also tags an ordinal street ("14th @ U St NW") or a stray word
+    # ("near the corner of 14th St") as AddressNumber.
+    number = (parsed.get("AddressNumber") or "").strip()
+    if _ORDINAL_RE.match(number):
+        return False
+    return any(ch.isdigit() for ch in number)
 
 _QUADRANT_TOKENS = frozenset({"NW", "NE", "SE", "SW"})
 
@@ -309,18 +323,36 @@ _QUADRANT_TOKENS = frozenset({"NW", "NE", "SE", "SW"})
 # DEFAULT_STATE explicitly anyway: it costs nothing and keeps the intent legible.
 _STATE_TOKENS = frozenset(_STATE_ABBREV) | STATE_NAMES
 
+# USPS three-digit prefixes that deliver in DC (201 is northern Virginia).
+_DC_ZIP_PREFIXES = frozenset({"200", "202", "203", "204", "205", "569"})
+
+# Maryland and Virginia places a DC complaint most often names. DC
+# neighbourhoods that share a word with them (Chevy Chase, Takoma,
+# Friendship Heights) are deliberately absent.
+_NEIGHBOURING_PLACES = frozenset({
+    "ALEXANDRIA", "ARLINGTON", "BETHESDA", "BOWIE", "COLLEGE PARK",
+    "FAIRFAX", "FALLS CHURCH", "GAITHERSBURG", "GREENBELT", "HYATTSVILLE",
+    "LANDOVER", "LAUREL", "MCLEAN", "NATIONAL HARBOR", "OXON HILL",
+    "RESTON", "ROCKVILLE", "SILVER SPRING", "TAKOMA PARK", "TYSONS",
+    "VIENNA", "WHEATON",
+})
+
 
 def is_out_of_district(raw: str) -> bool:
     """True if `raw` names an address outside DC ("8400 Lee Hwy, Fairfax VA").
 
-    No DC registry row can be the business such a complaint means, so this is
-    grounds for NO_MATCH rather than REVIEW: there is no DC record for a human
-    to weigh, which is the difference between the two outcomes. The bar is
-    therefore deliberately high -- a false positive throws a real match away
-    silently -- and each guard below refuses rather than guesses.
+    No DC registry row can be the business such a complaint means. An
+    unresolved row goes to NO_MATCH and a name-resolved row is held at REVIEW
+    (ceiling C4). The bar is deliberately high, because a false positive
+    throws a real match away silently.
 
-    Four guards, with what each was measured to be worth across the four Tier A
-    suites, the 150-row stress set, and all 18,048 registry rows:
+    Two positive signals fire first: a neighbouring city tagged as a place,
+    and a non-DC ZIP in an address with nothing else pointing at DC. Measured
+    2026-09-24, neither fires on any of the 19,053 registry rows, with or
+    without city, state and ZIP appended.
+
+    Otherwise four guards, with what each was measured to be worth across the
+    four Tier A suites, the 150-row stress set, and all 18,048 registry rows:
 
     * usaddress reported a parse error -> refuse. A tagging it wasn't confident
       of is not evidence about a jurisdiction.
@@ -338,8 +370,8 @@ def is_out_of_district(raw: str) -> bool:
       20001") is as easily a parse artifact as a jurisdiction, and refusing
       there costs only a REVIEW.
 
-    With all four in place the predicate fires exactly 8 times across every
-    corpus listed, on exactly the 8 out-of-district rows it is meant for.
+    With every rule in place the predicate fires exactly 8 times across the
+    six label sets, on exactly the 8 out-of-district rows it is meant for.
     """
     cleaned = normalize_whitespace_punctuation(raw)
     if not cleaned:
@@ -347,7 +379,30 @@ def is_out_of_district(raw: str) -> bool:
     parsed = parse_address(cleaned)
     if parsed.get("error"):
         return False
+    # A neighbouring city tagged as a place, not as part of a street name,
+    # outranks a DC quadrant: misreading a DC address cannot produce one.
+    for tag in ("PlaceName", "BuildingName"):
+        if (parsed.get(tag) or "").strip().upper().rstrip(".") in _NEIGHBOURING_PLACES:
+            return True
+    # A ZIP outside DC counts only when nothing else in the address points at
+    # DC. MEASURED 2026-09-24: 17 registry rows print "WASHINGTON, DC" beside a
+    # non-DC ZIP, and suite numbers such as "00608" tag as ZipCode, so a ZIP
+    # that contradicts a quadrant is a typo far more often than a jurisdiction.
+    quadrant = (parsed.get("StreetNamePostDirectional") or "").strip().upper()
+    place = (parsed.get("PlaceName") or "").strip().upper()
     state = (parsed.get("StateName") or "").strip().upper().rstrip(".")
+    zip_code = (parsed.get("ZipCode") or "").strip()[:5]
+    if (
+        len(zip_code) == 5
+        and zip_code.isdigit()
+        and not zip_code.startswith("0")
+        and zip_code[:3] not in _DC_ZIP_PREFIXES
+        and quadrant not in _QUADRANT_TOKENS
+        and state != DEFAULT_STATE
+        and "WASHINGTON" not in place
+    ):
+        return True
+    state =(parsed.get("StateName") or "").strip().upper().rstrip(".")
     if state not in _STATE_TOKENS or state == DEFAULT_STATE:
         return False
     quadrant = (parsed.get("StreetNamePostDirectional") or "").strip().upper()

@@ -434,13 +434,20 @@ def process_complaints(
         # ("8400 Lee Hwy, Fairfax VA"), so no DC registry row can be the
         # business this complaint means. That is a NO_MATCH, not a REVIEW:
         # REVIEW means a human has something concrete to weigh, and here the
-        # registry has nothing to offer at all. Scoped to rows that resolved
-        # to nothing -- an out-of-district address that still resolved by name
-        # does not occur in any measured corpus (the predicate fires zero
-        # times across all four Tier A suites), so demoting a resolved row
-        # would be untested speculation rather than a fix.
+        # registry has nothing to offer at all.
+        #
+        # A row that did resolve by name is held at REVIEW instead (ceiling C4):
+        # the name match is real evidence, so the candidate stays as a
+        # suggestion, but an address in another jurisdiction contradicts it.
         out_of_district = is_out_of_district(row.entered_address)
-        if out_of_district and entity_id is None and confidence in ("REVIEW", "NO_MATCH"):
+        if out_of_district and entity_id is not None:
+            suggested_entity_id = entity_id
+            entity_id = None
+            resolution_note = "out_of_district"
+            suggested_name = normalize_name(row.entered_business_name)
+            suggested_address = standardize_address(parse_address(row.entered_address))
+            confidence = "REVIEW"
+        elif out_of_district and confidence in ("REVIEW", "NO_MATCH"):
             # A vetoed candidate is cleared rather than carried: suggested_entity_id
             # exists to give a reviewer a named business to accept or reject, and a
             # NO_MATCH row reaches no reviewer. Leaving a DC candidate attached to an

@@ -192,8 +192,9 @@ RULES: tuple[Rule, ...] = (
     Rule("R12", "address_names_no_street", _t("REVIEW"),
          "The address gives a landmark and no street (C3).",
          "pipeline.py no-street net"),
-    Rule("R13", "out_of_district", _t("NO_MATCH"),
-         "The address is outside DC (C4).",
+    Rule("R13", "out_of_district", _t("REVIEW", "NO_MATCH"),
+         "The address is outside DC (C4). REVIEW when the name matched a DC "
+         "business, which stays as a suggestion; NO_MATCH otherwise.",
          "pipeline.py out-of-district net"),
     Rule("R14", "non_business_name", _t("NO_MATCH"),
          "The name field is contact details, a URL or keyboard mash, and nothing corroborates it.",

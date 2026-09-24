@@ -139,6 +139,13 @@ every MEDIUM rule to have reviewer text in `review.NOTE_EXPLANATIONS`.
 - Disabling `apply_ceilings` produces 18 ceiling violations on Tier A,
   including C304, so the invariant catches the failure it exists for.
 - No Tier A label sits above its ceiling.
+- The invariant shares its detectors with the pipeline, so a detector gap
+  passes it silently. `tests/test_confidence_ceilings_adversarial.py` guards
+  against that with addresses from no label set, whose expectations come from
+  this policy. Its first run found two breaches, both now fixed: a unit
+  number read as a house number let `Apt 3316, 14th St NW` export as HIGH
+  against D10, and an out-of-district address kept a name-resolved row at
+  MEDIUM.
 - Of the 75 MEDIUM rows on six label sets, 56 now name their reason. The other
   19 come from `disambiguate.py` routes that still write no reason code (rule
   R1).
