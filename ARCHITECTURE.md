@@ -158,9 +158,19 @@ in the table, every MEDIUM rule to have reviewer text in
   number read as a house number let `Apt 3316, 14th St NW` export as HIGH
   against D10, and an out-of-district address kept a name-resolved row at
   MEDIUM.
-- Of the 75 MEDIUM rows on six label sets, 56 now name their reason. The other
-  19 come from `disambiguate.py` routes that still write no reason code (rule
-  R1).
+- A MEDIUM row whose address lacks a house number, or gives an intersection,
+  now carries that ceiling's code even when resolution set MEDIUM before the
+  ceiling ran. `@` and `/` count as intersection connectors, so those rows get
+  `intersection_address` rather than `no_house_number`. On the 12,509-row
+  corpus this changed 500 rows, all in `resolution_notes`. The MEDIUM rows
+  still without a code have a full house number and fall under R1: the name
+  match is not strong enough for HIGH (INFERRED from the route).
+- A corrected address keeps the unit the complainant entered. Before this,
+  31 HIGH rows lost it (`C129` "#201", `S1007` "Suite 400"). On the corpus
+  283 rows changed, all in `suggested_address`.
+- A chain with several registry locations and no street resolves to no
+  entity at REVIEW, as the step 1 goal requires. The adversarial set pins
+  this for four chains, with a blank address and with a ZIP-only one.
 - `scripts/policy_category_map.py` prints the rule each Tier A category
   reaches. Of the 75 categories, 10 reach more than one rule, because a
   category describes how the input is dirty rather than which rule should
@@ -174,6 +184,13 @@ in the table, every MEDIUM rule to have reviewer text in
 2. Decide whether to rename the tiers by next action (AUTO, CONFIRM, RESEARCH,
    NONE). The rename touches the Salesforce status field (D4) and every label
    file.
+3. Decide how a chain with a single registry entry should resolve. "Giant
+   Food" and "Dunkin" each appear once under that name, so a complaint with no
+   address resolves to that entry at MEDIUM under C1. The tool cannot tell
+   they are chains.
+4. Decide whether a city-only address is a blank address. "Washington, DC"
+   is held at REVIEW by C3, but "DC 20001" and a blank address reach MEDIUM
+   under C1.
 
 ## Registry sources
 

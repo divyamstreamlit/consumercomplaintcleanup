@@ -162,12 +162,12 @@ NOTE_EXPLANATIONS = {
         "business outside DC."
     ),
     "no_house_number": (
-        "The name and street match, but the complaint gives no house number. "
+        "The complaint gives no house number. "
         "Without one the tool cannot confirm which location the consumer "
         "meant, so the match needs a reviewer to confirm it."
     ),
     "intersection_address": (
-        "The name matches, but the complaint gives an intersection rather than "
+        "The complaint gives an intersection rather than "
         "a street address. That narrows the location without confirming it, "
         "so the match needs a reviewer to confirm it."
     ),

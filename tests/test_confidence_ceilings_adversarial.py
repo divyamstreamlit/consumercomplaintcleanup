@@ -9,7 +9,7 @@ ARCHITECTURE.md ("Confidence policy") requires, not what the code returned.
 import pandas as pd
 import pytest
 
-from src.confidence_policy import ceiling_for
+from src.confidence_policy import apply_ceilings, ceiling_for
 from src.pipeline import process_complaints
 
 # (address, highest tier the policy allows, ceiling ids that must be among the hits)
@@ -34,6 +34,9 @@ CEILING_CASES = [
     ("14th & U St NW", "MEDIUM", ("C2",)),
     ("14th @ U St NW", "MEDIUM", ()),
     ("14th/U St NW", "MEDIUM", ()),
+    ("K St NW @ 17th St NW", "MEDIUM", ("C2",)),
+    ("14th St / U St NW", "MEDIUM", ("C2",)),
+    ("1351 H St / 14th St NW", "HIGH", ()),
     ("near the corner of 14th St and U St NW", "MEDIUM", ()),
     ("1400 14th St NW at U St", "MEDIUM", ()),
     # C3: no street at all.
@@ -68,6 +71,12 @@ def test_adversarial_ceiling(address, tier, required):
     assert set(required) <= set(got_ids)
 
 
+@pytest.mark.parametrize("address", ["14th & U St NW", "K St NW @ 17th St NW", "14th St / U St NW"])
+def test_intersection_cap_names_the_intersection(address):
+    # Every intersection also lacks a house number; C2's code is the specific one.
+    assert apply_ceilings("HIGH", address) == ("MEDIUM", "intersection_address")
+
+
 def _run(registry_df, registry_indexes, name, address):
     complaints = pd.DataFrame(
         [{"complaint_id": "ADV", "entered_business_name": name, "entered_address": address}]
@@ -94,3 +103,13 @@ def test_out_of_district_name_match_is_held_for_review(registry_df, registry_ind
     assert row.resolution_notes == "out_of_district"
     assert pd.isna(row.entity_id) or not row.entity_id
     assert row.suggested_entity_id == "BL931324000180"
+
+
+@pytest.mark.parametrize("name", ["Starbucks", "Compass Coffee", "Sweetgreen", "McDonald's"])
+@pytest.mark.parametrize("address", ["", "DC 20001"])
+def test_chain_name_without_a_location_is_held_for_review(registry_df, registry_indexes, name, address):
+    """Step 1 policy: a chain with several registry locations and no street
+    cannot pick a branch, so it resolves to no entity."""
+    row = _run(registry_df, registry_indexes, name, address)
+    assert row.confidence == "REVIEW"
+    assert pd.isna(row.entity_id) or not row.entity_id

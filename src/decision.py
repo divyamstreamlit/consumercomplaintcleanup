@@ -260,7 +260,12 @@ def stronger_challenger(d: Decision, ev: Evidence) -> Decision:
 def ceilings(d: Decision, ev: Evidence) -> Decision:
     """R10-R11. Ceilings C1 (no house number, D10) and C2 (intersection). A
     unique name match can reach HIGH without any address check, so the cap
-    runs after every resolution path."""
+    runs after every resolution path. A row that resolution already left at
+    MEDIUM without a reason is given the ceiling's code, since the ceiling
+    alone rules out HIGH."""
+    if d.confidence == "MEDIUM" and not d.resolution_note:
+        _, code = apply_ceilings("HIGH", ev.row.entered_address)
+        return d.apply(code, resolution_note=code) if code else d
     confidence, code = apply_ceilings(d.confidence, ev.row.entered_address)
     if not code:
         return d

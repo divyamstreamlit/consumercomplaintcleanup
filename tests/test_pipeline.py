@@ -1152,8 +1152,8 @@ def test_tatte_vaker_wisconsin_avenue_resolves_via_exact_overlap_tie_break(regis
     "Magic Maker Solutions, Inc" row admitted as a brand candidate only via
     the fuzzy-typo fallback (VAKER/MAKER). The new is_exact tie-break in
     disambiguate_by_address resolves it to the exact candidate at MEDIUM
-    (no house number entered, so not fully confirmed) with the ordinary
-    empty resolution_notes -- not the approved-mapping tie-break's marker."""
+    (no house number entered, so not fully confirmed), noted as
+    no_house_number -- not the approved-mapping tie-break's marker."""
     reference_df = pd.read_csv("data/reference/dc_businesses.csv")
     complaints = pd.DataFrame(
         [
@@ -1167,7 +1167,7 @@ def test_tatte_vaker_wisconsin_avenue_resolves_via_exact_overlap_tie_break(regis
     result = process_complaints(complaints, reference_df, **registry_indexes).iloc[0]
     assert result["entity_id"] == "BL931324000201"
     assert result["confidence"] == "MEDIUM"
-    assert result["resolution_notes"] == ""
+    assert result["resolution_notes"] == "no_house_number"
 
 
 def test_tatte_vaker_wisconsin_avenue_clustered_path_no_subcluster_disagreement():

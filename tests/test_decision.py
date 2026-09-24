@@ -103,6 +103,16 @@ def test_ceiling_caps_high_without_a_house_number():
     assert "no_house_number" in d.fired
 
 
+def test_ceiling_names_a_medium_row_that_has_no_reason():
+    d = dec.ceilings(resolved("MEDIUM"), StubEvidence("F between 6th and 7th NW"))
+    assert (d.confidence, d.resolution_note) == ("MEDIUM", "intersection_address")
+
+
+def test_ceiling_keeps_an_existing_medium_reason():
+    d = dec.ceilings(resolved("MEDIUM", "house_number_mismatch"), StubEvidence("Wisconsin Avenue"))
+    assert d.resolution_note == "house_number_mismatch" and d.fired == ()
+
+
 def test_challenger_withholds_before_the_ceiling_can_name_the_row():
     d = decide(resolved(), StubEvidence("Wisconsin Avenue", challenger="E2", references_known_brand=True))
     assert (d.entity_id, d.confidence, d.resolution_note) == (None, "REVIEW", "stronger_exact_challenger")

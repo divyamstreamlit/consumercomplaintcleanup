@@ -190,13 +190,14 @@ def is_intersection_address(raw: str) -> bool:
     )
 
 
-# Two streets and nothing else: "H and 14th NE", "14th & U St NW". Checked
+# Two streets and nothing else: "H and 14th NE", "14th & U St NW",
+# "K St @ 17th St", "14th St / U St". Checked
 # only after the bare-number test above, so "1351 H St and 14th" (a real
 # street number) never qualifies. Each side is at most three words, which
 # keeps a business-style phrase from reading as a street pair.
 _BARE_STREET_PAIR_RE = re.compile(
     r"^\s*(?:[A-Za-z0-9'\u2019.\-]+\s+){0,2}[A-Za-z0-9'\u2019.\-]+"
-    r"\s+(?:and|&)\s+"
+    r"\s+(?:and|&|@|/)\s+"
     r"(?:[A-Za-z0-9'\u2019.\-]+\s+){0,2}[A-Za-z0-9'\u2019.\-]+"
     r"(?:\s+(?:NW|NE|SW|SE))?\s*$",
     re.IGNORECASE,

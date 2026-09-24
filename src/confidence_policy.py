@@ -126,7 +126,9 @@ def apply_ceilings(confidence: str, address) -> tuple[str, str]:
     """
     if confidence != "HIGH":
         return confidence, ""
-    for c in CEILINGS:
+    # C2 is checked before C1: an intersection also lacks a house number, and
+    # "intersection_address" is the more specific reason.
+    for c in sorted(CEILINGS, key=lambda c: c.id != "C2"):
         if c.max_tier == "MEDIUM" and c.applies(address):
             return "MEDIUM", c.reason_code
     return confidence, ""
@@ -185,10 +187,10 @@ RULES: tuple[Rule, ...] = (
          "Another registry entity is independently better supported.",
          "decision.py stronger_challenger"),
     Rule("R10", "no_house_number", _t("MEDIUM"),
-         "Ceiling C1 (D10): no house number capped a HIGH match.",
+         "Ceiling C1 (D10): no house number, so the row cannot be HIGH.",
          "decision.py ceilings"),
     Rule("R11", "intersection_address", _t("MEDIUM"),
-         "Ceiling C2: an intersection address capped a HIGH match.",
+         "Ceiling C2: an intersection address, so the row cannot be HIGH.",
          "decision.py ceilings"),
     Rule("R12", "address_names_no_street", _t("REVIEW"),
          "The address gives a landmark and no street (C3).",
