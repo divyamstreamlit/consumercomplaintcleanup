@@ -11,7 +11,7 @@ winning fuzzy score clears `wratio_floor` by more than `veto_margin` (4.0 by
 default). A pair that cleared the floor by a hair is demoted from *applied* to
 *proposed*: the two brands stay apart and land here. On
 `data/eval/cluster_labels_v1.csv` that is 33 of the 39 wrong merges caught for 2
-correct ones given up (EVAL.md, "Investigation notes -- Stage 0a merge
+correct ones given up (EVAL_ARCHIVE.md, "Investigation notes -- Stage 0a merge
 evidence").
 
 **How a review comes back.** Fill `decision` with exactly `APPROVED` or

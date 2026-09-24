@@ -1,0 +1,49 @@
+#!/bin/sh
+# Rule 2: label sets and scorers change only on a written owner decision.
+# The decision is a trailer in the commit message, and nothing else:
+#
+#     Owner-Decision: "i accept the id switch" (2026-09-24)
+#
+# Also required when a commit lowers any number in eval/targets.json.
+msg_file="$1"
+staged=$(git diff --cached --name-only --diff-filter=ACMRD)
+
+protected=$(printf '%s\n' "$staged" | grep -E \
+  '^(data/eval/|data/synthetic/.*\.csv$|scripts/eval_against_labels\.py$|scripts/score_clusters\.py$|scripts/eval_path_agreement\.py$)')
+
+lowered=""
+if printf '%s\n' "$staged" | grep -qx 'eval/targets.json'; then
+    lowered=$(git show HEAD:eval/targets.json 2>/dev/null | .venv/bin/python -c '
+import json, subprocess, sys
+try:
+    old = json.load(sys.stdin)
+except ValueError:
+    sys.exit(0)
+new = json.loads(subprocess.run(["git", "show", ":eval/targets.json"], capture_output=True, text=True).stdout)
+def flat(d, prefix=""):
+    for k, v in d.items():
+        if isinstance(v, dict):
+            yield from flat(v, prefix + k + ".")
+        elif isinstance(v, (int, float)):
+            yield prefix + k, v
+now = dict(flat(new))
+for key, value in flat(old):
+    if now.get(key, 0) < value:
+        print(f"{key}: {value} -> {now.get(key, 0)}")
+')
+fi
+
+[ -z "$protected$lowered" ] && exit 0
+if grep -qE '^Owner-Decision: .+' "$msg_file"; then
+    exit 0
+fi
+
+echo
+echo "  BLOCKED -- this commit needs an owner decision (AGENTS.md, Rule 2)."
+[ -n "$protected" ] && printf '%s\n' "$protected" | sed 's/^/    edits: /'
+[ -n "$lowered" ] && printf '%s\n' "$lowered" | sed 's/^/    lowers: /'
+echo
+echo "  Add a trailer quoting the owner, then commit again:"
+echo '      Owner-Decision: "<the owner'"'"'s words>" (YYYY-MM-DD)'
+echo
+exit 1

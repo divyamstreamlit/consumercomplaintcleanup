@@ -1,5 +1,5 @@
 """Fine-grained profile of disambiguate_by_address, the largest remaining cost
-in the clustered run (62.0s of 129.2s at EVAL.md row 12, and never profiled
+in the clustered run (62.0s of 129.2s at EVAL_ARCHIVE.md row 12, and never profiled
 before 2026-08-15).
 
 bench_pipeline.py wraps whole functions, which is why this cost sat as one
@@ -18,7 +18,7 @@ Usage:
     .venv/bin/python -u scripts/profile_disambiguate.py          # all stages
     .venv/bin/python -u scripts/profile_disambiguate.py --ablate # stage 3 only
 
-Findings as of 2026-08-15 are written up in EVAL.md's "Investigation notes --
+Findings as of 2026-08-15 are written up in EVAL_ARCHIVE.md's "Investigation notes --
 disambiguate_by_address profile". Short version: ~97% of the 62s is the Step 1
 scan over all 18,048 registry rows, and three separable defects account for it.
 """
@@ -102,7 +102,7 @@ def indexes(ref):
 
     Which numbers this invalidates: only profile()'s, and only those taken
     between `fcddfea` and 2026-09-05. The 2026-08-15 findings in this module's
-    docstring and in EVAL.md predate PERF-5, so the five-index shape *was* the
+    docstring and in EVAL_ARCHIVE.md predate PERF-5, so the five-index shape *was* the
     live shape when they were taken and they stand. ablate() is unaffected in
     either period -- it reads four keys from this dict and never calls
     disambiguate_by_address.

@@ -39,7 +39,7 @@ def test_stubhub_clustering_without_registry():
     # three variants land in one cluster; that outcome is still reachable and
     # still asserted below, but it now requires a reviewer's APPROVED rather
     # than happening silently. This is the missed-merge cost of the veto made
-    # concrete (EVAL.md: 0.32% -> 0.98%), not a regression to fix by widening
+    # concrete (EVAL_ARCHIVE.md: 0.32% -> 0.98%), not a regression to fix by widening
     # the threshold.
     records = [
         {"row_id": "1", "entered_name": "stubhub", "entered_address": ""},
@@ -151,7 +151,7 @@ def test_location_subclustering_blank_address_never_joins_a_located_subcluster()
     None never matches the representative's entity_id, and the guard then
     blanks entity_id for EVERY member of the sub-cluster -- including a
     correctly-resolved addressed row. See docs/tasks/TASK_CLUSTER1_blank_address_subcluster.md
-    and EVAL.md's "Investigation notes -- path agreement" for the two real
+    and EVAL_ARCHIVE.md's "Investigation notes -- path agreement" for the two real
     cases this caused. Do not "optimize" this back into an attachment; it is
     not an arbitrary bucketing preference."""
     records = [

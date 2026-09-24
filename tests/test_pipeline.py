@@ -2245,7 +2245,7 @@ def test_a_non_residential_colocated_lead_still_holds_the_junk_floor_off(registr
     # does not fire and the bare conjunct is all that holds the junk floor off.
     # Delete the conjunct and this row goes NO_MATCH, taking ~13 Tier A rows
     # with it; that measurement is what closed the literal reading of the
-    # ruling. See EVAL.md row 28.
+    # ruling. See EVAL_ARCHIVE.md row 28.
     reference_df = pd.read_csv("data/reference/dc_businesses.csv")
     complaints = pd.DataFrame(
         [

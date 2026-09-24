@@ -1,3 +1,5 @@
+import json
+
 import pandas as pd
 import pytest
 
@@ -439,12 +441,9 @@ def test_non_business_name_predicate_has_zero_registry_false_positives():
 
 
 def test_non_business_name_predicate_has_zero_tier_a_false_positives():
-    paths = [
-        "data/synthetic/eval_dirty_cases_1.csv",
-        "data/synthetic/eval_dirty_cases_2.csv",
-        "data/synthetic/eval_dirty_cases_3.csv",
-        "data/synthetic/adversarial_cases_codex_3_address_alternates.csv",
-    ]
+    with open("eval/targets.json", encoding="utf-8") as handle:
+        targets = json.load(handle)["tier_a"]
+    paths = list(targets)
     flagged = []
     total = 0
     reference_df = pd.read_csv("data/reference/dc_businesses.csv")
@@ -457,10 +456,8 @@ def test_non_business_name_predicate_has_zero_tier_a_false_positives():
                 row.entered_business_name, registered_names
             ):
                 flagged.append((path, row.entered_business_name))
-    # 201 until 2026-09-16, when C028 was deleted from
-    # eval_dirty_cases_1.csv by owner decision (EVAL row 95). Raise or
-    # lower this only in the same commit that changes the frozen set.
-    assert total == 200
+    # The frozen set's size lives in eval/targets.json, not here.
+    assert total == sum(targets.values())
     assert flagged == []
 
 

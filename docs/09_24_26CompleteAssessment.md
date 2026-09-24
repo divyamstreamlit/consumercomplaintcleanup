@@ -450,7 +450,6 @@ smallest model that can do the job.
 - Fix classes of error, not rows. If a fix only moves one label, find the
   mechanism first; if labels conflict, stop and ask the owner.
 - Label files under `data/synthetic/` and `data/eval/` change only with a
-  written owner decision. The commit uses `OAG_EVAL_EDIT_AUTHORISED=1` and
-  the scoreboard row quotes the decision.
-- The governance rules themselves are under review; the rewritten
-  `AGENTS.md` supersedes this list once it lands.
+  written owner decision, quoted in an `Owner-Decision:` commit trailer.
+- `AGENTS.md` holds the full working agreement and wins where this list
+  differs.

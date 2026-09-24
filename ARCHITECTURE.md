@@ -183,4 +183,3 @@ what is being built and in what sequence.
    The recommendation is the cap, because HIGH exports without review, but
    it changes five labels and so is the owner's call.
 2. **Salesforce object and field names** from the office's admin (step 8).
-3. **Governance reset:** which of today's rules to keep (AGENTS.md rewrite follows).

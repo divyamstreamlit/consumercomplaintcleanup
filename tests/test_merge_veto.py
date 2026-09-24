@@ -5,7 +5,7 @@ would have made, so the tests that matter are the ones proving it declines the
 *right* ones and that a reviewer can get a declined merge back.
 
 Threshold provenance: 4.0 is not tuned here. It was measured against the frozen
-Tier B labels (EVAL.md, "Investigation notes -- Stage 0a merge evidence") --
+Tier B labels (EVAL_ARCHIVE.md, "Investigation notes -- Stage 0a merge evidence") --
 33 of 39 wrong admissions caught, 2 of 72 correct ones given up. Changing it is
 an evaluation question, not a unit-test question.
 """

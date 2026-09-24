@@ -1,202 +1,34 @@
 #!/bin/sh
-# Rule 1, enforced locally. See AGENTS.md and EVAL.md.
-#
-# "Every build session runs the full evaluation and records a scoreboard row."
-# Nothing enforced that. .github/workflows/eval.yml runs the same gate, but this
-# repo has no git remote, so GitHub Actions never fires -- the workflow is
-# aspirational until one exists. This hook is the gate that actually runs.
-#
-# It blocks a push whose working tree does not meet the governed target:
-#
-#     pytest            816 passed, enforced as a FLOOR
-#     Tier A target     200/200  across four suites (44, 45, 21, 90)
-#     current code      200/200
-#
-# The target was 201/201 across (45, 45, 21, 90) until 2026-09-16, when C028
-# was deleted from eval_dirty_cases_1.csv by owner decision. See EVAL row 95.
-#
-# The pytest count is a floor, not a note. Until 2026-09-04 this hook printed a
-# baseline beside the live count and compared nothing, so a change that deleted
-# 60 tests printed "535 passed (baseline 533 passed)" and passed the gate -- and
-# the baseline it printed had been stale by 62 tests since row 41. Green is not
-# the same as complete, and only the count can tell the two apart.
-#
-# A stale floor is the same defect one step weaker, and this hook had it too.
-# Rows 55, 56 and 57 each recorded "the floor is deliberately left where it is"
-# while adding tests, so 595 drifted 34 tests behind a tree at 629 -- wide
-# enough to absorb the deletion of every test in the two largest new files
-# without the gate noticing. Raised to 629 on 2026-09-07 at the owner's
-# request; see the floor note appended to scoreboard row 62. Raised to 643 on
-# 2026-09-12 by P1, which added 14 tests -- see scoreboard row 64. Raised to
-# 662 the same day by P2, which added 19 -- see scoreboard row 65. Raised to
-# 678 the same day by P3, which added 16 -- see scoreboard row 66. Raised to
-# 682 on 2026-09-12 by the merge of claude/charming-villani-ce18f8 into
-# `main`, which adds no test of its own: the 4 are main's
-# tests/test_config_claims.py and tests/test_stress_set_report.py, written
-# for DOCDRIFT-1 (row 61) and absent from the branch. 682 is MEASURED on the
-# merged tree, not projected -- 678 + 4, with no test lost to the merge.
-# Raised to 690 by P4, which added 8 -- see scoreboard row 68. Raised to 700
-# by P5 (B1+B2), which added 10 -- see the scoreboard row appended with this
-# commit. Raised to 702 by the residential wrong-property guard, which added 2.
-# Raised to 709 on 2026-09-13 by the first pass that drove the residential
-# lane through the UI against the real sources: 2 unit guards for the
-# unscorable-party ValueError (tests/test_residential.py), 2 AppTest guards
-# for the traceback it put on the page (tests/test_app.py) and 3 data-flow
-# claim guards (tests/test_data_flow_claims.py) -- see the scoreboard row
-# appended with this commit. Raised to 720 on 2026-09-13 by the pass that
-# stopped an empty residential result from blaming the source for a refusal
-# this tool made: 7 in tests/test_residential.py, one of them a drift guard
-# that recomputes the suppression figures from a live index instead of
-# trusting the docstring, and 4 in tests/test_app.py, of which 2 are controls
-# that pass against the old code on purpose -- they hold the two behaviours
-# the change had to leave alone. Raised to 721 on 2026-09-14 by row 77, which
-# added 1. Raised to 724 on 2026-09-14 by the tenant-corpus relabel, which
-# added 3 to tests/test_diagnose_tenant_cases.py: two pinning the Q2 table's
-# staleness guard in both directions (it must suppress every percentage while
-# a bucket disagrees with its measurement, and must NOT suppress otherwise),
-# and one pinning that no authored bucket can sit in the table's denominator
-# while matching none of its rows -- see scoreboard row 79. This narrative
-# comment then fell behind the baseline for two raises (727 by row 81, 729 by
-# row 82) before anyone updated it -- both are recorded in EVAL.md's own rows,
-# just not echoed here. Raised to 739 on 2026-09-16 by the Salesforce-header
-# column-mapping UI (scoreboard row 83), which added 10: 8 in the new
-# tests/test_column_mapping.py and 2 AppTest guards in tests/test_app.py.
-# Raised to 777 by reviewer-taught aliases (scoreboard row 85), then to 781
-# by multi-business respondent detection (scoreboard row 86), which added 4
-# precision, registry-sweep and pipeline-routing tests.
-# Raised to 803 by the non-business-name NO_MATCH gate (scoreboard row 87),
-# which added 22 predicate, corpus-sweep and pipeline-routing tests.
-# Raised to 811 by TASK 11 housing selection (scoreboard row 89): six
-# activity classification regressions and two old-code passing ZIP+4 controls.
-#
-# adversarial_cases_codex_4 is deliberately not scored -- all 50 of its rows are
-# exact content duplicates of codex_3 rows (EVAL.md Block 5, and
-# data/synthetic/adversarial_cases_codex_4_address_alternates_50_NOTES.md).
-#
-# This hook verifies; it does not write. It cannot edit an eval file, and the
-# pre-commit hook still guards that separately.
-#
-# To push a deliberate, recorded baseline change (a scoreboard row that moves a
-# number on purpose):
-#
-#     OAG_EVAL_BASELINE_MOVED=1 git push ...
-#
-# and say in the scoreboard row which rows changed decision (Rule 4). Do not use
-# it to get past a regression you have not explained.
-
+# The gate: pytest at or above its floor, and every Tier A suite at target.
+# Both numbers live in eval/targets.json and nowhere else.
 set -e
-
-# The governed pytest floor. Raise it when a session adds tests; lower it only
-# with a scoreboard row explaining what was removed and why. Raising it is not
-# optional bookkeeping: the gap between this number and the live count is
-# exactly how many tests a change may silently delete, so leaving it behind
-# re-opens the hole the paragraph above describes.
-# Raised to 813 by TASK 11 contact-field loss reporting (row 91): one
-# regression and one old-code passing legacy fallback control.
-# Raised to 816 by TASK 11 country-suffix parsing and replacement (row 92):
-# two parser regressions and one refresh regression; ZIP+4 controls still pass.
-PYTEST_BASELINE=816
-
-if [ "$OAG_EVAL_BASELINE_MOVED" = "1" ]; then
-    echo "pre-push: baseline gate SKIPPED by OAG_EVAL_BASELINE_MOVED=1"
-    echo "pre-push: record the per-row diff in the scoreboard row (Rule 4)."
-    exit 0
-fi
-
 root=$(git rev-parse --show-toplevel)
 cd "$root" || exit 1
-
 PY=.venv/bin/python
 if [ ! -x "$PY" ]; then
     echo "pre-push: $PY not found -- cannot run the gate."
-    echo "pre-push: never call .venv/bin/<console-script> directly (stale shebang);"
-    echo "          the module form is what this hook uses. See AGENTS.md."
     exit 1
 fi
 
-echo "pre-push: running the Rule 1 gate (pytest + Tier A). ~3 minutes."
-
-if ! "$PY" -m pytest -q >/tmp/oag_pre_push_pytest.log 2>&1; then
-    echo
+floor=$("$PY" -c 'import json; print(json.load(open("eval/targets.json"))["pytest_floor"])')
+echo "pre-push: running pytest (floor $floor) and Tier A."
+log=$(mktemp)
+if ! "$PY" -m pytest -q >"$log" 2>&1; then
     echo "  BLOCKED -- pytest is not green."
-    tail -15 /tmp/oag_pre_push_pytest.log | sed 's/^/    /'
-    echo
-    echo "  Baseline is $PYTEST_BASELINE passed. Full log: /tmp/oag_pre_push_pytest.log"
+    tail -15 "$log" | sed 's/^/    /'
     exit 1
 fi
-tests=$(grep -Eo '[0-9]+ passed' /tmp/oag_pre_push_pytest.log | tail -1)
-count=$(printf '%s' "$tests" | grep -Eo '^[0-9]+')
-
-if [ -z "$count" ]; then
-    echo
-    echo "  BLOCKED -- pytest was green but its pass count could not be parsed."
-    echo "  Refusing to treat an unreadable count as meeting the floor."
+count=$(grep -Eo '[0-9]+ passed' "$log" | tail -1 | grep -Eo '^[0-9]+')
+if [ -z "$count" ] || [ "$count" -lt "$floor" ]; then
+    echo "  BLOCKED -- ${count:-unreadable} passed, floor is $floor."
+    echo "  Deleting a test is not a way past a failure. If tests were retired on"
+    echo "  purpose, lower pytest_floor in eval/targets.json with an Owner-Decision trailer."
     exit 1
 fi
+echo "pre-push: pytest $count passed (floor $floor)"
 
-if [ "$count" -lt "$PYTEST_BASELINE" ]; then
-    echo
-    echo "  BLOCKED -- pytest is green but has LOST tests: $count passed,"
-    echo "  baseline floor is $PYTEST_BASELINE."
-    echo
-    echo "  Green is not complete. Deleting a test is not a way past a failure;"
-    echo "  see AGENTS.md, 'Do not delete or rewrite a test to make a change pass'."
-    echo "  If tests were removed on purpose, lower PYTEST_BASELINE in this hook"
-    echo "  in the same commit and say why in the scoreboard row, or push with:"
-    echo "      OAG_EVAL_BASELINE_MOVED=1 git push ..."
+if ! PYTHONPATH=. "$PY" scripts/eval_row.py --check; then
+    echo "  BLOCKED -- Tier A is below eval/targets.json. The rows above say which."
     exit 1
 fi
-echo "pre-push: pytest $tests (floor $PYTEST_BASELINE passed)"
-
-PYTHONPATH=. "$PY" - <<'SCRIPT'
-import re
-import subprocess
-import sys
-
-SUITES = [
-    ("data/synthetic/eval_dirty_cases_1.csv", 44),
-    ("data/synthetic/eval_dirty_cases_2.csv", 45),
-    ("data/synthetic/eval_dirty_cases_3.csv", 21),
-    ("data/synthetic/adversarial_cases_codex_3_address_alternates.csv", 90),
-]
-
-total = 0
-failed = False
-for path, expected in SUITES:
-    proc = subprocess.run(
-        [sys.executable, "scripts/eval_against_labels.py", "--labels", path],
-        capture_output=True, text=True,
-    )
-    m = re.search(r"Overall:\s+(\d+)/(\d+)\s+passed", proc.stdout)
-    if not m:
-        print(f"  {path}: could not parse a pass count")
-        print(proc.stdout[-1500:])
-        print(proc.stderr[-1500:], file=sys.stderr)
-        failed = True
-        continue
-    got, n = int(m.group(1)), int(m.group(2))
-    total += got
-    flag = "ok " if (got == expected and n == expected) else "REGRESSED"
-    if flag != "ok ":
-        failed = True
-        # Rule 4: a headline count is not enough -- show which rows moved.
-        tail = proc.stdout[proc.stdout.find("Failures ("):] if "Failures (" in proc.stdout else ""
-        print(f"  {flag} {path}  {got}/{n}  (expected {expected}/{expected})")
-        if tail:
-            print("\n".join("      " + ln for ln in tail.splitlines()[:25]))
-    else:
-        print(f"  {flag} {path}  {got}/{n}")
-
-print(f"  Tier A total: {total}/200")
-if failed or total != 200:
-    print()
-    print("  BLOCKED -- Tier A does not meet the governed 200/200 target.")
-    print("  Rule 4: report which rows changed decision, not just the total.")
-    print("  If this change is a deliberate, explained baseline move:")
-    print("      OAG_EVAL_BASELINE_MOVED=1 git push ...")
-    sys.exit(1)
-SCRIPT
-
-echo "pre-push: gate passed -- $tests (floor $PYTEST_BASELINE), Tier A 200/200."
-echo "pre-push: Rule 1 still needs a scoreboard row appended to EVAL.md if this"
-echo "          push carries a build session's work."
+echo "pre-push: gate passed."

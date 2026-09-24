@@ -1,6 +1,6 @@
 """Diagnose the six CVS rows (C002, C003, C036, C037, C107, C131) that
-resolved HIGH before the 2026-07-28 registry-rebuild-and-revert (EVAL.md
-row 4) and now resolve REVIEW (EVAL.md row 6, "Residual gap, traced but
+resolved HIGH before the 2026-07-28 registry-rebuild-and-revert (EVAL_ARCHIVE.md
+row 4) and now resolve REVIEW (EVAL_ARCHIVE.md row 6, "Residual gap, traced but
 not fixed").
 
 This script does not edit or import-patch to *change* behavior — every

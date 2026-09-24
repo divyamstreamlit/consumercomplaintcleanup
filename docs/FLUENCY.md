@@ -512,14 +512,14 @@ COO, and the full discovery question list.
 
 ## The numbers you may say, and the ones you may not
 
-Every figure here is bound to an artefact that fails the test suite if the
-figure drifts.
+Every figure here names the artefact it comes from; quote that, not this
+table, when a number has moved.
 
 | say | value | what enforces it |
 |---|---|---|
-| tests | **816** | `PYTEST_BASELINE` in `.githooks/pre-push` |
+| tests | see `pytest_floor` | `eval/targets.json` |
 | frozen cases | **199/200** | four counted suites, 44 + 45 + 20 + 90; `C304` awaits an owner decision (EVAL row 98) |
-| scoreboard entries | **98** | `EVAL.md`'s highest row |
+| scoreboard entries | see the last row | `EVAL.md`, continuing `EVAL_ARCHIVE.md` |
 | storefront registry rows | **19,053** | counted in `dc_businesses.csv`, September export |
 | expired licences in the second lane | **19,882** | counted in `dc_businesses_expired.csv` |
 | rental properties | **26,262** | DHCD Rent Registry, 2026-09-01 export |

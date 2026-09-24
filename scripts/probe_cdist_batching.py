@@ -2,8 +2,8 @@
 per-query process.extract loop, and does swapping to it change anything a
 downstream consumer can see?
 
-Written during the investigation of why the PERF track (EVAL.md rows 9-12)
-plateaued at 129.2s against what was then a 90s target -- see EVAL.md's
+Written during the investigation of why the PERF track (EVAL_ARCHIVE.md rows 9-12)
+plateaued at 129.2s against what was then a 90s target -- see EVAL_ARCHIVE.md's
 "Investigation notes" subsection for what this found, what it leaves open,
 and why the idea is currently parked. Not wired into src/clean_names.py or
 src/pipeline.py; this only measures the idea in isolation against the real

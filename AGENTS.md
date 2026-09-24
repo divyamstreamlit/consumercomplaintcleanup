@@ -1,46 +1,36 @@
 # Working agreement for coding agents
 
-Read this before you change anything. It is short on purpose.
+Read this before you change anything.
 
-This repo is the **OAG Consumer Complaint Entity Cleaner** — an intake and
-review tool that maps free-text business names and addresses typed by
-consumers onto DC's business registry (19,053 rows since 2026-09-16) and,
-separately, onto housing properties. Read `ARCHITECTURE.md` first: it holds
-the settled decisions and the order of work. `README.md` says how to run it.
+This repo is the **OAG Consumer Complaint Entity Cleaner**. It takes the
+business names and addresses that consumers type into complaints and maps them
+onto DC's business registry and, separately, onto housing properties.
 
-**`EVAL.md` is the single source of truth for project status.** Task briefs in
-`docs/tasks/` describe work; they never say whether it is done.
+- `docs/09_24_26CompleteAssessment.md` is the current plan: what to build, in
+  what order, with a brief for each step.
+- `ARCHITECTURE.md` holds the settled decisions (D1–D9).
+- `EVAL.md` defines what "working" means and holds the scoreboard.
+- `eval/targets.json` holds every governed number. Nothing else quotes them.
+- `README.md` says how to run the tool.
+
+This file replaces the older agreement and the project's copy of the owner's
+global rules. Where the two conflicted, this file wins inside this repo.
 
 ---
 
-## The five rules
+## Evaluation rules
 
-These are reproduced verbatim from `EVAL.md`. They are not style preferences.
-Every one of them exists because this project already lost work the way the
-rule prevents.
+The five rules are in `EVAL.md`. In short:
 
-1. **Every build session runs the full evaluation and records a scoreboard row.**
-   Not a later eval pass — regressions found far from their cause are how this
-   project circled before.
-2. **Build sessions may run evaluations. They may not edit them.** Not the label
-   CSVs, not the scorer, not the metric definitions, not past scoreboard rows.
-   A task that appears to require an eval change is a task that stops and asks.
-   The failure this prevents: relabeling a row so the current task passes.
-   One exception, granted by the project owner on 2026-09-01: **appending** a
-   new scoreboard row needs no approval — it is Rule 1's obligation, not an
-   eval edit. Editing any row above the last one still stops and asks.
-3. **Never report a single blended score.** The two error directions cost
-   different things and are always reported apart.
-4. **Per-row diff, not headline counts.** A scoreboard row records which rows
-   changed decision, not just the totals. Totals have hidden a regression here
-   before.
-5. **Labels are frozen once reviewed.** Regenerating a label set invalidates
-   every scoreboard row above it. If it must happen, the scoreboard starts a new
-   block with the reason.
+1. A change to `src/`, `scripts/` or reference data appends one scoreboard
+   row, written by `scripts/eval_row.py`. Docs, tests and tooling need none.
+2. Label sets and scorers change only on an owner decision, recorded as a
+   commit trailer.
+3. Wrong-merge and missed-merge are always reported apart, never blended.
+4. The row lists the complaints that changed decision. The script does this.
+5. Reviewed labels are frozen.
 
-## Protected paths — do not edit
-
-Rule 2, made concrete. A `pre-commit` hook blocks commits touching these.
+### Protected paths
 
 ```
 data/eval/**                      label sets (Tier B)
@@ -50,160 +40,119 @@ scripts/score_clusters.py         the Tier B scorer
 scripts/eval_path_agreement.py    the path-agreement scorer
 ```
 
-If your task looks like it needs one of these files changed, **stop and ask the
-project owner.** There is a precedent for an authorised label edit (scoreboard
-row 20, the C028 relabel) and it went through a written decision first. That is
-the only path.
+A commit that touches one of these, or lowers a number in `eval/targets.json`,
+needs this trailer, and `.githooks/commit-msg` blocks it otherwise:
 
-### When a label stops failing because the world changed
-
-Established 2026-09-16 on the September registry refresh; scoreboard rows 93,
-94 and 95, and `docs/tasks/TASK_11_registry_adoption.md` §6, §6a and §6b.
-
-A refresh can disarm a guardrail row without any code changing. Three Tier A
-rows asserted that the tool should *decline* to choose between two confusable
-businesses; DC's September export expired one competitor and relocated another,
-so the ambiguity vanished and the tool became confidently right. **The labels
-were never wrong.** Expect this on every refresh.
-
-Three moves are allowed, and each needs a written owner decision:
-
-1. **Re-point the row** at equivalent ambiguity that still exists. The
-   replacement must be chosen by **ablation, not inspection** — it has to return
-   the expected outcome on the full registry *and* flip when the competitor row
-   is deleted. A candidate that merely returns `REVIEW` proves nothing: of 24
-   probed that day, 7 returned `REVIEW` and only 2 survived ablation.
-2. **Retire the row**, when it pinned an outcome without pinning a cause.
-   Deleting one re-baselines the frozen set, so the row count moves in
-   `.githooks/pre-push`, `tests/test_clean_names.py`, `docs/FLUENCY.md` and the
-   runway plan **in the same commit**. Say in the scoreboard row that the
-   finding is now documented and untested, because it is.
-3. **Downgrade the expected outcome**, renaming `test_category` so a passing
-   weaker result cannot later be read as proof the lost capability still works.
-
-**Never relabel the row to green.** That converts a guardrail into a tautology
-that passes whatever the code does, and it is the precise failure Rule 2 exists
-to prevent. Before touching any label, ablate to find what actually caused the
-old outcome — it is often not what the row's `test_category` claims. `C028`
-claimed `multi_tenant_building_wrong_match` and was passing on one neighbouring
-licence; that row has since been retired, so row 20's precedent above survives
-only in the scoreboard.
-
-### `EVAL.md` — convention, not a gate
-
-`EVAL.md` was on the list above until 2026-09-01, when the project owner removed
-it: *"get rid of this requirement to require approval to alter eval.md."* The
-hook no longer stops a commit that touches it, and `OAG_EVAL_EDIT_AUTHORISED=1`
-is not needed to append a row. The discipline it was enforcing did not go away:
-
-- `EVAL.md` still has **one** legitimate write: **appending** a new scoreboard
-  row at the end of a build session. Never edit a row above it.
-- A row still records **its own authorisation and its own provenance** — who
-  asked for the work, what was measured versus inherited, what was not run.
-  That is Rule 5's "recorded here, and not only in the shell," and it is what
-  makes the scoreboard auditable now that nothing prompts for it.
-- Verify the append mechanically before committing: `git diff --numstat HEAD --
-  EVAL.md` must read `1  0`, and the new row's field count must match the row
-  above it. An unescaped `|` inside a cell silently adds a column.
-
-If a row above the last one is genuinely wrong, that is still a stop-and-ask.
-
-## What "done" means for a change under `src/`
-
-A change is not finished until all of these pass and are reported:
-
-```bash
-PYTHONPATH=. .venv/bin/python scripts/eval_against_labels.py --labels data/synthetic/eval_dirty_cases_1.csv
+```
+Owner-Decision: "<the owner's words, quoted>" (YYYY-MM-DD)
 ```
 
-Run that for all four Tier A sets — `eval_dirty_cases_1`, `eval_dirty_cases_2`,
-`eval_dirty_cases_3`, `adversarial_cases_codex_3_address_alternates`. The
-governed target is **200/200** (44, 45, 21, 90), matching `.githooks/pre-push`.
-It was 201/201 until the owner retired `C028` on 2026-09-16 (EVAL row 95);
-the drop is a deliberate re-baseline, not a lost case. Anything below 200 is
-a regression.
+Only the owner supplies those words. If your task seems to need a protected
+edit, stop and ask; do not paraphrase an earlier approval into a new one.
 
-**`adversarial_cases_codex_4_address_alternates_50` is no longer counted** and
-is not a fifth set. All 50 of its rows are exact content duplicates of codex_3
-rows, so counting it double-weighted 50 scenarios. It stays on disk — several
-scripts read it and every scoreboard row up to 21 quotes five numbers. See
-`EVAL.md` Block 5 and
-`data/synthetic/adversarial_cases_codex_4_address_alternates_50_NOTES.md`.
-**Scoreboard rows 0–21 quote five numbers; rows 22+ quote four.** They are not
-comparable on the total, only per-row.
+### When a refresh disarms a guardrail row
 
-A `pre-push` hook runs this gate plus `pytest` and blocks a push that does not
-reproduce it. It verifies only — it cannot edit an eval file.
+A registry refresh can make a Tier A row stop failing, or start, without any
+code changing. Usually a confusable competitor expired or moved. The label
+was not wrong. Before touching it, ablate: delete the competitor row and
+confirm it is the cause. Then take one of three moves, each with an
+owner decision:
+
+1. **Re-point** the row at an ambiguity that still exists, chosen by
+   ablation. The replacement must return the expected outcome on the full
+   registry *and* flip when its competitor is deleted.
+2. **Retire** the row, lowering its suite's target in `eval/targets.json` in
+   the same commit.
+3. **Downgrade** the expected outcome and rename its `test_category`.
+
+Never relabel a row to green. That turns a guardrail into a tautology.
+
+## What "done" means
+
+For any change under `src/` or `scripts/`:
 
 ```bash
 .venv/bin/python -m pytest -q
+PYTHONPATH=. .venv/bin/python scripts/eval_row.py --tier-b \
+    --append "what changed" --update-baseline
 ```
 
-Baseline **816 passed** (MEASURED 2026-09-16, matching `.githooks/pre-push`'s
-`PYTEST_BASELINE`). The final schema-repair session raised it from 813 with two September
-country-suffix parser regressions and a snapshot replacement regression, retaining
-existing ZIP+4 controls.
+- pytest must be green and at or above `pytest_floor` in `eval/targets.json`.
+  If you add tests, raise the floor to the new count.
+- Tier A must meet every target in `eval/targets.json`. The script prints the
+  per-suite counts and every complaint that moved.
+- Report both outputs in your summary. If you skipped one, say so.
 
-That number has drifted three times. It said 595 until 2026-09-12, 87 tests
-behind rows 55-66; 682 until 2026-09-15, 47 behind rows 71-82; and 739 on
-2026-09-16, when a from-scratch run of the prior checkout actually passed
-**744** -- a 5-test gap nobody had caught, because `pre-push` only enforces a
-floor (`-lt`) and 744 clears a floor of 739 silently. The hook is the oracle
-whenever the two disagree. `docs/FLUENCY.md` and the runway plan's §6 carry
-the same number under a drift guard in `tests/test_data_flow_claims.py`; this
-file has no such guard, so a session that raises the floor updates this line
-by hand. One pre-existing `ApprovedMappingLoadWarning` is expected and is not
-your fault.
+`.githooks/pre-push` runs the same gate and blocks a push that fails it.
+One `ApprovedMappingLoadWarning` in pytest is expected.
 
-That number is a floor the `pre-push` hook enforces, not a decoration: a change
-that removes tests fails the gate even when what remains is green. Moving it down
-deliberately takes `OAG_EVAL_BASELINE_MOVED=1` and a scoreboard row saying why.
+## Claims about why
 
-Then append a scoreboard row to `EVAL.md` (Rule 1) recording which rows changed
-decision and in which direction.
+Tag a claim about *mechanism* (why a row lands where it does, what a line of
+code causes) as MEASURED, INHERITED or INFERRED, and run the
+`verify-diagnosis` skill before you build on one. This repo has a catalogue of
+confident, wrong diagnoses (`docs/DIAGNOSIS_FAILURE_CATALOGUE.md`). Counts and
+test results need no tag; they need their command output.
 
-## Environment traps
+## Scope discipline
 
-- **The venv console scripts work again (repaired 2026-08-27).** They used to
-  carry a stale shebang from a directory move. All 29 `.venv/bin/*` scripts,
-  the three `activate` scripts, and `pyvenv.cfg` were rewritten to the current
-  checkout path. The module form (`.venv/bin/python -m pytest`,
-  `.venv/bin/python -m streamlit run app.py`) still works and remains the safer
-  habit, because it survives the next directory move.
-- **Never put a space in any parent directory of this checkout.** macOS
-  truncates a `#!` line at the first whitespace, so a spaced path breaks every
-  console script no matter how the shebang is written. That is why the parents
-  are `Client-Work-Projects/OAG-Project` and not the older
-  `Client & Work Projects/OAG Project`. If you move the tree, keep it
-  space-free and re-run the shebang rewrite.
-- Anything importing `pandas` or `src/` needs `.venv/bin/python` **and**
-  `PYTHONPATH=.`.
-- The full Tier B run over 1,605 rows takes **~62s** (MEASURED 2026-09-04 via
-  `scripts/bench_pipeline.py`: 62.4s, 39 ms/row). This line said ~128s until
-  then, which was true at scoreboard row 12 and went stale when rows 13, 39 and
-  41 landed. `fuzzy_match` is 74% of that run and `disambiguate_by_address` 20%;
-  everything else, index builds included, is under 3%. Tier A is fast.
-- `pytest` takes **~53s** (was 113s until 2026-09-04). `tests/conftest.py` now
-  builds one set of registry indexes per session instead of ~2.1s per test.
+- Do the task in the brief. Write down any second defect you find instead of
+  fixing it in the same change.
+- Never delete or rewrite a test to make a change pass. If a test encodes a
+  decision that is being reversed, invert its assertion and say why in its
+  docstring.
+- Do not reformat or reorganise files you were not asked to touch.
+- Comments explain the code as it is now. Keep measurements that justify a
+  constant; move history to the commit message.
+
+## Data, secrets and packages
+
+- `data/` and `output/` hold real client data. You may read and write them
+  when the task needs it; say what you changed.
+- Never read or edit a `.env` file. If you need a value from one, ask.
+- You may install a package when the task needs it. Add it to
+  `requirements.txt` and name it in the commit message.
+
+## Subagents
+
+Before dispatching one, tell the owner which model and effort you are giving
+it and why the task needs that much. Builds over ~100k tokens go to Sonnet at
+high effort, not an inherited Opus. Mechanical work (doc sweeps, renames)
+goes to Haiku.
+
+## Environment
+
+- Use `.venv/bin/python` with `PYTHONPATH=.` for anything importing `pandas`
+  or `src/`. The module form (`-m pytest`, `-m streamlit run app.py`)
+  survives a directory move; console scripts do not.
+- No parent directory of the checkout may contain a space. macOS truncates a
+  `#!` line at the first whitespace, which breaks every console script.
+- A fresh worktree lacks `.venv`, `data/raw`, `data/cache` and the gitignored
+  residential files in `data/reference/`. Symlink them from the main checkout
+  and never commit the links. Without the residential files, six tests skip
+  and the pytest floor fails.
+- pytest takes about a minute; Tier B takes about a minute; Tier A takes
+  seconds.
 
 ## Reference schema
 
-`data/reference/dc_businesses.csv` columns are:
+`data/reference/dc_businesses.csv` has these columns:
 
 ```
 entity_id, registered_name, address_line1, city, state, zip, business_type
 ```
 
-Not `business_name`, not `address`, not `zip_code`. Two agents have guessed
-these wrong.
+Not `business_name`, `address` or `zip_code`.
 
-## Scope discipline
+## Prose
 
-- Do the task in the brief. If you find a second defect, write it down; do not
-  fix it in the same change.
-- Do not delete or rewrite a test to make a change pass. If a test genuinely
-  encodes a decision that is being reversed, **invert the assertion and say so
-  in the test's docstring** — several tests are the only surviving record of a
-  design document that no longer exists.
-- Do not reformat, reorganise, or "clean up" files you were not asked to touch.
-- Comments in this codebase carry measurements. Do not strip them.
+These rules apply to documentation, not to commit messages or code comments.
+
+- **Closed cores.** Keep a subject next to its verb and the verb next to its
+  object. Put long modifiers before the subject, after the object, or in
+  their own sentence.
+- **Given before new.** Open each sentence on something the reader already
+  holds and end on what is new, so each ending sets up the next opening. End
+  sentences on substance, not hedges.
+- Write the present state. A document that narrates its own history is a
+  document nobody can act on; history belongs in git.

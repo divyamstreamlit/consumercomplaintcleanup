@@ -104,7 +104,7 @@ ADDRESS_TIE_GAP = 5  # score gap below which two candidate locations are still c
 # the brand word, not how many storefronts the chain operates; 1,005 net new
 # registry rows added no new company called CVS or Safeway.
 # ROADMAP item 3 (including rental-housing rows) was reverted the same day
-# it landed — see ROADMAP.md and EVAL.md scoreboard — so the "50, for the
+# it landed — see ROADMAP.md and EVAL_ARCHIVE.md scoreboard — so the "50, for the
 # larger 57,000-row registry" calibration this floor briefly had no longer
 # applies either; reverted to 15 alongside the registry. Item 3 was then
 # DROPPED outright 2026-08-15, and with it ROADMAP item 4 (recalibrate this

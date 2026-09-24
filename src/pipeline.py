@@ -571,7 +571,7 @@ def process_complaints(
         # references_known_brand builds a possessive-canonical index over
         # `name_index`, so it must keep running only for the handful of rows
         # that reach the floor, not for every complaint (see the PERF track in
-        # EVAL.md). The ordering is the same one the `if` below used when this
+        # EVAL_ARCHIVE.md). The ordering is the same one the `if` below used when this
         # call sat inside it, so the behaviour is unchanged.
         has_brand_evidence = (
             entity_id is None

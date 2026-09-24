@@ -1232,7 +1232,7 @@ def _resolve_tied_via_approved_mapping(
     src/entity_group_mapping.py and passed in as `mapping`). This is the
     diagnosed CVS-duplicate-registry-row shape (output/
     cvs_regression_diagnosis_20260728.md, removed in 3c9dbb3, recoverable with
-    `git show 3c9dbb3^:output/cvs_regression_diagnosis_20260728.md`; EVAL.md
+    `git show 3c9dbb3^:output/cvs_regression_diagnosis_20260728.md`; EVAL_ARCHIVE.md
     blocks 3-4 narrate the same finding): two BBL license rows for
     one physical storefront, both scoring an identical address match, that
     _name_leads_candidate cannot separate because neither registered name is
@@ -1385,7 +1385,7 @@ def disambiguate_by_address(
     input_tokens = _significant_tokens(name)
     # Precomputed once per call, not once per registry row: _distinctive_overlap
     # derives these from input_tokens alone, so rebuilding them inside the scan
-    # repeated the same work 18,048 times (11.8s/run -- see EVAL.md's
+    # repeated the same work 18,048 times (11.8s/run -- see EVAL_ARCHIVE.md's
     # disambiguate_by_address profile note).
     input_pre = precompute_overlap(input_tokens, doc_freq)
     brand_candidates = []

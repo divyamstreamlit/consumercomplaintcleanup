@@ -318,7 +318,7 @@ def cluster_records(
     of the 39 wrong admissions while touching 2 of the 72 correct ones, taking
     wrong-merge 0.95% -> 0.47% and count-exact 89.11% -> 98.03% at a cost of
     missed-merge 0.32% -> 0.98%. It does NOT reach zero wrong merges -- see
-    EVAL.md, "Investigation notes -- Stage 0a merge evidence".
+    EVAL_ARCHIVE.md, "Investigation notes -- Stage 0a merge evidence".
 
     `merge_decisions` is the reviewer's answer coming back
     (src/brand_merge_decisions.py): APPROVED applies a vetoed merge anyway,
@@ -497,7 +497,7 @@ def cluster_records(
                 # the shape that separates the wrong merges from the right ones
                 # on this data -- far better than any of the score-vector
                 # signals, which fire on the ordinary correct chain merge too
-                # (EVAL.md, "Investigation notes -- Stage 0a merge evidence").
+                # (EVAL_ARCHIVE.md, "Investigation notes -- Stage 0a merge evidence").
                 # A vetoed pair is not split for good: it is PROPOSED, and a
                 # reviewer's APPROVED brings it back on the next run.
                 decision = (merge_decisions or {}).get(merge_key(seed, cand))
@@ -617,7 +617,7 @@ def cluster_records(
         # reads "could not answer" as "disagrees", and the disagreement guard
         # blanks entity_id for EVERY member of the sub-cluster -- including the
         # row that did have an address and had resolved correctly. That cost
-        # two of the five Tier A sets a correct HIGH each; see EVAL.md,
+        # two of the five Tier A sets a correct HIGH each; see EVAL_ARCHIVE.md,
         # "Investigation notes -- path agreement".
         #
         # is_blank_addr (line ~216) is broader than "empty string": it also

@@ -44,7 +44,7 @@ What this does, and why (see data/reference/SOURCE.md for the full narrative):
   that are not a readable 5-digit code, 103 addresses with fewer than four
   comma-separated parts). Nothing DC-shaped is being silently discarded.
   ROADMAP item 3 tried including these 2026-07-28 and reverted the same day
-  — see `ROADMAP.md` and `EVAL.md` scoreboard block 3/4 — the ~3x larger,
+  — see `ROADMAP.md` and `EVAL_ARCHIVE.md` scoreboard block 3/4 — the ~3x larger,
   more heterogeneous registry it produced degraded WRatio candidate ranking
   across the board (e.g. "Target on 14th" no longer ranking Target in its
   top 3), not just on housing-shaped queries. **Item 3 was dropped outright

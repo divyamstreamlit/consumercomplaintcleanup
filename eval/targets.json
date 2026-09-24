@@ -1,0 +1,10 @@
+{
+  "_comment": "The only place governed eval numbers live. Hooks, tests and scripts/eval_row.py read this file; docs point here instead of quoting numbers. Lowering any number needs an Owner-Decision trailer on the commit (.githooks/commit-msg).",
+  "tier_a": {
+    "data/synthetic/eval_dirty_cases_1.csv": 44,
+    "data/synthetic/eval_dirty_cases_2.csv": 45,
+    "data/synthetic/eval_dirty_cases_3.csv": 21,
+    "data/synthetic/adversarial_cases_codex_3_address_alternates.csv": 90
+  },
+  "pytest_floor": 854
+}

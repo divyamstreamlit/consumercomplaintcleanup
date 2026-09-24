@@ -23,6 +23,11 @@ and they had drifted again within a day. A claim nobody re-derives is a claim
 that goes stale between the writing and the reading.
 
 MEASURED 2026-09-13.
+
+RETIRED 2026-09-24 by owner decision (governance reset, AGENTS.md): the three
+guards that bound the presentation documents' test count and scoreboard count
+to the pre-push hook and EVAL.md. The presentation is over, and those figures
+now live only in eval/targets.json.
 """
 
 import re
@@ -33,7 +38,6 @@ import pytest
 
 CONFIG_PATH = Path(".streamlit/config.toml")
 DATA_FLOW_PATH = Path("docs/IT_DATA_FLOW.md")
-HOOK_PATH = Path(".githooks/pre-push")
 PLAN_PATH = Path("docs/tasks/PLAN_2026-09-11_presentation_runway.md")
 
 # The phrasing the page carried while the config left telemetry at its default.
@@ -92,134 +96,6 @@ def test_the_it_data_flow_page_quotes_the_config_it_describes(streamlit_config):
         "drift this file exists to catch."
     )
 
-
-def test_the_qa_sheet_quotes_the_governed_test_floor():
-    """§6's "how do you know it works" answer must quote the enforced floor.
-
-    The COO is told a test count. That count drifted from 629 to 682 once and
-    was corrected in place (§11), then drifted again the following day as P4, P5
-    and the residential guard landed. Binding it to `PYTEST_BASELINE` -- the
-    number the pre-push gate actually enforces -- makes the answer re-derivable
-    instead of re-typed.
-
-    Skips when the plan is gone: it is a dated document for one presentation,
-    and its removal is not a regression.
-    """
-    if not PLAN_PATH.exists():
-        pytest.skip(f"{PLAN_PATH} is absent; the dated plan has been retired")
-
-    hook = HOOK_PATH.read_text(encoding="utf-8")
-    match = re.search(r"^PYTEST_BASELINE=(\d+)$", hook, re.MULTILINE)
-    assert match, (
-        f"{HOOK_PATH} has no `PYTEST_BASELINE=<n>` assignment. That line is the "
-        "governed floor every quoted test count in the docs is derived from."
-    )
-    floor = int(match.group(1))
-
-    # §6 only. §11 is a revision log and quotes superseded figures on purpose
-    # ("629 -> 682"); reading the whole file would make correcting a number
-    # impossible without deleting the record that it was corrected.
-    plan = PLAN_PATH.read_text(encoding="utf-8")
-    section = re.search(
-        r"^## 6\..*?(?=^## 7\.)", plan, re.MULTILINE | re.DOTALL
-    )
-    assert section, (
-        f"{PLAN_PATH} has no '## 6.' section ending at '## 7.'. The Q&A sheet "
-        "was renumbered or removed -- re-aim this guard at wherever the COO's "
-        "test-count answer now lives rather than deleting it."
-    )
-    quoted = {int(n) for n in re.findall(r"(\d{3,4}) tests", section.group(0))}
-    assert quoted, (
-        f"{PLAN_PATH} §6 quotes no test count. It answers the COO's 'how do you "
-        "know it works' with one; if that answer was rewritten, update this "
-        "guard in the same commit rather than deleting it."
-    )
-    stale = sorted(n for n in quoted if n != floor)
-    assert not stale, (
-        f"{PLAN_PATH} quotes {stale} tests but {HOOK_PATH} enforces a floor of "
-        f"{floor}. The COO is being given a number the gate does not back. "
-        "Correct the prose; do not widen this assertion."
-    )
-
-
-def test_the_qa_sheet_quotes_the_real_scoreboard_length():
-    """§6's "how do you know it works" answer must quote the real row count.
-
-    The sibling guard above binds the test count to `PYTEST_BASELINE`. The
-    scoreboard count beside it was left unbound and has drifted on every
-    occasion anyone checked it: 62 -> 66 (§11), 66 -> 75 (rows 67-75), and
-    75 -> 76 the next day. It is the last number in §6 that was re-typed
-    rather than re-derived.
-
-    `EVAL.md` is the oracle, per Rule 1 -- the highest row number in it is how
-    many scoreboard entries exist, and appending a row is what makes the
-    previous answer stale.
-
-    Skips when the plan is gone, for the reason the sibling guard gives.
-    """
-    if not PLAN_PATH.exists():
-        pytest.skip(f"{PLAN_PATH} is absent; the dated plan has been retired")
-
-    eval_md = Path("EVAL.md")
-    assert eval_md.exists(), (
-        "EVAL.md is missing. It is the project's status and measurement "
-        "authority and the source of the row count quoted to the COO."
-    )
-
-    rows = [int(n) for n in re.findall(r"^\|\s*(\d+)\s*\|", eval_md.read_text(encoding="utf-8"), re.MULTILINE)]
-    assert rows, (
-        "EVAL.md has no numbered scoreboard rows matching '| <n> |'. The "
-        "table format changed -- re-aim this guard rather than deleting it."
-    )
-    latest = max(rows)
-
-    # §6 only, for the reason the sibling guard documents: §11 and §12 quote
-    # superseded figures on purpose as a record of their correction.
-    plan = PLAN_PATH.read_text(encoding="utf-8")
-    section = re.search(r"^## 6\..*?(?=^## 7\.)", plan, re.MULTILINE | re.DOTALL)
-    assert section, (
-        f"{PLAN_PATH} has no '## 6.' section ending at '## 7.'. Re-aim this "
-        "guard at wherever the COO's answer now lives."
-    )
-    quoted = {int(n) for n in re.findall(r"(\d{1,4}) scoreboard entries", section.group(0))}
-    assert quoted, (
-        f"{PLAN_PATH} §6 quotes no scoreboard entry count. If that answer was "
-        "rewritten, update this guard in the same commit rather than deleting it."
-    )
-
-    stale = sorted(n for n in quoted if n != latest)
-    assert not stale, (
-        f"{PLAN_PATH} §6 quotes {stale} scoreboard entries but EVAL.md's "
-        f"highest row is {latest}. A row was appended without correcting the "
-        "answer the COO is given. Correct the prose; do not widen this assertion."
-    )
-
-
-# ---------------------------------------------------------------------------
-# The tenant limitation.
-#
-# 36,999 is the figure §1 of the runway plan requires be said out loud and
-# unprompted, and docs/FLUENCY.md says it twice -- once in the opening and
-# once with its denominator. It was MEASURED 2026-09-14 and, alone among the
-# spoken figures, carried no guard: the test floor is bound to
-# `PYTEST_BASELINE` and the scoreboard count to `EVAL.md`'s highest row, but
-# this one was re-typed into four documents and checked by eye.
-#
-# THE RAW EXPORT IS THE ORACLE. Nothing below transcribes 36,999; the filter
-# is re-run and the documents are asserted to quote what it returns. A copy of
-# the expected value here would reintroduce exactly the drift being guarded.
-#
-# `data/raw/` is gitignored and the export is 152MB, so the derivation skips
-# where it is absent. The consistency guard beside it needs no raw data and
-# always runs, so a checkout without the export still cannot let the four
-# documents drift apart from each other.
-#
-# MEASURED 2026-09-14: 268,400 raw -> 70,788 active -> 68,205 also
-# `Business License`; Housing: Residential 31,820 + Housing: Transient 5,179
-# = 36,999, 54.2%. Historical calibration, not the September expectation.
-# TASK 11 now derives September through the same activity rule as both builders;
-# the named row distinguishes this measurement from the still-shipped July registry.
-# ---------------------------------------------------------------------------
 
 BBL_EXPORT_PATH = Path("data/raw/incoming_2026-09-16/DC_Basic_Business_Licenses.csv")
 FLUENCY_PATH = Path("docs/FLUENCY.md")
@@ -304,54 +180,3 @@ def test_the_tenant_limitation_is_quoted_consistently_across_the_documents():
         assert _quoted_tenant_limitation(path) == expected, (
             f"{path} and {FLUENCY_PATH} disagree about September housing exclusion"
         )
-
-
-def test_the_spoken_document_quotes_the_governed_figures():
-    """docs/FLUENCY.md's test count and scoreboard count must be re-derived.
-
-    Two guards above bind these figures where the runway plan's §6 states them.
-    The spoken document restates both -- once in the COO answer, once in its
-    own "numbers you may say" table -- and that table tells the presenter each
-    row is enforced by the artefact beside it. This is the guard that makes
-    that promise true rather than decorative.
-
-    `PYTEST_BASELINE` and `EVAL.md`'s highest row are the oracles, exactly as
-    for §6. Skips when the dated document is gone.
-    """
-    if not FLUENCY_PATH.exists():
-        pytest.skip(f"{FLUENCY_PATH} is absent; the spoken document has been retired")
-
-    page = FLUENCY_PATH.read_text(encoding="utf-8")
-
-    match = re.search(r"^PYTEST_BASELINE=(\d+)$", HOOK_PATH.read_text(encoding="utf-8"), re.MULTILINE)
-    assert match, f"{HOOK_PATH} has no `PYTEST_BASELINE=<n>` assignment."
-    floor = int(match.group(1))
-
-    quoted_tests = {int(n) for n in re.findall(r"(\d{3,4}) tests", page)}
-    assert quoted_tests, (
-        f"{FLUENCY_PATH} quotes no test count. It answers the COO's 'how do you "
-        "know it works' with one; if that answer was rewritten, update this "
-        "guard in the same commit rather than deleting it."
-    )
-    stale_tests = sorted(n for n in quoted_tests if n != floor)
-    assert not stale_tests, (
-        f"{FLUENCY_PATH} quotes {stale_tests} tests but {HOOK_PATH} enforces a "
-        f"floor of {floor}. The presenter would say a number the gate does not "
-        "back. Correct the prose; do not widen this assertion."
-    )
-
-    rows = [int(n) for n in re.findall(r"^\|\s*(\d+)\s*\|", Path("EVAL.md").read_text(encoding="utf-8"), re.MULTILINE)]
-    assert rows, "EVAL.md has no numbered scoreboard rows matching '| <n> |'."
-    latest = max(rows)
-
-    quoted_rows = {int(n) for n in re.findall(r"(\d{1,4}) scoreboard entries", page)}
-    assert quoted_rows, (
-        f"{FLUENCY_PATH} quotes no scoreboard entry count. If that answer was "
-        "rewritten, update this guard in the same commit rather than deleting it."
-    )
-    stale_rows = sorted(n for n in quoted_rows if n != latest)
-    assert not stale_rows, (
-        f"{FLUENCY_PATH} quotes {stale_rows} scoreboard entries but EVAL.md's "
-        f"highest row is {latest}. A row was appended without correcting the "
-        "figure the presenter reads aloud."
-    )

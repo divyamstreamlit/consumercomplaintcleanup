@@ -10,7 +10,7 @@ human reviewer, not an automated decision.
 Grouping key (for why this is narrower than a plain "shared address" or
 "shared brand token" rule, see the CVS diagnosis --
 output/cvs_regression_diagnosis_20260728.md, removed in 3c9dbb3, recoverable
-with `git show 3c9dbb3^:output/cvs_regression_diagnosis_20260728.md`; EVAL.md
+with `git show 3c9dbb3^:output/cvs_regression_diagnosis_20260728.md`; EVAL_ARCHIVE.md
 blocks 3-4 narrate the same finding): two rows at the same
 standardized address are linked if one registered name, after store-number
 and stopword stripping, is an ordered token-prefix of the other, or if a

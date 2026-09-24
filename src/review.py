@@ -592,7 +592,7 @@ def branch_suggestions(row) -> list[BranchSuggestion]:
     branches of one brand, not name-similarity runner-ups, so they stay a
     separate list with its own picker in the reviewer app rather than being
     folded into the candidate ranking. They became selectable there on
-    2026-08-27 (EVAL.md row 42); nothing about the ranking boundary changed.
+    2026-08-27 (EVAL_ARCHIVE.md row 42); nothing about the ranking boundary changed.
 
     Gated on REVIEW-at-render-time rather than on the presence of sugg_*
     data: an enhancement pass can resolve a row after its suggestions were

@@ -32,61 +32,8 @@ jobs:
         run: |
           python -m pytest -q
 
-      - name: Run Tier A evaluation benchmarks (201 rows, 4 suites)
+      - name: Run Tier A against eval/targets.json
         env:
           PYTHONPATH: .
         run: |
-          python - << 'SCRIPT'
-          import sys
-          import subprocess
-          import re
-
-          suites = [
-              ("data/synthetic/eval_dirty_cases_1.csv", 45),
-              ("data/synthetic/eval_dirty_cases_2.csv", 45),
-              ("data/synthetic/eval_dirty_cases_3.csv", 21),
-              ("data/synthetic/adversarial_cases_codex_3_address_alternates.csv", 90),
-              # adversarial_cases_codex_4 is deliberately absent: all 50 of its rows
-              # are exact content duplicates of codex_3 rows. See EVAL.md Block 5 and
-              # data/synthetic/adversarial_cases_codex_4_address_alternates_50_NOTES.md.
-          ]
-
-          total_passed = 0
-          total_expected = 0
-          has_failure = False
-
-          for label_path, expected in suites:
-              print(f"=== Evaluating {label_path} (expected: {expected}/{expected}) ===")
-              proc = subprocess.run(
-                  [sys.executable, "scripts/eval_against_labels.py", "--labels", label_path],
-                  capture_output=True,
-                  text=True,
-              )
-              print(proc.stdout)
-              if proc.stderr:
-                  print(proc.stderr, file=sys.stderr)
-
-              m = re.search(r"Overall:\s+(\d+)/(\d+)\s+passed", proc.stdout)
-              if not m:
-                  print(f"ERROR: Could not parse pass count from output for {label_path}")
-                  has_failure = True
-                  continue
-
-              passed = int(m.group(1))
-              total = int(m.group(2))
-              total_passed += passed
-              total_expected += total
-
-              if passed != expected or total != expected or "Failures (" in proc.stdout:
-                  print(f"FAILED: Regression in {label_path} (got {passed}/{total}, expected {expected}/{expected})")
-                  has_failure = True
-              else:
-                  print(f"PASSED: {label_path} ({passed}/{total})")
-              print()
-
-          print(f"=== Tier A Total: {total_passed}/{total_expected} passed ===")
-          if has_failure or total_passed != 201 or total_expected != 201:
-              print("Evaluation gate failed: one or more suites failed or regressed.")
-              sys.exit(1)
-          print("Evaluation gate passed: all 201 Tier A cases resolved correctly.")
-          SCRIPT
+          python scripts/eval_row.py --check

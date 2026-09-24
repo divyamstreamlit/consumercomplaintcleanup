@@ -314,11 +314,11 @@ def build_controls(reference_df):
 
     return [
         ("M3-1a Tatte Vaker @ 3601 Wisconsin", "Tatte Vaker", "3601 Wisconsin", magic_maker,
-         "EVAL.md row 7 (post-re-key id, valid)"),
+         "EVAL_ARCHIVE.md row 7 (post-re-key id, valid)"),
         ("M3-1b Tatte Vaker @ 3601 Wisconsin Ave NW", "Tatte Vaker", "3601 Wisconsin Ave NW", magic_maker,
-         "EVAL.md row 7 (post-re-key id, valid)"),
+         "EVAL_ARCHIVE.md row 7 (post-re-key id, valid)"),
         ("M3-1c Tatte Vaker @ Georgetown", "Tatte Vaker", "Georgetown", magic_maker,
-         "EVAL.md row 7 (post-re-key id, valid)"),
+         "EVAL_ARCHIVE.md row 7 (post-re-key id, valid)"),
         ("M3-2 C124 Home Depot 901 Rhode Island NW", "Home Depot 901 Rhode Island NW", "901 Rhode Island Ave NW",
          ri_bp, "NET2 doc Task B outcome table; entity re-resolved by name+address"),
         ("M3-3 C135 some cvs in dc @ DC", "some cvs in dc", "DC", cvs_14th,

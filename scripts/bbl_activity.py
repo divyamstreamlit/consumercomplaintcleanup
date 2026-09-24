@@ -221,7 +221,7 @@ def classify_activities(activities: pd.Series, *, strict: bool = True) -> pd.Ser
 
 #: The shipped registry's status filter. Widening it is an experiment, never a
 #: default: ROADMAP item 3 measured the cost on 2026-07-28 and again on
-#: 2026-09-17 (EVAL.md), and accuracy fell monotonically as the registry grew.
+#: 2026-09-17 (EVAL_ARCHIVE.md), and accuracy fell monotonically as the registry grew.
 DEFAULT_STATUSES = ("Active",)
 
 
