@@ -16,6 +16,7 @@ import pandas as pd
 import pytest
 
 import src.aliases as aliases
+import src.decision as decision
 import src.disambiguate as disambiguate
 import src.pipeline as pipeline
 from src.pipeline import process_complaints
@@ -106,8 +107,9 @@ def test_hostile_alias_resolves_when_both_address_nets_are_ablated(
     proves the gate is exercising address safety rather than passing because
     the name never matched.
 
-    Patched in `src.pipeline` as well as the defining module: pipeline imports
-    both names directly, so patching the definition alone is a silent no-op.
+    Patched where each name is used as well as where it is defined: pipeline
+    imports the quadrant check and src.decision imports the address check,
+    so patching the definition alone is a silent no-op.
     """
     target_name, target_id = "Achieva Partners Inc", "Dac4012246930"
     aliases.install_reviewer_aliases({target_name: [HOSTILE_NAME]})
@@ -125,9 +127,9 @@ def test_hostile_alias_resolves_when_both_address_nets_are_ablated(
     assert one_arm["resolution_notes"] == "street_name_mismatch"
 
     # Both arms off: the wrong entity is attributed, at HIGH.
-    for module in (pipeline, disambiguate):
+    for module in (decision, disambiguate):
         monkeypatch.setattr(module, "address_consistency_check", lambda *a, **k: "ok")
-    assert pipeline.address_consistency_check("a", "b", {}) == "ok", "ablation not live"
+    assert decision.address_consistency_check("a", "b", {}) == "ok", "ablation not live"
     no_nets = resolve(HOSTILE_NAME, HOSTILE_ADDRESS, registry_df, registry_indexes)
     assert no_nets["entity_id"] == target_id
     assert no_nets["confidence"] == "HIGH"

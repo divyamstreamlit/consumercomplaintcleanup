@@ -121,17 +121,26 @@ applies.
 | C4 | An address outside DC never resolves to a business. | REVIEW | proposed |
 
 C1 and C2 are enforced by `apply_ceilings`, which the row and clustered paths
-both call. C3 and C4 must also withdraw the entity, so the pipeline's own nets
-enforce them and the invariant test guards them.
+both call. C3 and C4 must also withdraw the entity, so the `no_street` and
+`out_of_district` stages of `src/decision.py` enforce them, and the invariant
+test guards them.
 
 ### Layer B: rule table
 
 `RULES` in `src/confidence_policy.py` lists every reason code the pipeline
-writes to `resolution_notes`, in source order. Each rule carries the tiers it
-may produce and the check that sets it. Because the code applies these rules
-as successive overwrites, the last rule to fire decides. The tests require
-every (reason code, tier) pair on six label sets to appear in the table, and
-every MEDIUM rule to have reviewer text in `review.NOTE_EXPLANATIONS`.
+writes to `resolution_notes`, with the tiers each may produce and the
+function that sets it. The pipeline runs in two phases. Resolution produces
+a proposal: an entity, a first tier and a provenance note. `decide` in
+`src/decision.py` then passes the proposal through `STAGES`, an ordered chain
+of pure functions. Each stage sees what earlier stages did, so order is
+policy, and `STAGES` is the one place it lives. A strict first-match table
+was considered and refused, not measured: later rules deliberately read
+earlier outcomes (the junk floor clears a quadrant veto's suggestion, for
+one), so independent rows would change outputs by design.
+
+The tests require every (reason code, tier) pair on six label sets to appear
+in the table, every MEDIUM rule to have reviewer text in
+`review.NOTE_EXPLANATIONS`, and the order of `STAGES` to follow the table.
 
 ### Measured on this branch
 

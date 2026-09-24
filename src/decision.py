@@ -1,0 +1,394 @@
+"""Decide a complaint's outcome from its resolved proposal and the evidence.
+
+``process_complaints`` works in two phases. Resolution (name match, the two
+name-only vetoes, address-assisted disambiguation) produces a *proposal*: an
+entity, a first tier and a provenance note. This module is the second phase:
+``decide`` passes that proposal through ``STAGES``, an ordered chain of pure
+functions, and returns the outcome.
+
+Each stage reads the decision so far and the complaint's ``Evidence`` and
+returns a new decision, recording the rule it applied in ``fired``. Order is
+policy: a stage sees what earlier stages did, and the last stage to act
+decides. ``STAGES`` is the one place that order lives, and
+``tests/test_decision.py`` checks it against ``RULES`` in
+``src/confidence_policy.py``.
+
+Evidence is computed lazily, so a stage that never runs costs nothing.
+"""
+
+import dataclasses
+import functools
+from dataclasses import dataclass
+from typing import Any, Callable, Optional
+
+from src.clean_addresses import (
+    is_out_of_district,
+    names_no_street,
+    names_street_without_number,
+    parse_address,
+    standardize_address,
+)
+from src.clean_names import (
+    names_multiple_businesses,
+    names_non_business_content,
+    names_residential_rental,
+    normalize_name,
+)
+from src.confidence_policy import apply_ceilings
+from src.disambiguate import (
+    _is_exact_name_identity,
+    address_consistency_check,
+    find_colocated_businesses,
+    find_stronger_assignment_challenger,
+    references_known_brand,
+)
+
+MAX_ADDRESS_LEADS = 6  # cap co-located businesses listed for one address (busy office towers)
+
+_ADDRESS_VETOES = ("street_name_mismatch", "suffix_conflict", "registry_address_unverifiable")
+_ADDRESS_DEMOTIONS = ("house_number_mismatch", "suite_conflict")
+
+
+@dataclass(frozen=True)
+class Decision:
+    entity_id: Optional[str]
+    suggested_entity_id: Optional[str]
+    suggested_name: Any
+    suggested_address: Any
+    confidence: str
+    resolution_note: str
+    address_lead: str = ""
+    fired: tuple = ()
+
+    def apply(self, rule: str, **changes) -> "Decision":
+        return dataclasses.replace(self, fired=self.fired + (rule,), **changes)
+
+
+@dataclass(frozen=True)
+class Context:
+    """The run's once-built registry indexes."""
+
+    reference_by_id: dict
+    doc_freq: dict
+    name_index: dict
+    address_index: dict
+    suffix_index: dict
+    name_choices: Any
+    registry_tokens: dict
+    overlap_index: dict
+    exact_token_entity_index: dict
+
+
+class Evidence:
+    """Facts about one complaint, each computed on first use."""
+
+    def __init__(self, row, lookup_name: str, candidates: list, ctx: Context):
+        self.row = row
+        self.lookup_name = lookup_name
+        self.candidates = candidates
+        self.ctx = ctx
+
+    @functools.cached_property
+    def entered_address(self):
+        return standardize_address(parse_address(self.row.entered_address))
+
+    @functools.cached_property
+    def entered_name(self):
+        return normalize_name(self.row.entered_business_name)
+
+    def registry_address(self, entity_id):
+        r = self.ctx.reference_by_id[entity_id]
+        return standardize_address(parse_address(f"{r.address_line1}, {r.city}, {r.state} {r.zip}"))
+
+    def address_verdict(self, entity_id) -> str:
+        return address_consistency_check(
+            self.row.entered_address,
+            self.ctx.reference_by_id[entity_id].address_line1,
+            self.ctx.suffix_index,
+        )
+
+    def challenger(self, entity_id):
+        c = self.ctx
+        return find_stronger_assignment_challenger(
+            self.lookup_name,
+            self.row.entered_address,
+            entity_id,
+            doc_freq=c.doc_freq,
+            registry_tokens=c.registry_tokens,
+            exact_token_entity_index=c.exact_token_entity_index,
+            reference_by_id=c.reference_by_id,
+            overlap_index=c.overlap_index,
+        )
+
+    @functools.cached_property
+    def names_no_street(self) -> bool:
+        return names_no_street(self.row.entered_address)
+
+    @functools.cached_property
+    def out_of_district(self) -> bool:
+        return is_out_of_district(self.row.entered_address)
+
+    @functools.cached_property
+    def colocated_lead(self) -> str:
+        colocated = find_colocated_businesses(self.row.entered_address, self.ctx.address_index)
+        names = [f"{r.registered_name} [{r.entity_id}]" for r in colocated]
+        if len(names) > MAX_ADDRESS_LEADS:
+            hidden = len(names) - MAX_ADDRESS_LEADS
+            names = names[:MAX_ADDRESS_LEADS] + [f"(+{hidden} more)"]
+        return "; ".join(names)
+
+    @functools.cached_property
+    def non_business_name(self) -> bool:
+        return names_non_business_content(
+            self.row.entered_business_name, self.ctx.name_choices.registered_names
+        )
+
+    @functools.cached_property
+    def residential_rental(self) -> bool:
+        return names_residential_rental(self.row.entered_business_name)
+
+    @functools.cached_property
+    def street_without_number(self) -> bool:
+        return names_street_without_number(self.row.entered_address)
+
+    @functools.cached_property
+    def exact_name_identity(self) -> bool:
+        return any(
+            _is_exact_name_identity(self.row.entered_business_name, c.registered_name)
+            for c in self.candidates
+        )
+
+    @functools.cached_property
+    def references_known_brand(self) -> bool:
+        return references_known_brand(
+            self.row.entered_business_name,
+            self.ctx.doc_freq,
+            self.ctx.name_index,
+            candidate_names=[c.registered_name for c in self.candidates],
+        )
+
+    @functools.cached_property
+    def multiple_businesses(self) -> bool:
+        return names_multiple_businesses(self.row.entered_business_name, self.ctx.name_choices)
+
+
+def _withhold(d: Decision, ev: Evidence, rule: str, note: str) -> Decision:
+    """Hold a resolved entity back as a reviewer suggestion."""
+    return d.apply(
+        rule,
+        suggested_entity_id=d.entity_id,
+        entity_id=None,
+        resolution_note=note,
+        suggested_name=ev.entered_name,
+        suggested_address=ev.entered_address,
+        confidence="REVIEW",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Stages, in order
+# ---------------------------------------------------------------------------
+
+
+def address_consistency(d: Decision, ev: Evidence) -> Decision:
+    """R4-R8. Check a resolved match against the registry's address.
+
+    A different street, a conflicting street type, or an unparseable registry
+    address withholds the match: nothing corroborates the name. A wrong house
+    number or suite on the right street caps HIGH at MEDIUM, because the
+    building still corroborates the name and a human only confirms the door.
+    A consistent address is replaced by the registry's canonical one, which
+    corrects typos.
+    """
+    if d.entity_id is None:
+        return d
+    verdict = ev.address_verdict(d.entity_id)
+    if verdict in _ADDRESS_VETOES:
+        return _withhold(d, ev, verdict, verdict)
+    registry_address = ev.registry_address(d.entity_id)
+    if verdict in _ADDRESS_DEMOTIONS:
+        return d.apply(
+            verdict,
+            suggested_address=registry_address,
+            confidence="MEDIUM" if d.confidence == "HIGH" else d.confidence,
+            resolution_note=d.resolution_note or verdict,
+        )
+    return dataclasses.replace(d, suggested_address=registry_address)
+
+
+def stronger_challenger(d: Decision, ev: Evidence) -> Decision:
+    """R9. Withhold when a different registry entity is independently better
+    supported. The challenger may itself carry a quadrant conflict, so it is
+    never assigned automatically."""
+    if d.entity_id is None or d.confidence not in ("HIGH", "MEDIUM"):
+        return d
+    if ev.challenger(d.entity_id) is None:
+        return d
+    return _withhold(d, ev, "stronger_exact_challenger", "stronger_exact_challenger")
+
+
+def ceilings(d: Decision, ev: Evidence) -> Decision:
+    """R10-R11. Ceilings C1 (no house number, D10) and C2 (intersection). A
+    unique name match can reach HIGH without any address check, so the cap
+    runs after every resolution path."""
+    confidence, code = apply_ceilings(d.confidence, ev.row.entered_address)
+    if not code:
+        return d
+    return d.apply(code, confidence=confidence, resolution_note=d.resolution_note or code)
+
+
+def no_street(d: Decision, ev: Evidence) -> Decision:
+    """R12 (ceiling C3). An address naming no street ("Union Market near 5th
+    and Neal") cannot contradict a name match, but it cannot corroborate one
+    either, so the match rests on the name alone. Applied to MEDIUM as well as
+    HIGH: the deficiency is in the evidence, not its degree. The suggestion
+    keeps the complaint's own address, never the candidate's, because on
+    export it becomes the final address of an undecided row."""
+    if d.entity_id is None or d.confidence not in ("HIGH", "MEDIUM"):
+        return d
+    if not ev.names_no_street:
+        return d
+    return _withhold(d, ev, "address_names_no_street", "address_names_no_street")
+
+
+def out_of_district(d: Decision, ev: Evidence) -> Decision:
+    """R13 (ceiling C4). An address in another jurisdiction.
+
+    A resolved row is held at REVIEW: the name match is evidence, but the
+    address contradicts it. An unresolved row goes to NO_MATCH with its
+    vetoed candidate cleared, because a NO_MATCH reaches no reviewer and a DC
+    candidate beside a Virginia address would assert what this rule denies.
+    """
+    if not ev.out_of_district:
+        return d
+    if d.entity_id is not None:
+        return _withhold(d, ev, "out_of_district", "out_of_district")
+    if d.confidence not in ("REVIEW", "NO_MATCH"):
+        return d
+    return d.apply(
+        "out_of_district",
+        suggested_entity_id=None,
+        resolution_note="out_of_district",
+        suggested_name=ev.entered_name,
+        suggested_address=ev.entered_address,
+        confidence="NO_MATCH",
+    )
+
+
+def colocated_lead(d: Decision, ev: Evidence) -> Decision:
+    """R1 (lead). If nothing resolved, list whoever is registered at the
+    entered street number, often the parent establishment a shop is licensed
+    under ("Lincoln's Waffle Shop" at 504 10th St NW). It never sets an
+    entity: a shared address does not prove identity. A NO_MATCH with a
+    business on record there becomes REVIEW, since a human now has something
+    concrete to weigh. Skipped outside DC, where a shared street number is a
+    coincidence of two jurisdictions."""
+    if d.entity_id is not None or d.confidence not in ("REVIEW", "NO_MATCH"):
+        return d
+    if ev.out_of_district:
+        return d
+    lead = ev.colocated_lead
+    if not lead:
+        return d
+    if d.confidence == "NO_MATCH":
+        return d.apply("colocated_lead", address_lead=lead, confidence="REVIEW")
+    return dataclasses.replace(d, address_lead=lead)
+
+
+def non_business_name(d: Decision, ev: Evidence) -> Decision:
+    """R14. Owner ruling 2026-09-16: a name field holding contact details, a
+    URL, keyboard mash or a wholly generic web-seller description, with
+    nothing corroborating or contradicting it, leaves nothing to decide. A
+    co-located lead is corroboration. Only the two neutral REVIEW notes
+    qualify; every other note names a concrete contradiction."""
+    if not (
+        d.entity_id is None
+        and d.confidence == "REVIEW"
+        and not d.address_lead
+        and d.resolution_note in ("", "address_names_no_street")
+        and ev.non_business_name
+    ):
+        return d
+    return d.apply(
+        "non_business_name",
+        suggested_entity_id=None,
+        resolution_note="non_business_name",
+        confidence="NO_MATCH",
+    )
+
+
+def junk_floor(d: Decision, ev: Evidence) -> Decision:
+    """R1 (floor). A REVIEW that survived every path can still be a
+    coincidental tie on generic vocabulary ("the best" grazing unrelated
+    "...BEST..." names). With the address exhausted, no co-located lead, and
+    no distinctive brand evidence, there is nothing to review.
+
+    Four exceptions keep a row at REVIEW:
+    - a partial address ("13th St NW") was never checkable, so its silence
+      is not evidence (scoreboard row 26);
+    - an exact name identity is the strongest name evidence there is
+      (C668/C670);
+    - brand evidence, except for a residential rental name, whose words are
+      rare in the registry only because the builder excludes housing
+      licences (scoreboard row 27);
+    - a co-located lead, except for a residential rental complaint, which
+      the registry excluded by category and so cannot be its subject
+      (scoreboard row 28). Dropping the lead conjunct outright moves 30 of
+      486 rows and costs about 13 Tier A rows.
+
+    The brand check runs last and only for rows that reach it: it builds a
+    possessive-canonical index and is expensive (PERF track, EVAL_ARCHIVE.md).
+    The cleared note and suggestion go together: a "quadrant_conflict" note
+    claims a name match that this floor has just withdrawn.
+    """
+    if d.entity_id is not None or d.confidence != "REVIEW":
+        return d
+    if d.address_lead and not ev.residential_rental:
+        return d
+    if ev.street_without_number or ev.exact_name_identity:
+        return d
+    has_brand_evidence = (
+        not d.address_lead and ev.references_known_brand and not ev.residential_rental
+    )
+    if has_brand_evidence:
+        return d
+    return d.apply(
+        "junk_floor", suggested_entity_id=None, resolution_note="", confidence="NO_MATCH"
+    )
+
+
+def multiple_businesses(d: Decision, ev: Evidence) -> Decision:
+    """R15. A respondent field naming several independently matchable
+    businesses cannot honestly resolve to one of them. Splitting waits for
+    the Salesforce respondent_id, so the best candidate stays a suggestion."""
+    if not ev.multiple_businesses:
+        return d
+    return d.apply(
+        "multiple_businesses_named",
+        suggested_entity_id=d.entity_id if d.entity_id is not None else d.suggested_entity_id,
+        entity_id=None,
+        suggested_name=ev.entered_name,
+        suggested_address=ev.entered_address,
+        confidence="REVIEW",
+        resolution_note="multiple_businesses_named",
+    )
+
+
+STAGES: tuple[Callable[[Decision, Evidence], Decision], ...] = (
+    address_consistency,
+    stronger_challenger,
+    ceilings,
+    no_street,
+    out_of_district,
+    colocated_lead,
+    non_business_name,
+    junk_floor,
+    multiple_businesses,
+)
+
+
+def decide(proposal: Decision, ev: Evidence) -> Decision:
+    d = proposal
+    for stage in STAGES:
+        d = stage(d, ev)
+    return d

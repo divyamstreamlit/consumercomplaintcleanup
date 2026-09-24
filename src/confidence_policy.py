@@ -9,7 +9,7 @@ the lowest ceiling among those that apply.
 
 The rule table (layer B) lists every reason code the pipeline writes to
 ``resolution_notes``, in the order the code applies them, with the tiers each
-code may produce and the line that sets it. It is the specification that
+code may produce and the function that sets it. It is the specification that
 ``tests/test_confidence_policy.py`` holds the pipeline to.
 
 The invariant joining them: no pipeline output and no Tier A label may sit
@@ -150,58 +150,59 @@ def _t(*tiers: str) -> frozenset:
     return frozenset(tiers)
 
 
-# Source order in src/pipeline.py. The code applies these as successive
-# overwrites, so when two fire, the later one's code and tier stand. A code
-# ending in ':' matches by prefix.
+# In the order the code applies them: R3 during resolution in
+# src/pipeline.py, then the stages of src/decision.py in STAGES order. Each
+# stage sees what earlier ones did, so when two fire, the later one's code
+# and tier stand. A code ending in ':' matches by prefix.
 RULES: tuple[Rule, ...] = (
     Rule("R1", "", _t("HIGH", "MEDIUM", "REVIEW", "NO_MATCH"),
          "No named rule fired. HIGH needs a distinctive name and an exact house "
          "number, otherwise MEDIUM. Unresolved rows are REVIEW, or NO_MATCH when "
          "the junk floor clears them; a co-located business lifts NO_MATCH to REVIEW.",
-         "disambiguate.py disambiguate_by_address; pipeline.py co-located lead, junk floor"),
+         "disambiguate.py disambiguate_by_address; decision.py colocated_lead, junk_floor"),
     Rule("R2", "approved_entity_group_tie_break:", _t("HIGH", "MEDIUM"),
          "An owner-approved entity group broke a tie. HIGH only with an exact house number.",
          "disambiguate.py _resolve_tied_via_approved_mapping"),
     Rule("R3", "quadrant_conflict", _t("REVIEW"),
          "The name matched, but the entered quadrant contradicts the registry's.",
-         "pipeline.py quadrant net (name-only and address-assisted paths)"),
+         "pipeline.py resolution (name-only and address-assisted paths)"),
     Rule("R4", "street_name_mismatch", _t("REVIEW"),
          "The name matched a business registered on a different street.",
-         "pipeline.py address-consistency net"),
+         "decision.py address_consistency"),
     Rule("R5", "suffix_conflict", _t("REVIEW"),
          "Same street name, different street type (St vs Ave).",
-         "pipeline.py address-consistency net"),
+         "decision.py address_consistency"),
     Rule("R6", "registry_address_unverifiable", _t("REVIEW"),
          "The registry's own address cannot be parsed, so nothing corroborates the name.",
-         "pipeline.py address-consistency net"),
+         "decision.py address_consistency"),
     Rule("R7", "house_number_mismatch", _t("MEDIUM"),
          "Right street, different house number.",
-         "pipeline.py address-consistency net"),
+         "decision.py address_consistency"),
     Rule("R8", "suite_conflict", _t("MEDIUM"),
          "Right building, different suite.",
-         "pipeline.py address-consistency net"),
+         "decision.py address_consistency"),
     Rule("R9", "stronger_exact_challenger", _t("REVIEW"),
          "Another registry entity is independently better supported.",
-         "pipeline.py challenger net"),
+         "decision.py stronger_challenger"),
     Rule("R10", "no_house_number", _t("MEDIUM"),
          "Ceiling C1 (D10): no house number capped a HIGH match.",
-         "pipeline.py apply_ceilings"),
+         "decision.py ceilings"),
     Rule("R11", "intersection_address", _t("MEDIUM"),
          "Ceiling C2: an intersection address capped a HIGH match.",
-         "pipeline.py apply_ceilings"),
+         "decision.py ceilings"),
     Rule("R12", "address_names_no_street", _t("REVIEW"),
          "The address gives a landmark and no street (C3).",
-         "pipeline.py no-street net"),
+         "decision.py no_street"),
     Rule("R13", "out_of_district", _t("REVIEW", "NO_MATCH"),
          "The address is outside DC (C4). REVIEW when the name matched a DC "
          "business, which stays as a suggestion; NO_MATCH otherwise.",
-         "pipeline.py out-of-district net"),
+         "decision.py out_of_district"),
     Rule("R14", "non_business_name", _t("NO_MATCH"),
          "The name field is contact details, a URL or keyboard mash, and nothing corroborates it.",
-         "pipeline.py non-business-name net"),
+         "decision.py non_business_name"),
     Rule("R15", "multiple_businesses_named", _t("REVIEW"),
          "One respondent field names several matchable businesses.",
-         "pipeline.py multiple-businesses net"),
+         "decision.py multiple_businesses"),
     # Clustered path and post-pipeline passes.
     Rule("R16", "subcluster_disagreement", _t("REVIEW"),
          "Clustered path: a member disagreed with its sub-cluster's representative.",

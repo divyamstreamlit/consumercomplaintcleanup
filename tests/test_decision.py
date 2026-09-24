@@ -1,0 +1,167 @@
+"""The decision stages: each is pure, and their order matches the rule table."""
+
+from types import SimpleNamespace
+
+import pytest
+
+from src import decision as dec
+from src.confidence_policy import RULES
+from src.decision import STAGES, Decision, decide
+
+# The reason codes each stage may write; stages with none write R1's "".
+STAGE_CODES = {
+    dec.address_consistency: (
+        "street_name_mismatch", "suffix_conflict", "registry_address_unverifiable",
+        "house_number_mismatch", "suite_conflict",
+    ),
+    dec.stronger_challenger: ("stronger_exact_challenger",),
+    dec.ceilings: ("no_house_number", "intersection_address"),
+    dec.no_street: ("address_names_no_street",),
+    dec.out_of_district: ("out_of_district",),
+    dec.colocated_lead: (),
+    dec.non_business_name: ("non_business_name",),
+    dec.junk_floor: (),
+    dec.multiple_businesses: ("multiple_businesses_named",),
+}
+
+
+class StubEvidence:
+    """Evidence with every fact set by hand; nothing touches the registry."""
+
+    def __init__(self, address="1600 Pennsylvania Ave NW", *, verdict="ok", challenger=None, **facts):
+        self.row = SimpleNamespace(entered_address=address, entered_business_name="Entered Name")
+        self.entered_address = "ENTERED ADDRESS"
+        self.entered_name = "ENTERED NAME"
+        self._verdict = verdict
+        self._challenger = challenger
+        defaults = dict(
+            names_no_street=False, out_of_district=False, colocated_lead="",
+            non_business_name=False, residential_rental=False, street_without_number=False,
+            exact_name_identity=False, references_known_brand=False, multiple_businesses=False,
+        )
+        defaults.update(facts)
+        for k, v in defaults.items():
+            setattr(self, k, v)
+
+    def address_verdict(self, entity_id):
+        return self._verdict
+
+    def registry_address(self, entity_id):
+        return "REGISTRY ADDRESS"
+
+    def challenger(self, entity_id):
+        return self._challenger
+
+
+def resolved(confidence="HIGH", note=""):
+    return Decision("E1", None, "PROPOSED NAME", "PROPOSED ADDRESS", confidence, note)
+
+
+def unresolved(confidence="REVIEW", note="", suggested="E9"):
+    return Decision(None, suggested, "ENTERED NAME", "ENTERED ADDRESS", confidence, note)
+
+
+def test_every_stage_is_listed_once():
+    assert set(STAGES) == set(STAGE_CODES)
+    assert len(STAGES) == len(set(STAGES))
+
+
+def test_stage_order_follows_the_rule_table():
+    position = {r.reason_code: i for i, r in enumerate(RULES)}
+    firsts = [min(position[c] for c in codes) for s in STAGES if (codes := STAGE_CODES[s])]
+    assert firsts == sorted(firsts)
+
+
+def test_every_code_a_stage_writes_is_in_the_rule_table():
+    table = {r.reason_code for r in RULES}
+    assert {c for codes in STAGE_CODES.values() for c in codes} <= table
+
+
+def test_a_clean_high_match_passes_untouched_except_the_canonical_address():
+    d = decide(resolved(), StubEvidence())
+    assert (d.entity_id, d.confidence, d.resolution_note) == ("E1", "HIGH", "")
+    assert d.suggested_address == "REGISTRY ADDRESS"
+    assert d.fired == ()
+
+
+@pytest.mark.parametrize("verdict", ["street_name_mismatch", "suffix_conflict", "registry_address_unverifiable"])
+def test_address_veto_withholds_the_entity_as_a_suggestion(verdict):
+    d = dec.address_consistency(resolved(), StubEvidence(verdict=verdict))
+    assert (d.entity_id, d.suggested_entity_id, d.confidence, d.resolution_note) == (None, "E1", "REVIEW", verdict)
+    assert d.suggested_address == "ENTERED ADDRESS"
+
+
+def test_house_number_mismatch_caps_high_and_keeps_an_earlier_note():
+    d = dec.address_consistency(resolved(note="approved_entity_group_tie_break:G1"),
+                                StubEvidence(verdict="house_number_mismatch"))
+    assert (d.entity_id, d.confidence, d.resolution_note) == ("E1", "MEDIUM", "approved_entity_group_tie_break:G1")
+
+
+def test_ceiling_caps_high_without_a_house_number():
+    d = decide(resolved(), StubEvidence("Wisconsin Avenue"))
+    assert (d.entity_id, d.confidence, d.resolution_note) == ("E1", "MEDIUM", "no_house_number")
+    assert "no_house_number" in d.fired
+
+
+def test_challenger_withholds_before_the_ceiling_can_name_the_row():
+    d = decide(resolved(), StubEvidence("Wisconsin Avenue", challenger="E2", references_known_brand=True))
+    assert (d.entity_id, d.confidence, d.resolution_note) == (None, "REVIEW", "stronger_exact_challenger")
+
+
+def test_out_of_district_holds_a_resolved_row_for_review():
+    d = decide(resolved(), StubEvidence(out_of_district=True, references_known_brand=True))
+    assert (d.entity_id, d.suggested_entity_id, d.confidence, d.resolution_note) == (None, "E1", "REVIEW", "out_of_district")
+
+
+def test_out_of_district_clears_an_unresolved_row_to_no_match():
+    d = decide(unresolved(), StubEvidence(out_of_district=True, colocated_lead="X [E5]"))
+    assert (d.suggested_entity_id, d.confidence, d.address_lead) == (None, "NO_MATCH", "")
+
+
+def test_colocated_lead_lifts_no_match_to_review():
+    d = decide(unresolved("NO_MATCH"), StubEvidence(colocated_lead="X [E5]"))
+    assert (d.confidence, d.address_lead) == ("REVIEW", "X [E5]")
+
+
+def test_non_business_name_clears_a_neutral_review():
+    d = decide(unresolved(), StubEvidence(non_business_name=True))
+    assert (d.suggested_entity_id, d.confidence, d.resolution_note) == (None, "NO_MATCH", "non_business_name")
+
+
+def test_non_business_name_leaves_a_contradiction_in_the_queue():
+    d = decide(unresolved(note="quadrant_conflict"), StubEvidence(non_business_name=True, references_known_brand=True))
+    assert d.confidence == "REVIEW"
+
+
+@pytest.mark.parametrize("fact", ["street_without_number", "exact_name_identity", "references_known_brand"])
+def test_junk_floor_exceptions_keep_review(fact):
+    d = dec.junk_floor(unresolved(), StubEvidence(**{fact: True}))
+    assert d.confidence == "REVIEW"
+
+
+def test_junk_floor_clears_unsupported_review():
+    d = dec.junk_floor(unresolved(note="quadrant_conflict"), StubEvidence())
+    assert (d.suggested_entity_id, d.confidence, d.resolution_note) == (None, "NO_MATCH", "")
+
+
+def test_junk_floor_ignores_a_lead_for_a_residential_rental():
+    lead = unresolved()
+    lead = Decision(**{**lead.__dict__, "address_lead": "X [E5]"})
+    assert dec.junk_floor(lead, StubEvidence()).confidence == "REVIEW"
+    assert dec.junk_floor(lead, StubEvidence(residential_rental=True)).confidence == "NO_MATCH"
+
+
+def test_multiple_businesses_overrides_everything_and_keeps_the_best_suggestion():
+    d = decide(resolved(), StubEvidence(multiple_businesses=True))
+    assert (d.entity_id, d.suggested_entity_id, d.confidence, d.resolution_note) == (
+        None, "E1", "REVIEW", "multiple_businesses_named")
+    d = decide(unresolved(suggested="E9"), StubEvidence(multiple_businesses=True, references_known_brand=True))
+    assert d.suggested_entity_id == "E9"
+
+
+def test_junk_floor_can_clear_a_row_an_earlier_stage_withheld():
+    """Order is policy: a challenger veto with no brand evidence behind the
+    name is floored to NO_MATCH, and the floor clears the suggestion."""
+    d = decide(resolved(), StubEvidence(challenger="E2"))
+    assert d.fired == ("stronger_exact_challenger", "junk_floor")
+    assert (d.suggested_entity_id, d.confidence) == (None, "NO_MATCH")

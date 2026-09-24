@@ -34,10 +34,8 @@ import pandas as pd
 from src.aliases import expand_business_alias
 from src.clustering import cluster_records
 from src.confidence_policy import apply_ceilings
+from src.decision import Context, Decision, Evidence, decide
 from src.clean_addresses import (
-    is_out_of_district,
-    names_no_street,
-    names_street_without_number,
     parse_address,
     standardize_address,
 )
@@ -45,16 +43,11 @@ from src.clean_names import (
     build_name_choices,
     classify_match,
     fuzzy_match,
-    names_multiple_businesses,
-    names_non_business_content,
-    names_residential_rental,
     normalize_name,
     token_document_frequency,
     token_name_index,
 )
 from src.disambiguate import (
-    _is_exact_name_identity,
-    address_consistency_check,
     build_address_index,
     build_exact_token_entity_index,
     build_overlap_index,
@@ -63,10 +56,7 @@ from src.disambiguate import (
     build_street_suffix_index,
     conflicts_with_entered_address,
     disambiguate_by_address,
-    find_colocated_businesses,
-    find_stronger_assignment_challenger,
     lacks_distinctive_name_evidence,
-    references_known_brand,
 )
 from src.brand_merge_decisions import (
     DEFAULT_DECISIONS_PATH as DEFAULT_BRAND_MERGE_DECISIONS_PATH,
@@ -76,7 +66,6 @@ from src.entity_group_mapping import DEFAULT_MAPPING_PATH, load_approved_mapping
 from src.suggestions import suggest_for_row
 
 NUM_ALTERNATES = 3  # top pick + this many runner-ups shown in the output
-MAX_ADDRESS_LEADS = 6  # cap co-located businesses listed for one address (busy office towers)
 # Display-only reviewer suggestions (src/suggestions.py): a separate constant
 # from NUM_ALTERNATES on purpose -- alt_* is name-only fuzzy runner-ups, sugg_*
 # is address-ranked brand-family branches, and the two have no reason to move
@@ -243,6 +232,18 @@ def process_complaints(
         # a mapping that fails to load behaves identically to no mapping at all.
         approved_mapping = load_approved_mapping(mapping_path, reference_df)
 
+    decision_context = Context(
+        reference_by_id=reference_by_id,
+        doc_freq=doc_freq,
+        name_index=name_index,
+        address_index=address_index,
+        suffix_index=suffix_index,
+        name_choices=name_choices,
+        registry_tokens=registry_tokens,
+        overlap_index=overlap_index,
+        exact_token_entity_index=exact_token_entity_index,
+    )
+
     for row in complaints_df.itertuples(index=False):
         # Expand a terse local nickname/abbreviation ("CYM", "BP", "Mickey D's")
         # to the business's full name for matching, so the fuzzy matcher and the
@@ -333,350 +334,26 @@ def process_complaints(
                     suggested_address = standardize_address(parse_address(row.entered_address))
                     confidence = "REVIEW"
 
-        # Address-consistency safety net + address correction. When a match
-        # is resolved (from either name-only or address-assisted path), check
-        # whether the entered address is consistent with the registry's.
-        # Three levels of inconsistency (most severe first):
-        #  - street_name_mismatch: different street entirely (Maryland vs
-        #    Massachusetts, I St vs H St) → REVIEW
-        #  - suffix_conflict: same base street but the entered suffix differs
-        #    from the registry's (Wisconsin St vs registered Wisconsin Ave) →
-        #    REVIEW, whether or not a second variant exists on file
-        #  - registry_address_unverifiable: the matched registry entry's own
-        #    address is junk/unparseable, so nothing corroborates the name
-        #    match → REVIEW (never resolve on name alone)
-        #  - house_number_mismatch: same street, wrong number → HIGH → MEDIUM
-        #  - suite_conflict: right building, both sides name a unit and the
-        #    units differ → HIGH → MEDIUM. Same treatment as a wrong house
-        #    number and for the same reason: the building still corroborates
-        #    the name match, so the row stays resolved and a human is asked to
-        #    confirm the door. Not → REVIEW, which would discard a match the
-        #    address still largely supports.
-        # When the address is consistent, use the registry's canonical address
-        # (auto-corrects street-name/house-number typos).
-        if entity_id is not None:
-            ref_row = reference_by_id[entity_id]
-            verdict = address_consistency_check(
-                row.entered_address, ref_row.address_line1, suffix_index
-            )
-            if verdict in ("street_name_mismatch", "suffix_conflict", "registry_address_unverifiable"):
-                suggested_address = standardize_address(parse_address(row.entered_address))
-                resolution_note = verdict
-                suggested_entity_id = entity_id
-                entity_id = None
-                suggested_name = normalize_name(row.entered_business_name)
-                confidence = "REVIEW"
-            elif verdict in ("house_number_mismatch", "suite_conflict"):
-                full_ref_addr = f"{ref_row.address_line1}, {ref_row.city}, {ref_row.state} {ref_row.zip}"
-                suggested_address = standardize_address(parse_address(full_ref_addr))
-                if confidence == "HIGH":
-                    confidence = "MEDIUM"
-                if not resolution_note:
-                    resolution_note = verdict
-            else:
-                full_ref_addr = f"{ref_row.address_line1}, {ref_row.city}, {ref_row.state} {ref_row.zip}"
-                suggested_address = standardize_address(parse_address(full_ref_addr))
-
-        # Demote only when the selected entity is contradicted AND a different
-        # registry entity is independently supported. The challenger can still
-        # carry a quadrant conflict, so it is surfaced for review and is never
-        # assigned automatically.
-        if entity_id is not None and confidence in ("HIGH", "MEDIUM"):
-            challenger_id = find_stronger_assignment_challenger(
-                lookup_name,
-                row.entered_address,
-                entity_id,
-                doc_freq=doc_freq,
-                registry_tokens=registry_tokens,
-                exact_token_entity_index=exact_token_entity_index,
-                reference_by_id=reference_by_id,
-                overlap_index=overlap_index,
-            )
-            if challenger_id is not None:
-                suggested_entity_id = entity_id
-                entity_id = None
-                resolution_note = "stronger_exact_challenger"
-                suggested_name = normalize_name(row.entered_business_name)
-                suggested_address = standardize_address(parse_address(row.entered_address))
-                confidence = "REVIEW"
-
-        # Ceilings C1 (no house number, D10) and C2 (intersection) from
-        # src/confidence_policy.py. A unique name match can reach HIGH without
-        # any address check above, so the cap sits here, after every path.
-        confidence, ceiling_code = apply_ceilings(confidence, row.entered_address)
-        if ceiling_code and not resolution_note:
-            resolution_note = ceiling_code
-
-        # Safety net: the address names no street at all — a market or landmark
-        # reference ("Union Market near 5th and Neal"). The check above can't
-        # help here, because capping to MEDIUM still asserts a location, and
-        # address_consistency_check returned "ok" on the reasoning that a vague
-        # entered address can't *contradict* a name match. True, but it can't
-        # corroborate one either, and this match therefore rests on the name
-        # alone — the exact position that path already refuses to resolve from
-        # when it is the registry address that won't parse
-        # ("registry_address_unverifiable"). Applied to MEDIUM as well as HIGH,
-        # since the deficiency is in the evidence, not in the degree of it.
-        if entity_id is not None and confidence in ("HIGH", "MEDIUM"):
-            if names_no_street(row.entered_address):
-                suggested_entity_id = entity_id
-                entity_id = None
-                resolution_note = "address_names_no_street"
-                suggested_name = normalize_name(row.entered_business_name)
-                # Not the candidate's registry address: on export this becomes
-                # final_address for an undecided row, and printing the address of
-                # a business held back for want of corroboration would assert the
-                # location this net just declined to confirm.
-                suggested_address = standardize_address(parse_address(row.entered_address))
-                confidence = "REVIEW"
-
-        # Safety net: the entered address is in another jurisdiction
-        # ("8400 Lee Hwy, Fairfax VA"), so no DC registry row can be the
-        # business this complaint means. That is a NO_MATCH, not a REVIEW:
-        # REVIEW means a human has something concrete to weigh, and here the
-        # registry has nothing to offer at all.
-        #
-        # A row that did resolve by name is held at REVIEW instead (ceiling C4):
-        # the name match is real evidence, so the candidate stays as a
-        # suggestion, but an address in another jurisdiction contradicts it.
-        out_of_district = is_out_of_district(row.entered_address)
-        if out_of_district and entity_id is not None:
-            suggested_entity_id = entity_id
-            entity_id = None
-            resolution_note = "out_of_district"
-            suggested_name = normalize_name(row.entered_business_name)
-            suggested_address = standardize_address(parse_address(row.entered_address))
-            confidence = "REVIEW"
-        elif out_of_district and confidence in ("REVIEW", "NO_MATCH"):
-            # A vetoed candidate is cleared rather than carried: suggested_entity_id
-            # exists to give a reviewer a named business to accept or reject, and a
-            # NO_MATCH row reaches no reviewer. Leaving a DC candidate attached to an
-            # address in Virginia would also assert the one thing this net denies.
-            suggested_entity_id = None
-            resolution_note = "out_of_district"
-            suggested_name = normalize_name(row.entered_business_name)
-            # Same reasoning as the address_names_no_street net above: print the
-            # complaint's own address, never a registry one.
-            suggested_address = standardize_address(parse_address(row.entered_address))
-            confidence = "NO_MATCH"
-
-        # Reverse-address fallback (sub-tenant gap): if nothing resolved by
-        # name, the entered address can still point at whoever is registered
-        # at that street number — often the parent establishment a shop is
-        # licensed under ("Lincoln's Waffle Shop" @ 504 10th St NW → "Lincoln
-        # House Restaurant"). This surfaces those co-located businesses as a
-        # lead for the reviewer; it never sets entity_id, because a shared
-        # address doesn't prove the entered business *is* that registration.
-        address_lead = ""
-        # Skipped for an out-of-district address, which needs both halves of this
-        # block suppressed, not just the promotion: a DC business sharing that
-        # street number is a coincidence of two jurisdictions numbering streets
-        # independently, so it is a misleading lead as well as grounds for a
-        # promotion straight back out of the NO_MATCH just set above.
-        if entity_id is None and confidence in ("REVIEW", "NO_MATCH") and not out_of_district:
-            colocated = find_colocated_businesses(row.entered_address, address_index)
-            if colocated:
-                names = [f"{r.registered_name} [{r.entity_id}]" for r in colocated]
-                if len(names) > MAX_ADDRESS_LEADS:
-                    hidden = len(names) - MAX_ADDRESS_LEADS
-                    names = names[:MAX_ADDRESS_LEADS] + [f"(+{hidden} more)"]
-                address_lead = "; ".join(names)
-                # A NO_MATCH row with a real business on record at the entered
-                # address isn't a dead end — there's now something concrete for
-                # a human to weigh, which is exactly what REVIEW means.
-                if confidence == "NO_MATCH":
-                    confidence = "REVIEW"
-
-        # Structurally non-business name -> NO_MATCH, but only after every
-        # resolution path has had its chance. Owner ruling, 2026-09-16: when a
-        # name field is contact information, a URL, narrow keyboard mash or a
-        # wholly generic web-seller description, and nothing corroborates or
-        # contradicts it, there is nothing for a reviewer to decide.
-        #
-        # A co-located business is corroborating evidence and keeps REVIEW.
-        # The empty note and address_names_no_street are the two neutral REVIEW
-        # routes observed for these inputs. Every other note names a concrete
-        # contradiction or provenance-bearing decision and therefore stays in
-        # the queue. S149 takes the address_names_no_street route; its suggested
-        # entity is only the name match that this net has found unsupported, so
-        # it is cleared with the note just as the established junk floor clears
-        # an unsupported candidate below.
-        if (
-            entity_id is None
-            and confidence == "REVIEW"
-            and not address_lead
-            and resolution_note in ("", "address_names_no_street")
-            and names_non_business_content(
-                row.entered_business_name, name_choices.registered_names
-            )
-        ):
-            suggested_entity_id = None
-            resolution_note = "non_business_name"
-            confidence = "NO_MATCH"
-
-        # Junk → NO_MATCH. A REVIEW that survived every resolution path can
-        # still be a coincidental tie on generic vocabulary ("🍕 the best 🍕"
-        # grazing unrelated "...BEST..." names) rather than real ambiguity.
-        # When the address yielded nothing, there is no co-located lead, and
-        # the name shares no distinctive brand evidence with any candidate,
-        # there is nothing for a human to review.
-        #
-        # "The address yielded nothing" is the *exhausted* address, which is
-        # two cases, not one: no address at all, or a complete address the
-        # reverse lookup found no registry row at (that lookup is the
-        # `not address_lead` conjunct above). The case that must still route to
-        # REVIEW is the one in between — a partial address ("13th St NW"),
-        # which was never checkable, so its silence is not evidence. This gate
-        # read "StreetName not in parsed" until scoreboard row 26; that was
-        # wider than the rationale the comment already gave for it, blocking on
-        # *any* street rather than on a partial one.
-        #
-        # The identity guard is what keeps the widened gate off C668/C670
-        # ("Riggs Washington DC" vs registry "RIGGS WASHINGTON DC", demoted to
-        # REVIEW by an address veto, not by weak name evidence). A registry row
-        # whose whole name IS the entered name is the strongest name evidence
-        # there is; a floor premised on "no real name evidence" must never
-        # contradict it. Same reasoning, and the same helper, as
-        # lacks_distinctive_name_evidence's own escape — identity is not overlap.
-        #
-        # The brand conjunct carries a scope exception, added in scoreboard row
-        # 27. references_known_brand asks whether the *registry* uses a
-        # distinctive word from the entered name — and for a residential rental
-        # complaint the answer is yes for the wrong reason. "Park Crest
-        # Apartments LLC" holds on APARTMENTS (8 registry names) and CREST (2);
-        # "Colchester Residential Leasing" on LEASING (5). Those words are rare
-        # inside this registry *because the registry excluded the category that
-        # uses them* — 36,999 Housing: Residential/Transient licences, dropped
-        # by scripts/build_reference_from_bbl.py — so their rarity is an
-        # artifact of the scope filter, not evidence of a brand. A name that
-        # says what it is (an apartment, a tenancy, a landlord) is absent by
-        # construction, and the registry's silence about it is not the same
-        # silence as a buried storefront's.
-        #
-        # Scoped to rows that resolved to nothing, which is what makes the
-        # vocabulary usable as a signal at all: scoreboard row 26 refused it as
-        # route (e) on the strength of S132 "Woodner Apartments Tenant Mgmt",
-        # which is labelled MEDIUM and resolves correctly. It resolves — so it
-        # never reaches this floor, and neither does any of the 80 registry rows
-        # carrying this vocabulary (LYRIC APARTMENTS, PARK NAYLOR APARTMENTS,
-        # CASA IRIS APARTMENTS, ...): run back through process_complaints as
-        # complaints, verbatim and with the last token dropped, 158 of those 160
-        # rows are untouched.
-        #
-        # The other two are one registry row, GWC DISTRICT RESIDENTIAL LLC,
-        # whose recorded address is the unusable string "0 NW" — the D2 shape.
-        # Entered verbatim it is held at REVIEW by the identity guard above.
-        # Entered degraded ("gwc district residential") it is not, and it moves
-        # to NO_MATCH. That is the one measured false negative this exception
-        # creates, it is pinned by a test rather than left to be rediscovered,
-        # and it is accepted: the registry cannot corroborate an address it
-        # records as "0 NW" for any entered name at all.
-        #
-        # Short-circuited on the cheap conjuncts deliberately.
-        # references_known_brand builds a possessive-canonical index over
-        # `name_index`, so it must keep running only for the handful of rows
-        # that reach the floor, not for every complaint (see the PERF track in
-        # EVAL_ARCHIVE.md). The ordering is the same one the `if` below used when this
-        # call sat inside it, so the behaviour is unchanged.
-        has_brand_evidence = (
-            entity_id is None
-            and confidence == "REVIEW"
-            and not address_lead
-            and references_known_brand(
-                row.entered_business_name,
-                doc_freq,
-                name_index,
-                candidate_names=[c.registered_name for c in candidates],
-            )
-            and not names_residential_rental(row.entered_business_name)
+        # Resolution ends here with a proposal. Every later rule lives in
+        # src/decision.py, applied in the order STAGES gives.
+        decision = decide(
+            Decision(
+                entity_id=entity_id,
+                suggested_entity_id=suggested_entity_id,
+                suggested_name=suggested_name,
+                suggested_address=suggested_address,
+                confidence=confidence,
+                resolution_note=resolution_note,
+            ),
+            Evidence(row, lookup_name, candidates, decision_context),
         )
-        # The `not address_lead` conjunct carries a scope exception of its own,
-        # added in scoreboard row 28 for docket item 3/Q3. The governing
-        # principle, put to the owner and adopted on 2026-08-26, is about
-        # *eligibility*, not vocabulary: a co-located business is a legitimate
-        # lead in general, **except when the complaint's subject belongs to a
-        # category the registry deliberately excludes**, where it cannot
-        # possibly be the subject. scripts/build_reference_from_bbl.py drops
-        # every `Housing: Residential` and `Housing: Transient` licence, so a
-        # complaint about a residential landlord has no correct registry answer
-        # at all -- which makes a co-located hit guaranteed wrong rather than
-        # merely unproven. The lead is withheld as *grounds for review*; the
-        # column keeps it, because what was registered at that address is still
-        # a true fact worth showing.
-        #
-        # This is a different and stronger reason than the row-27 exception
-        # below, which argued from the vocabulary's rarity inside the registry.
-        # Both reasons move the same three rows; this one is the true one and
-        # generalises to any future scope exclusion.
-        #
-        # The literal reading of the ruling -- drop `not address_lead` outright
-        # -- was measured and refused: 30 of 486 rows move and Tier A falls from
-        # 201 to ~188 (C007 C034 C110 C117 C120 C145 C306 C311 C312 C314 C675
-        # C683 C690). The label set refuses "a co-located business is weak
-        # evidence generally"; it accepts "it cannot be the subject when the
-        # registry excluded the category".
-        #
-        # `names_residential_rental` is the correct *implementation* of that
-        # principle only because residential housing is currently the registry's
-        # only deliberate scope exclusion. Add a second exclusion to the BBL
-        # builder and this predicate must grow a matching arm, or the code
-        # silently diverges from the ruling.
-        #
-        # Deliberately NOT mirrored into `has_brand_evidence`'s own
-        # `not address_lead` above. That conjunct already ends with
-        # `and not names_residential_rental(...)`, so widening it changes no
-        # outcome -- and it would push references_known_brand onto every
-        # lead-carrying row, which is the exact possessive-canonical-index
-        # regression row 27 had to walk back. The asymmetry is load-bearing.
-        if (
-            entity_id is None
-            and confidence == "REVIEW"
-            and (
-                not address_lead
-                or names_residential_rental(row.entered_business_name)
-            )
-            and not names_street_without_number(row.entered_address)
-            and not any(
-                _is_exact_name_identity(row.entered_business_name, c.registered_name)
-                for c in candidates
-            )
-            and not has_brand_evidence
-        ):
-            # Clear the vetoed candidate along with the confidence, for the same
-            # reason the out-of-district net does: suggested_entity_id exists to
-            # hand a reviewer one named business to accept or reject, and this
-            # floor has just decided there is nothing to review. Left attached,
-            # review.classify_row sends the row to the *confirm* bucket -- the
-            # cheapest, most actionable queue there is -- on the strength of a
-            # match this very branch called junk (measured on S135: confirm with
-            # it, discard without).
-            #
-            # The note goes with it. review.explain_row renders "quadrant_conflict"
-            # as "The name matches a registered business, but the quadrant
-            # doesn't", which is precisely the claim being withdrawn, and with the
-            # entity cleared it names no business at all. Dropping both yields
-            # "Neither the name nor the address gave the tool anything to work
-            # with" -- what the floor actually concluded. Nothing is lost from the
-            # audit trail: the alt_* columns still carry the candidates, and the
-            # stress-set report recomputes the veto independently in pre_net_veto.
-            suggested_entity_id = None
-            resolution_note = ""
-            confidence = "NO_MATCH"
-
-        # A single respondent field that names several independently
-        # matchable businesses cannot honestly resolve to only one of them.
-        # Detection is the narrow pre-adapter safeguard: splitting must wait
-        # for the respondent_id required by the Salesforce contract, so retain
-        # the best current candidate only as a reviewer suggestion and explain
-        # why the row was withheld.
-        if names_multiple_businesses(row.entered_business_name, name_choices):
-            if entity_id is not None:
-                suggested_entity_id = entity_id
-            entity_id = None
-            suggested_name = normalize_name(row.entered_business_name)
-            suggested_address = standardize_address(parse_address(row.entered_address))
-            confidence = "REVIEW"
-            resolution_note = "multiple_businesses_named"
+        entity_id = decision.entity_id
+        suggested_entity_id = decision.suggested_entity_id
+        suggested_name = decision.suggested_name
+        suggested_address = decision.suggested_address
+        confidence = decision.confidence
+        resolution_note = decision.resolution_note
+        address_lead = decision.address_lead
 
         entity_ids.append(entity_id)
         suggested_entity_ids.append(suggested_entity_id)
