@@ -821,8 +821,16 @@ def apply_decisions(
 
     The pipeline's own columns are left untouched, so the export always shows
     what the tool proposed next to what a human concluded. Rows nobody has
-    reviewed keep the tool's answer and are marked `auto` or `pending` — never
-    silently blank, which would read as "reviewed and rejected".
+    reviewed are marked `auto` or `pending` — never silently blank, which
+    would read as "reviewed and rejected".
+
+    Only the `auto` bucket (HIGH confidence) carries its answer into
+    `final_*` unreviewed. A MEDIUM row sits in the verify queue because the
+    pipeline asked for a human glance; until one happens it exports as
+    `pending` with blank finals, and its proposal stays visible in the
+    pipeline's own `entity_id`/`suggested_*` columns. Before 2026-09-24 such a
+    row exported as `auto` with a filled `final_entity_id`, which let an
+    unfinished queue read as confirmed output (audit release blocker 1).
     """
     out = result_df if "review_bucket" in result_df.columns else add_review_columns(result_df, context)
     out = out.copy()
@@ -831,10 +839,11 @@ def apply_decisions(
     for _, row in out.iterrows():
         decision = store.get(row["row_key"])
         if decision is None:
-            resolved = _text(row.get("entity_id"))
+            automatic = row.get("review_bucket") == BUCKET_AUTO and bool(_text(row.get("entity_id")))
+            resolved = _text(row.get("entity_id")) if automatic else ""
             finals["final_entity_id"].append(resolved)
-            finals["final_name"].append(_text(row.get("suggested_name")))
-            finals["final_address"].append(_text(row.get("suggested_address")))
+            finals["final_name"].append(_text(row.get("suggested_name")) if automatic else "")
+            finals["final_address"].append(_text(row.get("suggested_address")) if automatic else "")
             finals["final_party_role"].append("")
             finals["final_evidence_source"].append("")
             finals["final_source_record_id"].append("")

@@ -2,10 +2,11 @@
 
 Read this before you change anything. It is short on purpose.
 
-This repo is the **OAG Consumer Complaint Entity Cleaner** — a batch
-entity-resolution pipeline that maps free-text business names and addresses
-typed by consumers onto a 18,048-row DC business registry. It is a demo for a
-real office. Read `README.md` for what it does and `ROADMAP.md` for scope.
+This repo is the **OAG Consumer Complaint Entity Cleaner** — an intake and
+review tool that maps free-text business names and addresses typed by
+consumers onto DC's business registry (19,053 rows since 2026-09-16) and,
+separately, onto housing properties. Read `ARCHITECTURE.md` first: it holds
+the settled decisions and the order of work. `README.md` says how to run it.
 
 **`EVAL.md` is the single source of truth for project status.** Task briefs in
 `docs/tasks/` describe work; they never say whether it is done.
@@ -117,11 +118,10 @@ PYTHONPATH=. .venv/bin/python scripts/eval_against_labels.py --labels data/synth
 
 Run that for all four Tier A sets — `eval_dirty_cases_1`, `eval_dirty_cases_2`,
 `eval_dirty_cases_3`, `adversarial_cases_codex_3_address_alternates`. The
-governed target is **201/201** (45, 45, 21, 90). After the authorised C122
-label correction in `EVAL.md` Block 6, the row-to-registry challenger gate now
-earns C122 under its corrected blank/REVIEW target, so the current
-implementation baseline is again **201/201**. Anything below 201 is a
-regression; never restore the old label.
+governed target is **200/200** (44, 45, 21, 90), matching `.githooks/pre-push`.
+It was 201/201 until the owner retired `C028` on 2026-09-16 (EVAL row 95);
+the drop is a deliberate re-baseline, not a lost case. Anything below 200 is
+a regression.
 
 **`adversarial_cases_codex_4_address_alternates_50` is no longer counted** and
 is not a fifth set. All 50 of its rows are exact content duplicates of codex_3

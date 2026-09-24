@@ -520,6 +520,22 @@ def test_unreviewed_rows_keep_the_tools_answer_and_are_labelled(tmp_path):
     assert exported.loc[1, "final_entity_id"] == ""
 
 
+def test_unreviewed_medium_rows_export_pending_not_auto(tmp_path):
+    """A MEDIUM row is in the verify queue: the pipeline asked for a human.
+    Unreviewed, it must not export as `auto` or carry a final_entity_id, or an
+    unfinished queue reads as confirmed output. The proposal is still visible
+    in the pipeline's own entity_id column."""
+    df = add_review_columns(
+        pd.DataFrame([make_row(complaint_id="C1", entity_id="B79310e3bcd3c", confidence="MEDIUM")])
+    )
+    store = DecisionStore(str(tmp_path / "d.json"))
+    exported = apply_decisions(df, store, REFERENCE)
+    assert exported.loc[0, "review_bucket"] == "verify"
+    assert exported.loc[0, "review_status"] == "pending"
+    assert exported.loc[0, "final_entity_id"] == ""
+    assert exported.loc[0, "entity_id"] == "B79310e3bcd3c"
+
+
 def test_a_reviewer_decision_overrides_the_tools_answer(tmp_path):
     df = add_review_columns(pd.DataFrame([make_row(complaint_id="C1", suggested_entity_id="B79310e3bcd3c")]))
     store = DecisionStore(str(tmp_path / "d.json"))
