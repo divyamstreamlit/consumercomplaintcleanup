@@ -1,0 +1,231 @@
+"""The confidence policy: ceilings the owner signs, and the rule table the code must follow.
+
+The policy has two layers (ARCHITECTURE.md, "Confidence policy").
+
+Ceilings (layer A) state the highest tier a complaint may earn, judged from
+the complaint's own text alone. They never consult the registry or the path
+the pipeline took, so a registry refresh cannot move them. A row's ceiling is
+the lowest ceiling among those that apply.
+
+The rule table (layer B) lists every reason code the pipeline writes to
+``resolution_notes``, in the order the code applies them, with the tiers each
+code may produce and the line that sets it. It is the specification that
+``tests/test_confidence_policy.py`` holds the pipeline to.
+
+The invariant joining them: no pipeline output and no Tier A label may sit
+above its ceiling.
+"""
+
+from dataclasses import dataclass
+from typing import Callable, Optional
+
+from src.clean_addresses import (
+    has_house_number,
+    is_intersection_address,
+    is_out_of_district,
+    names_no_street,
+)
+
+TIERS = ("NO_MATCH", "REVIEW", "MEDIUM", "HIGH")
+_RANK = {tier: rank for rank, tier in enumerate(TIERS)}
+
+
+def tier_rank(tier: str) -> int:
+    return _RANK[tier]
+
+
+def lower_tier(a: str, b: str) -> str:
+    return a if _RANK[a] <= _RANK[b] else b
+
+
+# ---------------------------------------------------------------------------
+# Layer A: ceilings
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Ceiling:
+    id: str
+    rule: str
+    max_tier: str
+    applies: Callable[[Optional[str]], bool]
+    # "signed" means an owner decision stands behind it; "proposed" means it
+    # restates current behaviour and awaits the owner's signature.
+    status: str
+    authority: str
+    # Written to resolution_notes when this ceiling lowers a row's tier and no
+    # earlier rule has named a reason.
+    reason_code: str
+
+
+def _addr(value) -> str:
+    return value if isinstance(value, str) else ""
+
+
+CEILINGS: tuple[Ceiling, ...] = (
+    Ceiling(
+        id="C1",
+        rule="A complaint without a house number, or with a blank address, never earns HIGH.",
+        max_tier="MEDIUM",
+        applies=lambda address: not has_house_number(_addr(address)),
+        status="signed",
+        authority="D10, owner ruling 2026-09-24",
+        reason_code="no_house_number",
+    ),
+    Ceiling(
+        id="C2",
+        rule="An intersection or cross-street address never earns HIGH.",
+        max_tier="MEDIUM",
+        applies=lambda address: is_intersection_address(_addr(address)),
+        status="proposed",
+        authority="pipeline intersection cap",
+        reason_code="intersection_address",
+    ),
+    Ceiling(
+        id="C3",
+        rule="An address that names no street (a landmark or market) never resolves to a business.",
+        max_tier="REVIEW",
+        applies=lambda address: bool(_addr(address).strip()) and names_no_street(_addr(address)),
+        status="proposed",
+        authority="pipeline address_names_no_street net",
+        reason_code="address_names_no_street",
+    ),
+    Ceiling(
+        id="C4",
+        rule="An address outside DC never resolves to a business.",
+        max_tier="REVIEW",
+        applies=lambda address: is_out_of_district(_addr(address)),
+        status="proposed",
+        authority="pipeline out_of_district net",
+        reason_code="out_of_district",
+    ),
+)
+
+
+def ceiling_for(address) -> tuple[str, tuple[str, ...]]:
+    """The highest tier ``address`` permits, and the ids of the ceilings that set it."""
+    tier = "HIGH"
+    hits = []
+    for c in CEILINGS:
+        if c.applies(address):
+            hits.append(c.id)
+            tier = lower_tier(tier, c.max_tier)
+    return tier, tuple(hits)
+
+
+def apply_ceilings(confidence: str, address) -> tuple[str, str]:
+    """Lower a resolved row's tier to its MEDIUM-level ceilings.
+
+    Returns the new tier and the reason code of the ceiling that lowered it,
+    or the tier unchanged and "".
+
+    Only ceilings at MEDIUM are enforced here, because lowering HIGH to MEDIUM
+    keeps the entity and needs no other column to change. A ceiling at REVIEW
+    or below must also withdraw the entity and rewrite the note, which the
+    pipeline's own nets do; the invariant test guards those.
+    """
+    if confidence != "HIGH":
+        return confidence, ""
+    for c in CEILINGS:
+        if c.max_tier == "MEDIUM" and c.applies(address):
+            return "MEDIUM", c.reason_code
+    return confidence, ""
+
+
+# ---------------------------------------------------------------------------
+# Layer B: the rule table
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Rule:
+    id: str
+    reason_code: str
+    tiers: frozenset
+    when: str
+    site: str
+
+
+def _t(*tiers: str) -> frozenset:
+    return frozenset(tiers)
+
+
+# Source order in src/pipeline.py. The code applies these as successive
+# overwrites, so when two fire, the later one's code and tier stand. A code
+# ending in ':' matches by prefix.
+RULES: tuple[Rule, ...] = (
+    Rule("R1", "", _t("HIGH", "MEDIUM", "REVIEW", "NO_MATCH"),
+         "No named rule fired. HIGH needs a distinctive name and an exact house "
+         "number, otherwise MEDIUM. Unresolved rows are REVIEW, or NO_MATCH when "
+         "the junk floor clears them; a co-located business lifts NO_MATCH to REVIEW.",
+         "disambiguate.py disambiguate_by_address; pipeline.py co-located lead, junk floor"),
+    Rule("R2", "approved_entity_group_tie_break:", _t("HIGH", "MEDIUM"),
+         "An owner-approved entity group broke a tie. HIGH only with an exact house number.",
+         "disambiguate.py _resolve_tied_via_approved_mapping"),
+    Rule("R3", "quadrant_conflict", _t("REVIEW"),
+         "The name matched, but the entered quadrant contradicts the registry's.",
+         "pipeline.py quadrant net (name-only and address-assisted paths)"),
+    Rule("R4", "street_name_mismatch", _t("REVIEW"),
+         "The name matched a business registered on a different street.",
+         "pipeline.py address-consistency net"),
+    Rule("R5", "suffix_conflict", _t("REVIEW"),
+         "Same street name, different street type (St vs Ave).",
+         "pipeline.py address-consistency net"),
+    Rule("R6", "registry_address_unverifiable", _t("REVIEW"),
+         "The registry's own address cannot be parsed, so nothing corroborates the name.",
+         "pipeline.py address-consistency net"),
+    Rule("R7", "house_number_mismatch", _t("MEDIUM"),
+         "Right street, different house number.",
+         "pipeline.py address-consistency net"),
+    Rule("R8", "suite_conflict", _t("MEDIUM"),
+         "Right building, different suite.",
+         "pipeline.py address-consistency net"),
+    Rule("R9", "stronger_exact_challenger", _t("REVIEW"),
+         "Another registry entity is independently better supported.",
+         "pipeline.py challenger net"),
+    Rule("R10", "no_house_number", _t("MEDIUM"),
+         "Ceiling C1 (D10): no house number capped a HIGH match.",
+         "pipeline.py apply_ceilings"),
+    Rule("R11", "intersection_address", _t("MEDIUM"),
+         "Ceiling C2: an intersection address capped a HIGH match.",
+         "pipeline.py apply_ceilings"),
+    Rule("R12", "address_names_no_street", _t("REVIEW"),
+         "The address gives a landmark and no street (C3).",
+         "pipeline.py no-street net"),
+    Rule("R13", "out_of_district", _t("NO_MATCH"),
+         "The address is outside DC (C4).",
+         "pipeline.py out-of-district net"),
+    Rule("R14", "non_business_name", _t("NO_MATCH"),
+         "The name field is contact details, a URL or keyboard mash, and nothing corroborates it.",
+         "pipeline.py non-business-name net"),
+    Rule("R15", "multiple_businesses_named", _t("REVIEW"),
+         "One respondent field names several matchable businesses.",
+         "pipeline.py multiple-businesses net"),
+    # Clustered path and post-pipeline passes.
+    Rule("R16", "subcluster_disagreement", _t("REVIEW"),
+         "Clustered path: a member disagreed with its sub-cluster's representative.",
+         "pipeline.py process_complaints_clustered"),
+    Rule("R17", "derived_brand", _t("REVIEW", "NO_MATCH"),
+         "Clustered path: an unresolved member inherits only a brand.",
+         "pipeline.py process_complaints_clustered"),
+    Rule("R18", "embedding", _t("MEDIUM"),
+         "Optional embedding pass, hard-capped at MEDIUM.",
+         "embedding_resolve.py"),
+    Rule("R19", "foursquare", _t("MEDIUM"),
+         "Optional Foursquare pass, hard-capped at MEDIUM.",
+         "api_resolve.py enhance_with_api"),
+    Rule("R20", "residential_address_match", _t("REVIEW"),
+         "App pass: property-linked records identify parties for a reviewer.",
+         "app.py residential pass"),
+)
+
+
+def rule_for(reason_code) -> Optional[Rule]:
+    code = reason_code if isinstance(reason_code, str) else ""
+    for rule in RULES:
+        if rule.reason_code.endswith(":"):
+            if code.startswith(rule.reason_code):
+                return rule
+        elif code == rule.reason_code:
+            return rule
+    return None

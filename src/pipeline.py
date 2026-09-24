@@ -33,9 +33,8 @@ import pandas as pd
 
 from src.aliases import expand_business_alias
 from src.clustering import cluster_records
+from src.confidence_policy import apply_ceilings
 from src.clean_addresses import (
-    has_house_number,
-    is_intersection_address,
     is_out_of_district,
     names_no_street,
     names_street_without_number,
@@ -372,6 +371,8 @@ def process_complaints(
                 suggested_address = standardize_address(parse_address(full_ref_addr))
                 if confidence == "HIGH":
                     confidence = "MEDIUM"
+                if not resolution_note:
+                    resolution_note = verdict
             else:
                 full_ref_addr = f"{ref_row.address_line1}, {ref_row.city}, {ref_row.state} {ref_row.zip}"
                 suggested_address = standardize_address(parse_address(full_ref_addr))
@@ -399,20 +400,12 @@ def process_complaints(
                 suggested_address = standardize_address(parse_address(row.entered_address))
                 confidence = "REVIEW"
 
-        # Safety net: an intersection/cross-street address ("corner of M and
-        # 33rd NW", "... between 8th and 9th", "... at 3rd") can't confirm an
-        # exact house number, but a unique/exact name match can still resolve
-        # HIGH via the primary WRatio path directly — bypassing every
-        # address-based confidence check above, which only run for
-        # REVIEW/NO_MATCH rows. Cap those back to MEDIUM. Never touches an
-        # already-MEDIUM/REVIEW/NO_MATCH row, so this can only correct
-        # overconfidence, not introduce new ambiguity.
-        if confidence == "HIGH" and is_intersection_address(row.entered_address):
-            confidence = "MEDIUM"
-
-        # Owner rule: no house number, no HIGH (see has_house_number).
-        if confidence == "HIGH" and not has_house_number(row.entered_address):
-            confidence = "MEDIUM"
+        # Ceilings C1 (no house number, D10) and C2 (intersection) from
+        # src/confidence_policy.py. A unique name match can reach HIGH without
+        # any address check above, so the cap sits here, after every path.
+        confidence, ceiling_code = apply_ceilings(confidence, row.entered_address)
+        if ceiling_code and not resolution_note:
+            resolution_note = ceiling_code
 
         # Safety net: the address names no street at all — a market or landmark
         # reference ("Union Market near 5th and Neal"). The check above can't
@@ -961,8 +954,11 @@ def process_complaints_clustered(
 
             # A member inherits its representative's confidence, and the
             # representative may have had the house number this member lacks.
-            if row_dict.get("confidence") == "HIGH" and not has_house_number(row_dict.get("entered_address")):
-                row_dict["confidence"] = "MEDIUM"
+            row_dict["confidence"], ceiling_code = apply_ceilings(
+                row_dict.get("confidence"), row_dict.get("entered_address")
+            )
+            if ceiling_code and not row_dict.get("resolution_notes"):
+                row_dict["resolution_notes"] = ceiling_code
 
             if pd.isna(row_dict.get("entity_id")) or not row_dict.get("entity_id"):
                 if not row_dict.get("resolution_notes"):

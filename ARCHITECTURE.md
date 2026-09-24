@@ -94,6 +94,69 @@ no house number. `has_house_number` in `src/clean_addresses.py` decides, and
 `src/pipeline.py` caps such rows at MEDIUM in both the row-level and the
 clustered paths. EVAL row 100 records the cap and the six labels it moved.
 
+## Confidence policy
+
+**Status: draft for owner approval.** Only C1 is signed (D10). The code is
+`src/confidence_policy.py`, and `tests/test_confidence_policy.py` holds the
+pipeline to it.
+
+Every complaint leaves the pipeline with one of four tiers. The policy governs
+those tiers in two layers. Ceilings, the first layer, are the rules the owner
+signs. The rule table, the second layer, describes how the code reaches each
+tier. One invariant joins the layers: no output and no label may sit above its
+ceiling. A violation fails the test suite on every run and on every registry
+refresh, so a contradiction like C304's surfaces at once.
+
+### Layer A: ceilings
+
+A ceiling is judged from the complaint's own address text and never from the
+registry, so a refresh cannot move it. A row's ceiling is the lowest one that
+applies.
+
+| ID | Rule | Highest tier | Status |
+|---|---|---|---|
+| C1 | No house number, or a blank address, never earns HIGH. | MEDIUM | signed (D10) |
+| C2 | An intersection or cross-street address never earns HIGH. | MEDIUM | proposed |
+| C3 | An address that names no street never resolves to a business. | REVIEW | proposed |
+| C4 | An address outside DC never resolves to a business. | REVIEW | proposed |
+
+C1 and C2 are enforced by `apply_ceilings`, which the row and clustered paths
+both call. C3 and C4 must also withdraw the entity, so the pipeline's own nets
+enforce them and the invariant test guards them.
+
+### Layer B: rule table
+
+`RULES` in `src/confidence_policy.py` lists every reason code the pipeline
+writes to `resolution_notes`, in source order. Each rule carries the tiers it
+may produce and the check that sets it. Because the code applies these rules
+as successive overwrites, the last rule to fire decides. The tests require
+every (reason code, tier) pair on six label sets to appear in the table, and
+every MEDIUM rule to have reviewer text in `review.NOTE_EXPLANATIONS`.
+
+### Measured on this branch
+
+- Tier A is 200/200 with no row moved, and Tier B is unchanged.
+- Disabling `apply_ceilings` produces 18 ceiling violations on Tier A,
+  including C304, so the invariant catches the failure it exists for.
+- No Tier A label sits above its ceiling.
+- Of the 75 MEDIUM rows on six label sets, 56 now name their reason. The other
+  19 come from `disambiguate.py` routes that still write no reason code (rule
+  R1).
+- `scripts/policy_category_map.py` prints the rule each Tier A category
+  reaches. Of the 75 categories, 10 reach more than one rule, because a
+  category describes how the input is dirty rather than which rule should
+  fire. The step 1 acceptance test, "every category maps to exactly one row",
+  therefore cannot hold for the existing column.
+
+### Open for the owner
+
+1. Sign or amend C2 to C4.
+2. Decide whether the label files gain a `policy_rule` column, which would make
+   the one-category-one-rule check possible. This is a label change.
+3. Decide whether to rename the tiers by next action (AUTO, CONFIRM, RESEARCH,
+   NONE). The rename touches the Salesforce status field (D4) and every label
+   file.
+
 ## Registry sources
 
 Verified live on 2026-09-24.
