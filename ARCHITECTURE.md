@@ -116,12 +116,15 @@ applies.
 | ID | Rule | Highest tier | Status |
 |---|---|---|---|
 | C1 | No house number, or a blank address, never earns HIGH. | MEDIUM | signed (D10) |
-| C2 | An intersection or cross-street address never earns HIGH. | MEDIUM | proposed |
-| C3 | An address that names no street never resolves to a business. | REVIEW | proposed |
-| C4 | An address outside DC never resolves to a business. | REVIEW | proposed |
+| C2 | An intersection or cross-street address never earns HIGH. | MEDIUM | signed 2026-09-24 |
+| C3 | An address that names no street never resolves to a business. | REVIEW | signed 2026-09-24 |
+| C4 | An address outside DC never resolves to a business. | REVIEW | signed 2026-09-24 |
 
 C1 and C2 are enforced by `apply_ceilings`, which the row and clustered paths
-both call. C3 and C4 must also withdraw the entity, so the `no_street` and
+both call. A corrected address is the registry's canonical one, and it keeps
+a unit the complainant entered whenever the registry names none. The unit is
+optional: an entry without one, or with one the parser cannot read, gets the
+plain registry address. C3 and C4 must also withdraw the entity, so the `no_street` and
 `out_of_district` stages of `src/decision.py` enforce them, and the invariant
 test guards them.
 
@@ -166,10 +169,9 @@ in the table, every MEDIUM rule to have reviewer text in
 
 ### Open for the owner
 
-1. Sign or amend C2 to C4.
-2. Decide whether the label files gain a `policy_rule` column, which would make
+1. Decide whether the label files gain a `policy_rule` column, which would make
    the one-category-one-rule check possible. This is a label change.
-3. Decide whether to rename the tiers by next action (AUTO, CONFIRM, RESEARCH,
+2. Decide whether to rename the tiers by next action (AUTO, CONFIRM, RESEARCH,
    NONE). The rename touches the Salesforce status field (D4) and every label
    file.
 

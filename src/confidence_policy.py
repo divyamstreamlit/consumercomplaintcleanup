@@ -77,8 +77,8 @@ CEILINGS: tuple[Ceiling, ...] = (
         rule="An intersection or cross-street address never earns HIGH.",
         max_tier="MEDIUM",
         applies=lambda address: is_intersection_address(_addr(address)),
-        status="proposed",
-        authority="pipeline intersection cap",
+        status="signed",
+        authority="owner signed 2026-09-24",
         reason_code="intersection_address",
     ),
     Ceiling(
@@ -86,8 +86,8 @@ CEILINGS: tuple[Ceiling, ...] = (
         rule="An address that names no street (a landmark or market) never resolves to a business.",
         max_tier="REVIEW",
         applies=lambda address: bool(_addr(address).strip()) and names_no_street(_addr(address)),
-        status="proposed",
-        authority="pipeline address_names_no_street net",
+        status="signed",
+        authority="owner signed 2026-09-24",
         reason_code="address_names_no_street",
     ),
     Ceiling(
@@ -95,8 +95,8 @@ CEILINGS: tuple[Ceiling, ...] = (
         rule="An address outside DC never resolves to a business.",
         max_tier="REVIEW",
         applies=lambda address: is_out_of_district(_addr(address)),
-        status="proposed",
-        authority="pipeline out_of_district net",
+        status="signed",
+        authority="owner signed 2026-09-24",
         reason_code="out_of_district",
     ),
 )
