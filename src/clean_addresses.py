@@ -287,6 +287,19 @@ def names_street_without_number(raw: str) -> bool:
     parsed = parse_address(normalize_whitespace_punctuation(raw))
     return "StreetName" in parsed and "AddressNumber" not in parsed
 
+
+def has_house_number(raw) -> bool:
+    """True if `raw` carries a house number ("1351 H St NE").
+
+    Owner rule, 2026-09-24: a complaint without one is never rated HIGH,
+    because HIGH exports without review and only a house number can confirm
+    which premises the consumer meant. Blank and missing addresses count as
+    having none.
+    """
+    if not isinstance(raw, str) or not raw.strip():
+        return False
+    return "AddressNumber" in parse_address(normalize_whitespace_punctuation(raw))
+
 _QUADRANT_TOKENS = frozenset({"NW", "NE", "SE", "SW"})
 
 # Both spellings of the 50 states, for recognising a usaddress StateName tag.

@@ -1,5 +1,6 @@
 from src.clean_addresses import (
     abbreviate_directional,
+    has_house_number,
     is_intersection_address,
     is_out_of_district,
     names_no_street,
@@ -276,6 +277,18 @@ def test_is_intersection_address_ignores_proximity_beside_a_real_house_number():
         "1403 14th St NW",
     ):
         assert is_intersection_address(addr) is False, addr
+
+
+def test_has_house_number_true_when_the_address_carries_one():
+    for addr in ("1351 H St NE", "1801 Connecticut Ave NW Suite 200", "135I H St NE"):
+        assert has_house_number(addr) is True, addr
+
+
+def test_has_house_number_false_for_bare_streets_and_blanks():
+    # Blank and missing addresses count as having no house number, so they
+    # can never be rated HIGH either (owner rule, 2026-09-24).
+    for addr in ("H St NE", "N St NW by 6th St", "Montana Ave NE", "", "   ", None, float("nan")):
+        assert has_house_number(addr) is False, addr
 
 
 def test_is_intersection_address_matches_a_trailing_named_cross_street():

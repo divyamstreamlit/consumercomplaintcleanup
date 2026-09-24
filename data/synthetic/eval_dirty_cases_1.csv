@@ -20,15 +20,15 @@ C018,"Clean Team Janitorial Service","700 12th St",Dd18b3e2edc9e,HIGH,missing_qu
 C019,"ACSI Enterprises","1025 Conn Ave NW",D90647731cf8c,HIGH,abbreviation
 C020,"Baked by Yael","3000 Connecticut Ave NW",D60f5255c26b9,HIGH,llc_suffix_dropped
 C021,"MetroBike Van Ness","Veazey St NW",Dc95f5a3876df,MEDIUM,partial_address_with_neighborhood
-C022,"Zion Kitchen and Trading","Montana Ave NE",D16bfb9f0bbd6,HIGH,partial_address
-C023,"Annie's Hardware","8th St NE",Da326d631a670,HIGH,partial_address
+C022,"Zion Kitchen and Trading","Montana Ave NE",D16bfb9f0bbd6,MEDIUM,partial_address
+C023,"Annie's Hardware","8th St NE",Da326d631a670,MEDIUM,partial_address
 C024,"Jackpot Janitorial","Southern Ave SE",,REVIEW,generic_vocabulary_name
-C025,"BIGMO Fitness","14th St NW",D411e137da566,HIGH,partial_address
+C025,"BIGMO Fitness","14th St NW",D411e137da566,MEDIUM,partial_address
 C026,"Ballinger Cleaning","Bowen Rd SE",D390adb8799cb,MEDIUM,partial_business_name
-C027,"Black Tie Security","4th St NW",Df3ecd100ee70,HIGH,partial_address
+C027,"Black Tie Security","4th St NW",Df3ecd100ee70,MEDIUM,partial_address
 C029,"Atlantic Electric","10th St NE",D08c9c3664aed,MEDIUM,generic_vocabulary_name
 C030,"Speedy Tax and Accounting","Georgia Ave NW",,REVIEW,generic_vocabulary_name
-C031,"Crypto Barber","N St NW",BL400321808192,HIGH,partial_business_name
+C031,"Crypto Barber","N St NW",BL400321808192,MEDIUM,partial_business_name
 C032,"bestudio","Fulton St NW",Da11ea87d251a,MEDIUM,partial_business_name
 C033,"District Flora","56th St NE",D8f739d0a0598,MEDIUM,partial_business_name
 C034,"EL Studio","1319 Naylor Ct Northwest",,REVIEW,generic_vocabulary_name

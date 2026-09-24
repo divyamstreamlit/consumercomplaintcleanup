@@ -39,7 +39,7 @@ C137,<div>Starbucks Coffee</div>,<span>1501 Connecticut Ave NW</span>,BL39304069
 C138,ร้านกาแฟ Starbucks,1801 Connecticut Ave NW,BL39304069,MEDIUM,non_english_characters
 C139,CVS Pharmacy blah blah blah long rant about parking and lines and staff and everything else,3100 14th St NW,BL400316901054,HIGH,extra_long_text
 C140,BIGMO gym maybe? idk,near 14th St NW,D411e137da566,MEDIUM,natural_conversational_reference
-C141,Crypto barber dude,N St NW by 6th St,BL400321808192,HIGH,natural_conversational_reference
+C141,Crypto barber dude,N St NW by 6th St,BL400321808192,MEDIUM,natural_conversational_reference
 C142,that studio up on Fulton,Fulton St NW near reservoir,,REVIEW,natural_conversational_reference
 C143,EL Studio yelp fave,Naylor Ct NW,,REVIEW,yelp_style_phrase
 C144,auto parts place over in ivy city,Florida Ave NE near 12th,D16124ca3cf9c,MEDIUM,natural_conversational_reference

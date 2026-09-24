@@ -39,18 +39,19 @@ All figures are MEASURED on 2026-09-24 unless marked otherwise.
 |---|---|
 | Registry | 19,053 rows (17,085 BBL + 1,968 DSLBD); expired index 19,882 rows |
 | Business ID | `BL<lowest CUSTOMERNUMBER in dedup group>`; DSLBD rows keep `D<hash>` |
-| Tier A (frozen, 200 rows) | **199/200** (44/44, 45/45, 20/21, 90/90); `C304` open, see §6 |
+| Tier A (frozen, 200 rows) | **200/200** (44/44, 45/45, 21/21, 90/90); EVAL row 100 |
 | Tier A on live 2026-09-24 feed (probe, not adopted) | 195/200 (was 182/200 under the old IDs) |
 | Tier B (1,605 rows) | wrong-merge 0.47%, missed-merge 0.98%, count-exact 98.03%, location 82.25% |
-| Tests | 847 passed |
+| Tests | 857 passed |
 | Throughput | ~39 ms per complaint (MEASURED 2026-09-04) |
 | Housing identity | property keyed `mar:<MAR_ID>` on 92% of BBL housing rows and 99% of rent-registry rows |
 | Registry snapshots | `data/raw/snapshots/bbl/`; CURRENT = September baseline `20260924T164843Z`; live candidate `20260924T165211Z` not adopted |
 
 Known open defects:
 
-1. **`C304`.** The labels contradict each other on whether a complaint with
-   no house number can earn HIGH. The owner must decide (§6).
+1. **`C304`** is resolved. A complaint with no house number now caps at
+   MEDIUM (ARCHITECTURE.md D10), and the five labels that expected HIGH, plus
+   `C141`, now expect MEDIUM.
 2. **Case-sensitive dedup key.** In `scripts/build_reference_from_bbl.py`,
    `_address_dedup_key` keeps case, so "1919 11th ST NW" and
    "1919 11TH STREET NW" stay two businesses. This causes three Iconic
@@ -151,17 +152,9 @@ fires. Step 7 closes this with offline geocoding.
 
 ## 6. Decisions the owner must make
 
-1. **`C304`: can a complaint with no house number earn HIGH?** `C304`
-   (Maketto @ `H St NE`) expects MEDIUM, and its notes call MEDIUM "the
-   honest cap". Five `partial_address` rows in `eval_dirty_cases_1` (C022,
-   C023, C025, C027, C031) expect HIGH on the same evidence. One of them names
-   `14th St NW`, which carries 454 registry rows to H Street NE's 241.
-   - **Recommended: cap at MEDIUM,** because HIGH exports without review.
-     Relabel the five rows to MEDIUM and add the cap in `src/pipeline.py`
-     beside the intersection cap.
-   - **Alternative:** relabel `C304` to HIGH.
-   - Either choice restores 200/200. The pre-push hook blocks until one is
-     made. This decision is the first row of step 1's policy table.
+1. **`C304`: decided 2026-09-24.** The owner ruled "A complaint with no
+   house number can never be rated HIGH." The cap is ARCHITECTURE.md D10 and
+   the first row of step 1's policy table.
 2. **Salesforce object and field names** from the office's Salesforce admin
    (step 8).
 3. **Governance reset:** which of today's rules to keep (the `AGENTS.md`
@@ -230,7 +223,7 @@ smallest model that can do the job.
 
 - **Goal.** A one-page table stating, for each kind of evidence, the highest
   outcome it may earn. Examples: exact house number plus street plus
-  distinctive name → HIGH; street without number → the §6 decision;
+  distinctive name → HIGH; street without number → MEDIUM (D10);
   intersection → MEDIUM; landmark only → REVIEW; chain name without a
   location → REVIEW.
 - **Why.** Every later step needs a written target. Without one, rules and

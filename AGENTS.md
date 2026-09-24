@@ -8,7 +8,7 @@ onto DC's business registry and, separately, onto housing properties.
 
 - `docs/09_24_26CompleteAssessment.md` is the current plan: what to build, in
   what order, with a brief for each step.
-- `ARCHITECTURE.md` holds the settled decisions (D1–D9).
+- `ARCHITECTURE.md` holds the settled decisions (D1–D10).
 - `EVAL.md` defines what "working" means and holds the scoreboard.
 - `eval/targets.json` holds every governed number. Nothing else quotes them.
 - `README.md` says how to run the tool.

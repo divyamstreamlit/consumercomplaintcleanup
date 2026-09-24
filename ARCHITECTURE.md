@@ -86,6 +86,14 @@ automatic match fills `final_*` without a human. A MEDIUM row that nobody
 reviewed exports as `pending` with blank finals; the proposal stays visible in
 the pipeline's own columns. Implemented 2026-09-24 in `src/review.py`.
 
+**D10. A complaint without a house number never earns HIGH.** The owner
+ruled on 2026-09-24: "A complaint with no house number can never be rated
+HIGH." Under D9, HIGH exports without review, and only a house number
+confirms which premises the consumer meant. A blank address counts as having
+no house number. `has_house_number` in `src/clean_addresses.py` decides, and
+`src/pipeline.py` caps such rows at MEDIUM in both the row-level and the
+clustered paths. EVAL row 100 records the cap and the six labels it moved.
+
 ## Registry sources
 
 Verified live on 2026-09-24.
@@ -168,18 +176,9 @@ the next piece of work.
 The work order now lives in `docs/09_24_26CompleteAssessment.md` §8, which
 supersedes this section. That document names the eight steps, their goals,
 current code state, deliverables, acceptance tests, and model recommendations.
-This file preserves the settled decisions (D1–D9); read the assessment for
+This file preserves the settled decisions (D1–D10); read the assessment for
 what is being built and in what sequence.
 
 ## Open: owner decisions
 
-1. **Can a complaint with no house number earn HIGH?** The labels disagree.
-   `C304` (Maketto, `H St NE`) expects MEDIUM, and its notes call that "the
-   honest cap". Five `partial_address` rows in `eval_dirty_cases_1` expect
-   HIGH on the same evidence. One of them names `14th St NW`, which carries
-   454 registry rows to H Street NE's 241 (street-line count). `C304` passed only while DC listed the business as
-   "MAKETTO, LLC.", which kept the name score below exact. A cap would make
-   `C304` pass and fail the other five; no cap leaves Tier A at 199 of 200.
-   The recommendation is the cap, because HIGH exports without review, but
-   it changes five labels and so is the owner's call.
-2. **Salesforce object and field names** from the office's admin (step 8).
+1. **Salesforce object and field names** from the office's admin (step 8).

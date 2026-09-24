@@ -34,6 +34,7 @@ import pandas as pd
 from src.aliases import expand_business_alias
 from src.clustering import cluster_records
 from src.clean_addresses import (
+    has_house_number,
     is_intersection_address,
     is_out_of_district,
     names_no_street,
@@ -407,6 +408,10 @@ def process_complaints(
         # already-MEDIUM/REVIEW/NO_MATCH row, so this can only correct
         # overconfidence, not introduce new ambiguity.
         if confidence == "HIGH" and is_intersection_address(row.entered_address):
+            confidence = "MEDIUM"
+
+        # Owner rule: no house number, no HIGH (see has_house_number).
+        if confidence == "HIGH" and not has_house_number(row.entered_address):
             confidence = "MEDIUM"
 
         # Safety net: the address names no street at all — a market or landmark
@@ -953,6 +958,11 @@ def process_complaints_clustered(
                 row_dict["suggested_entity_id"] = rep_res.get("entity_id")
                 row_dict["confidence"] = "REVIEW"
                 row_dict["resolution_notes"] = "subcluster_disagreement"
+
+            # A member inherits its representative's confidence, and the
+            # representative may have had the house number this member lacks.
+            if row_dict.get("confidence") == "HIGH" and not has_house_number(row_dict.get("entered_address")):
+                row_dict["confidence"] = "MEDIUM"
 
             if pd.isna(row_dict.get("entity_id")) or not row_dict.get("entity_id"):
                 if not row_dict.get("resolution_notes"):

@@ -484,11 +484,11 @@ def test_intersection_address_caps_exact_name_match_at_medium():
     assert result["confidence"] == "MEDIUM"
 
 
-def test_bare_street_without_house_number_still_resolves_high():
-    # Regression guard for the intersection cap: a plain bare-street address
-    # (no house number, but not an intersection description either) must
-    # keep resolving HIGH via the primary path — only a literal intersection
-    # shape should be capped.
+def test_bare_street_without_house_number_caps_at_medium():
+    # Inverted 2026-09-24. This test used to guard that a bare street stayed
+    # HIGH. The owner ruled "A complaint with no house number can never be
+    # rated HIGH.": HIGH exports without review, and only a house number
+    # confirms which premises the consumer meant. The entity still resolves.
     ref = pd.DataFrame(
         [
             {"entity_id": "B1", "registered_name": "Annie's Hardware",
@@ -501,7 +501,7 @@ def test_bare_street_without_house_number_still_resolves_high():
     )
     result = process_complaints(complaints, ref).iloc[0]
     assert result["entity_id"] == "B1"
-    assert result["confidence"] == "HIGH"
+    assert result["confidence"] == "MEDIUM"
 
 
 def test_corner_of_address_resolves_via_disambiguation():
@@ -819,6 +819,23 @@ def test_clustered_members_keep_their_own_identity_not_the_representatives(refer
     # All three still resolve to the same sub-cluster's representative entity.
     assert result["entity_id"].tolist() == ["E006", "E006", "E006"]
     assert (result["sub_cluster"] == result["sub_cluster"].iloc[0]).all()
+
+
+def test_clustered_member_without_house_number_is_never_high(reference_df):
+    """The clustered path obeys the owner's rule "A complaint with no house
+    number can never be rated HIGH." (2026-09-24). Both rows resolve to the
+    same entity; only the one with a house number may stay HIGH."""
+    complaints = pd.DataFrame(
+        [
+            {"complaint_id": "H1", "entered_business_name": "Starbucks Coffee",
+             "entered_address": "1801 Connecticut Ave NW"},
+            {"complaint_id": "H2", "entered_business_name": "Starbucks Coffee",
+             "entered_address": "Connecticut Ave NW"},
+        ]
+    )
+    result = process_complaints_clustered(complaints, reference_df)
+    assert result["entity_id"].tolist() == ["E006", "E006"]
+    assert result["confidence"].tolist() == ["HIGH", "MEDIUM"]
 
 
 def test_clustered_output_preserves_row_count_and_order(reference_df):
