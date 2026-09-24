@@ -165,3 +165,37 @@ def test_junk_floor_can_clear_a_row_an_earlier_stage_withheld():
     d = decide(resolved(), StubEvidence(challenger="E2"))
     assert d.fired == ("stronger_exact_challenger", "junk_floor")
     assert (d.suggested_entity_id, d.confidence) == (None, "NO_MATCH")
+
+
+# A unit the complainant entered is optional: kept when it reads cleanly and
+# the registry names none, otherwise the plain registry address stands.
+
+
+def _unit_evidence(entered, registry_line="1629 K St NW"):
+    reg = SimpleNamespace(address_line1=registry_line, city="Washington", state="DC", zip="20006")
+    ctx = SimpleNamespace(reference_by_id={"E1": reg})
+    return dec.Evidence(SimpleNamespace(entered_address=entered), "", [], ctx)
+
+
+@pytest.mark.parametrize("entered, expected", [
+    ("1629 K Street Northwest Suite 400", "1629 K ST NW, SUITE 400, WASHINGTON, DC 20006"),
+    ("1629 K St NW #201", "1629 K ST NW, # 201, WASHINGTON, DC 20006"),
+    # Unreadable unit tagging is ignored, never required.
+    ("Apt 719, K St NW", "1629 K ST NW, WASHINGTON, DC 20006"),
+    ("1629 K St NW", "1629 K ST NW, WASHINGTON, DC 20006"),
+    ("", "1629 K ST NW, WASHINGTON, DC 20006"),
+    (None, "1629 K ST NW, WASHINGTON, DC 20006"),
+    ("K St NW and 17th St", "1629 K ST NW, WASHINGTON, DC 20006"),
+])
+def test_registry_address_keeps_entered_unit_when_present(entered, expected):
+    assert _unit_evidence(entered).registry_address("E1") == expected
+
+
+def test_street_only_entry_keeps_its_unit():
+    ev = _unit_evidence("Apt 719, Wynton Place Ne", registry_line="1235 Wynton Pl NE")
+    assert ev.registry_address("E1") == "1235 WYNTON PL NE, APT 719, WASHINGTON, DC 20006"
+
+
+def test_registry_unit_wins_over_entered_unit():
+    got = _unit_evidence("1629 K St NW Suite 400", registry_line="1629 K St NW Suite 300").registry_address("E1")
+    assert "300" in got and "400" not in got

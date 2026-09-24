@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
 from src.clean_addresses import (
+    is_intersection_address,
     is_out_of_district,
     names_no_street,
     names_street_without_number,
@@ -97,8 +98,37 @@ class Evidence:
         return normalize_name(self.row.entered_business_name)
 
     def registry_address(self, entity_id):
+        """The registry's canonical address, keeping a unit the complainant
+        entered when the registry names none. A registry unit wins, because a
+        different entered unit is a suite_conflict the reviewer resolves."""
         r = self.ctx.reference_by_id[entity_id]
-        return standardize_address(parse_address(f"{r.address_line1}, {r.city}, {r.state} {r.zip}"))
+        parsed = parse_address(f"{r.address_line1}, {r.city}, {r.state} {r.zip}")
+        entered = self.entered_parsed
+        if (
+            isinstance(parsed, dict)
+            and not parsed.get("OccupancyIdentifier")
+            and entered.get("OccupancyIdentifier")
+        ):
+            parsed = dict(parsed)
+            parsed["OccupancyIdentifier"] = entered["OccupancyIdentifier"]
+            if entered.get("OccupancyType"):
+                parsed["OccupancyType"] = entered["OccupancyType"]
+        return standardize_address(parsed)
+
+    @functools.cached_property
+    def entered_parsed(self) -> dict:
+        address = self.row.entered_address
+        # An intersection's cross street is sometimes tagged as a unit.
+        if not isinstance(address, str) or not address.strip() or is_intersection_address(address):
+            return {}
+        parsed = parse_address(address)
+        if not isinstance(parsed, dict):
+            return {}
+        # A street-only entry ("Apt 719, Wynton Pl NE") fails the core-field
+        # check yet still tags its unit reliably when type and number agree.
+        if "error" in parsed and not (parsed.get("OccupancyType") and parsed.get("OccupancyIdentifier")):
+            return {}
+        return parsed
 
     def address_verdict(self, entity_id) -> str:
         return address_consistency_check(
@@ -198,7 +228,7 @@ def address_consistency(d: Decision, ev: Evidence) -> Decision:
     number or suite on the right street caps HIGH at MEDIUM, because the
     building still corroborates the name and a human only confirms the door.
     A consistent address is replaced by the registry's canonical one, which
-    corrects typos.
+    corrects typos and keeps any unit the complainant entered.
     """
     if d.entity_id is None:
         return d
