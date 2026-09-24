@@ -12,7 +12,7 @@
 
 **Authored:** 2026-08-26. **Verified against:** the working tree carrying the
 item 4b remainder (scoreboard row 27, not yet appended — see §5).
-**Supersedes the ordering in** `SEQUENCING_2026-08-24_remaining_fixes.md` **for
+**Supersedes the ordering in** `SEQUENCING_2026-08-24_remaining_fixes.md` (in this closed folder) **for
 the stress-set docket only**; that note's own queue (§4 below) is unchanged and
 is not superseded.
 
@@ -58,7 +58,7 @@ disagreement with no safe pipeline lever, as recorded in row 29.)*
 
 > **Corrected 2026-08-26, after measurement.** Two claims below were wrong and
 > are struck here rather than silently edited. See
-> `docs/tasks/HANDOFF_2026-08-26_item3_q3.md` §1–§2, which supersedes this
+> `HANDOFF_2026-08-26_item3_q3.md` §1–§2, which supersedes this
 > ranking's *reasoning* (the ranking itself still holds).
 
 ~~`src/pipeline.py`, the `if confidence == "NO_MATCH": confidence = "REVIEW"`

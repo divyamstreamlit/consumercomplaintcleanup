@@ -227,20 +227,13 @@ resolve a row the guardrails reject.
    business rather than as a dead end.
 
 This ordering keeps cost and error rates low and keeps a person accountable for
-the record. See `ROADMAP.md` for what the project is now and what is sequenced
-next, and `AUTOPSY_2026-07-26.md` for why it circled before that. Measured
-results for every change live in `EVAL.md`'s scoreboard.
+the record. Measured results for every change live in `EVAL.md`'s scoreboard.
 
-## Limitations & next steps
+## Work ahead
 
-- Reference list is only as current as the last registry download.
-- Franchises/subsidiaries (same brand, many locations) are disambiguated by
-  address when one is provided; entries without an address fall back to REVIEW.
-- At production scale, a probabilistic library like Splink would replace the
-  matching layer.
-- The review queue's "choose between locations" group can still offer a
-  candidate that shares an uncommon word with the complaint but is plainly a
-  different business. Rows there need a real read, not a reflex click.
+The next steps live in `docs/09_24_26CompleteAssessment.md` §8. It lists the
+eight planned steps, their dependencies, current code, deliverables, and
+acceptance tests.
 
 ## Maintainer
 

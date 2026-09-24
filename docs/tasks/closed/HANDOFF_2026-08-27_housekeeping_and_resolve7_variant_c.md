@@ -8,7 +8,7 @@
 
 ## Completed in this session
 
-- Corrected `docs/tasks/SEQUENCING_2026-08-26_after_4b.md`: P1 is closed by
+- Corrected `SEQUENCING_2026-08-26_after_4b.md`: P1 is closed by
   scoreboard row 31, stress agreement is 149/150, and `S149` is the sole known
   disagreement with no safe pipeline lever.
 - Reconciled the current unit-test baseline to **497 passed** in the modified
@@ -73,7 +73,7 @@ that protected file is written; no such append was made in this session.
 
 **Where the code shape is written (added 2026-08-27).** This note describes
 variant C in prose but does not carry its diff. The surviving specification is
-`docs/tasks/SEQUENCING_2026-08-24_remaining_fixes.md` **§3.4 "Brief variant C"**
+`SEQUENCING_2026-08-24_remaining_fixes.md` **§3.4 "Brief variant C"**
 (lines 195–257), which holds the four-line diff against the existing repair
 site, the argument for C over B′, and the instruction to keep
 `is_single_transposition` for L≥8 rather than delete it. Its companion §3.5

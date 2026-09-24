@@ -40,11 +40,11 @@ classification belongs to the compiler, not the repo. **Do not quote an
 |---|---|---|---|---|
 | 1 | `RECOMMENDATIONS.md`, entire document | deleted; autopsied at `ROADMAP.md:11-38` | read code, reasoned forward, never ran it (+ fabrication) | [stated] |
 | 2 | Docket item 3's promotion line | `HANDOFF_2026-08-24.md:305-339` | read code and reasoned forward; stale line refs | [stated] |
-| 3 | Item 3 restated in the sequencing doc | `SEQUENCING_2026-08-26_after_4b.md:46-58` | inherited from an earlier doc unchecked | [stated] |
+| 3 | Item 3 restated in the sequencing doc | `docs/tasks/closed/SEQUENCING_2026-08-26_after_4b.md:46-58` | inherited from an earlier doc unchecked | [stated] |
 | 4 | "Tier B may lean on it, measure first" | `STRESS_SET_DECISIONS.md:180` | inherited by two handoffs unchecked | [stated] |
 | 5 | RESOLVE-5's briefed discriminator | `ROADMAP.md:523-531` | measured on the wrong subpopulation | [stated] |
 | 6 | RESOLVE-6 ordinal-collision fix | `ROADMAP.md:560-604` | reasoning sound, population never checked | [stated] |
-| 7 | RESOLVE-7's "11,816 / 11,816" headline | `SEQUENCING_2026-08-24_remaining_fixes.md:115-126` | count never joined to a pipeline outcome | [stated] |
+| 7 | RESOLVE-7's "11,816 / 11,816" headline | `docs/tasks/closed/SEQUENCING_2026-08-24_remaining_fixes.md:115-126` | count never joined to a pipeline outcome | [stated] |
 | 8 | RESOLVE-8 corridor arithmetic | same file, `:260-292` | derived from a formula, never checked against data | [stated] |
 | 9 | `TASK_REFACTOR`'s premise→conclusion | same file, `:91` | generalised from a *label* ("OCR") not behaviour | [stated] |
 | 10 | Tier B three-valued merge policy | `EVAL.md:1445-1448` | arithmetic instead of joining to labels | [stated] |
@@ -69,7 +69,7 @@ classification belongs to the compiler, not the repo. **Do not quote an
 | 29 | `TASK_GOVERNANCE`'s own three numbers | `TASK_GOVERNANCE_purge_documentation_contradictions.md:10-30` | inherited pre-consolidation constants | [stated] |
 | 30 | Item 2's path-agreement acceptance signal | `EVAL.md:1199` ff | criterion assumed satisfied, never run | [stated] |
 | 31 | "Re-run the builder to revert" | `EVAL.md:620-632` | assumed a script's semantics from its name | [stated] |
-| 32 | **Item 4c's prescribed `doc_freq` floor** | `SEQUENCING_2026-08-26_after_4b.md` §2 | **named one arm of a disjunction as the cause** | [stated] |
+| 32 | **Item 4c's prescribed `doc_freq` floor** | `docs/tasks/closed/SEQUENCING_2026-08-26_after_4b.md` §2 | **named one arm of a disjunction as the cause** | [stated] |
 
 ---
 
@@ -81,7 +81,7 @@ classification belongs to the compiler, not the repo. **Do not quote an
 because the reverse-address fallback promotes them —
 `if confidence == "NO_MATCH": confidence = "REVIEW"`.
 
-**Refutation** (`HANDOFF_2026-08-26_item3_q3.md:24-29`): *"**That line fires on
+**Refutation** (`docs/tasks/closed/HANDOFF_2026-08-26_item3_q3.md:24-29`): *"**That line fires on
 0 of 486 corpus rows.** Ablated to `pass`, not one row moves."* The true holder
 is the Stage-5 junk floor's `not address_lead` conjunct.
 
@@ -150,7 +150,7 @@ kept as a deliberate conservative gate, not a demonstrated necessity."*
 
 ### A32 — one arm of a disjunction named as the cause *(2026-08-27, scoreboard row 29)*
 
-**Claim** (`SEQUENCING_2026-08-26_after_4b.md` §2): `S149` is held at `REVIEW`
+**Claim** (`docs/tasks/closed/SEQUENCING_2026-08-26_after_4b.md` §2): `S149` is held at `REVIEW`
 by `references_known_brand`'s signal 1, whose tokens are *"genuinely rare"*;
 therefore *"a floor **under** signal 1 … is the obvious shape."*
 
@@ -195,7 +195,7 @@ Included so a gate does not misdirect agents to "reason harder" about them.
 
 The pattern across all seven: **never silently rewrite.** State the date, state
 what superseded it, leave the original readable.
-`SEQUENCING_2026-08-26_after_4b.md:46` — *"struck here rather than silently
+`docs/tasks/closed/SEQUENCING_2026-08-26_after_4b.md:46` — *"struck here rather than silently
 edited"*; `:255` — keeping a stale table *"intact rather than half-rewritten"*
 is safer than a partial repair.
 
@@ -209,7 +209,7 @@ project already lost work the way the rule prevents.**"* Rule 4 —
 *"Per-row diff, not headline counts … **Totals have hidden a regression here
 before.**"* — is the direct structural answer to A7, A10 and A13.
 
-**The standing prior** (`SEQUENCING_2026-08-26_after_4b.md:199-204`):
+**The standing prior** (`docs/tasks/closed/SEQUENCING_2026-08-26_after_4b.md:199-204`):
 
 > *"corridor chains, Soft-TF-IDF and τ=0 all push the pipeline to resolve more
 > or veto more by tuning a score, and this project holds two closed negative
@@ -220,8 +220,8 @@ before.**"* — is the direct structural answer to A7, A10 and A13.
 
 **Population probes** — *"Every one of them needs its population probe joined to
 a pipeline outcome **before** it is briefed, not after"*
-(`SEQUENCING_2026-08-24_remaining_fixes.md:385`); *"gate on a population probe
-first"* (`SEQUENCING_2026-08-26_after_4b.md:225`).
+(`docs/tasks/closed/SEQUENCING_2026-08-24_remaining_fixes.md:385`); *"gate on a population probe
+first"* (`docs/tasks/closed/SEQUENCING_2026-08-26_after_4b.md:225`).
 
 **Constants** — `src/config.py:5-11`: *"Do not trust a document-frequency claim
 in this file that is not dated 2026-07-26 or later."* `src/config.py:136`:

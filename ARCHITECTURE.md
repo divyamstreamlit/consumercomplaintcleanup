@@ -165,35 +165,15 @@ the next piece of work.
 
 ## Next, in order
 
-1. **Case-blind dedup key, shipped with its mapping cleanup.** The builder's
-   address key keeps case, so `1919 11th ST NW` and `1919 11TH STREET NW`
-   stay two businesses; that split causes the three Iconic Plumbing failures
-   on live data. Upper-casing the key drops 47 more BBL rows as DSLBD
-   duplicates. Of those, 21 are source rows in the approved mapping, whose
-   reviewers had merged by hand what the key missed, and 6 appear in Tier B
-   labels. The fix must therefore retire those mapping rows and re-point
-   those labels in the same change; alone, it scores 192 of 200 because the
-   mapping loader fails closed.
-2. **Reviewer state in SQLite (D3, D9).** Key decisions on input fingerprint,
-   complaint ID, and snapshot ID, so a repeated filename or a changed snapshot
-   cannot silently reuse old decisions. A corrupt store must fail loudly, not
-   come back empty.
-3. **Automatic expired-lane leads (D8).**
-4. **Housing connectors** for BBL housing and OTR owners, reusing the snapshot
-   lifecycle; move `source_record_id` to `CUSTOMERNUMBER`.
-5. **JSON intake and result contract**, then a Salesforce sandbox client (D4).
-6. **Split `app.py`** into services and pages (D2), then the reviewer-facing
-   redesign, validated with the paralegal.
+The work order now lives in `docs/09_24_26CompleteAssessment.md` §8, which
+supersedes this section. That document names the eight steps, their goals,
+current code state, deliverables, acceptance tests, and model recommendations.
+This file preserves the settled decisions (D1–D9); read the assessment for
+what is being built and in what sequence.
 
 ## Open: owner decisions
 
-1. *Resolved 2026-09-24:* the owner authorised the ID crosswalk, and D6
-   shipped with it.
-2. *Resolved 2026-09-24 by D6:* the four approved-mapping rows no longer
-   vanish, because their licence numbers survive the relisting.
-3. **Salesforce object and field names** from the office's admin; see the
-   admin questions in the Salesforce walkthrough.
-4. **Can a complaint with no house number earn HIGH?** The labels disagree.
+1. **Can a complaint with no house number earn HIGH?** The labels disagree.
    `C304` (Maketto, `H St NE`) expects MEDIUM, and its notes call that "the
    honest cap". Five `partial_address` rows in `eval_dirty_cases_1` expect
    HIGH on the same evidence. One of them names `14th St NW`, which carries
@@ -202,3 +182,5 @@ the next piece of work.
    `C304` pass and fail the other five; no cap leaves Tier A at 199 of 200.
    The recommendation is the cap, because HIGH exports without review, but
    it changes five labels and so is the owner's call.
+2. **Salesforce object and field names** from the office's admin (step 8).
+3. **Governance reset:** which of today's rules to keep (AGENTS.md rewrite follows).

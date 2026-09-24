@@ -1,5 +1,7 @@
 # Roadmap — OAG Entity Cleaner
 
+> **Superseded plan (2026-09-24):** the work order now lives in docs/09_24_26CompleteAssessment.md §8; the content below is historical.
+
 Decided 2026-07-26. Supersedes the scope assumptions in `AUTOPSY_2026-07-26.md` §5,
 and with it the eight `HANDOFF_*.md` files. Those, and the rest of
 `docs/archive/`, were deleted from the working tree in 3c9dbb3 once they were

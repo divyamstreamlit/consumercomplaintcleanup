@@ -1,7 +1,7 @@
 # Documentation reset: working list
 
-Temporary. Delete this file once the pruning it describes is done. Git keeps
-every archived file's history, so "archive" can mean delete.
+**Status:** superseded 2026-09-24. See `docs/09_24_26CompleteAssessment.md` for
+the current work order. These notes are historical.
 
 The target core is `README.md`, `ARCHITECTURE.md`, `AGENTS.md`, `EVAL.md`,
 the two provenance files in `data/reference/`, and the per-CSV notes in

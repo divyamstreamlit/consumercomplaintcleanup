@@ -1,5 +1,7 @@
 # P1 — a glued unit number destroys the quadrant
 
+> **Superseded plan (2026-09-24):** the work order now lives in docs/09_24_26CompleteAssessment.md; next-step lists below are historical.
+
 **Date:** 2026-09-11
 **Scheduled:** Friday 12 September (day 2 of the presentation runway)
 **Parent:** `docs/tasks/PLAN_2026-09-11_presentation_runway.md` §3, item P1

@@ -1,5 +1,7 @@
 # The stress set — decisions, and where it stands
 
+> **Superseded plan (2026-09-24):** the work order now lives in docs/09_24_26CompleteAssessment.md; next-step lists below are historical.
+
 `data/synthetic/eval_stress_cases_v1_150.csv`, 150 out-of-distribution rows.
 This is the only document you need to understand the set. It replaces the
 adjudication packet, the reconciliation note, and the annotation round.
@@ -22,7 +24,7 @@ have to stop once it lands.
 ## 1. Where it stands
 
 > **Counts in this section are as of 2026-08-24 and have moved since** — later
-> sessions changed them (see `docs/tasks/SEQUENCING_2026-08-26_after_4b.md`'s
+> sessions changed them (see `docs/tasks/closed/SEQUENCING_2026-08-26_after_4b.md`'s
 > status correction). `EVAL.md` is the status authority. What stays current
 > below is the *diagnosis* of each disagreement class, not its row count.
 

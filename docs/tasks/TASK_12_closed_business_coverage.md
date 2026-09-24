@@ -1,5 +1,7 @@
 # TASK 12 — Coverage for businesses that have closed or let a licence lapse
 
+> **Superseded plan (2026-09-24):** the work order now lives in docs/09_24_26CompleteAssessment.md; next-step lists below are historical.
+
 Status: **scoped, not started.** Written 2026-09-17 after the expansion probe
 recorded in `EVAL.md` row 96.
 

@@ -223,7 +223,7 @@ The pytest baseline string is `488 passed`, in `.githooks/pre-push`, `AGENTS.md`
 
 Branch `resolve-1-exact-name-identity`. **Item 4b is committed as `83aa0dd`** (13 files,
 +846/-15), which carries the row-27 change, `EVAL.md` row 27, the `488 passed` baseline
-update, `docs/tasks/SEQUENCING_2026-08-26_after_4b.md`, and this file. Tracked tree is clean;
+update, `SEQUENCING_2026-08-26_after_4b.md`, and this file. Tracked tree is clean;
 `pytest` is green at 488.
 
 **There is no git remote and nothing has been pushed** — this is a local-only repository by

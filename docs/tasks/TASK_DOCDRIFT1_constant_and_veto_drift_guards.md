@@ -1,5 +1,7 @@
 # TASK DOCDRIFT-1 — bind two documented claims to a check that fails when they drift
 
+> **Superseded plan (2026-09-24):** the work order now lives in docs/09_24_26CompleteAssessment.md; next-step lists below are historical.
+
 **Date:** 2026-09-07
 **Status authority:** `EVAL.md`. This note was a brief, not a status record.
 

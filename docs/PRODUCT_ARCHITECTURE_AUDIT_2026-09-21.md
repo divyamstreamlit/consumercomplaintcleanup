@@ -1,5 +1,7 @@
 # OAG Consumer Complaint Entity Cleaner: product and architecture baseline
 
+> **Superseded plan (2026-09-24):** the work order now lives in docs/09_24_26CompleteAssessment.md; next-step lists below are historical.
+
 Audit date: 2026-09-21
 
 Original audit scope: read-only repository audit. The audit session modified no code, tests, data, documentation, configuration, Git state, or `EVAL.md`; installed no packages; and appended no scoreboard row. This revised baseline document was then added at the owner's request.

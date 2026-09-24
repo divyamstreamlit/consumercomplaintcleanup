@@ -1,5 +1,7 @@
 # TASK 11 — adopt the 2026-09-16 registry refresh
 
+> **Superseded plan (2026-09-24):** the work order now lives in docs/09_24_26CompleteAssessment.md; next-step lists below are historical.
+
 **Date:** 2026-09-16
 **Status:** adopted. Tier A is **200/200** against a frozen set that moved from
 201 rows to 200. Adoption first landed at 198/201; `C306` and `C314` were
