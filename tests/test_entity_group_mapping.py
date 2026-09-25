@@ -148,6 +148,20 @@ def test_keep_apart_is_recorded_but_never_merges(tmp_path, reference_df, recwarn
     assert len(recwarn) == 0
 
 
+@pytest.mark.parametrize("apart", [("E001", "E002"), ("E002", "E001")])
+def test_an_active_keep_apart_vetoes_a_merge_on_the_same_pair(tmp_path, reference_df, apart):
+    """A reviewer's keep_apart must win over a merge on the same pair, in either
+    order; the merge is skipped and named rather than silently applied."""
+    path = tmp_path / "contradiction.csv"
+    columns = MAPPING_COLUMNS + ["decision", "status", "reviewer"]
+    _write_csv(path, [
+        {**_row("E001", "E002"), "decision": "merge", "status": "active", "reviewer": "r"},
+        {**_row(*apart), "decision": "keep_apart", "status": "active", "reviewer": "r"},
+    ], columns=columns)
+    with pytest.warns(ApprovedMappingLoadWarning, match="contradicted by an active keep_apart"):
+        assert load_approved_mapping(str(path), reference_df) == {}
+
+
 def test_an_unknown_status_is_skipped_and_named(tmp_path, reference_df):
     path = tmp_path / "bad_status.csv"
     columns = MAPPING_COLUMNS + ["decision", "status", "reviewer"]

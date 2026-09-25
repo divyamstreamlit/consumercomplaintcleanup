@@ -12,9 +12,10 @@ changed.
 import time
 
 import pandas as pd
+import pytest
 
 from src.residential import RELATIONSHIP_COLUMNS
-from src.residential_sources import build_index, sources_version
+from src.residential_sources import MissingResidentialSourceWarning, build_index, sources_version
 
 
 def _relationship(**changes):
@@ -66,7 +67,9 @@ def test_sources_version_all_absent_reports_missing(tmp_path):
 
 def test_build_index_returns_none_when_all_paths_absent(tmp_path):
     paths = (str(tmp_path / "no_such_first.csv.gz"), str(tmp_path / "no_such_second.csv.gz"))
-    assert build_index(paths) is None
+    with pytest.warns(MissingResidentialSourceWarning) as caught:
+        assert build_index(paths) is None
+    assert len(caught) == 2
 
 
 def test_build_index_builds_from_a_single_present_path(tmp_path):
@@ -74,7 +77,8 @@ def test_build_index_builds_from_a_single_present_path(tmp_path):
     absent = tmp_path / "absent.csv.gz"
     _write_csv(present, [_relationship()])
 
-    index = build_index((str(present), str(absent)))
+    with pytest.warns(MissingResidentialSourceWarning, match="absent.csv.gz"):
+        index = build_index((str(present), str(absent)))
     assert index is not None
     assert index.property_count == 1
     assert index.relationship_count == 1

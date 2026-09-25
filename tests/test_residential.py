@@ -212,6 +212,23 @@ def test_party_roles_are_preserved_and_same_party_role_property_is_deduplicated(
     assert manager.registered_agent == owner.registered_agent
 
 
+def test_one_owner_of_two_condo_units_keeps_both_units():
+    """OTR keys a unit owner's party_id on name and mailing address alone, so two
+    units with one owner share it; each unit must still reach the reviewer.
+    A repeated record of the same unit still collapses."""
+    unit = dict(party_role="unit_owner", source="OTR")
+    index = _index(
+        _relationship(**unit, source_record_id="otr:0001 2001", premise_address="1000 14th St NW Unit 203"),
+        _relationship(**unit, source_record_id="otr:0001 2002", premise_address="1000 14th St NW Unit 302"),
+        _relationship(**unit, source_record_id="otr:0001 2002", premise_address="1000 14th St NW Unit 302"),
+    )
+
+    assert index.relationship_count == 2
+    assert sorted(c.source_record_id for c in index.lookup(address="1000 14th St NW")) == [
+        "otr:0001 2001", "otr:0001 2002",
+    ]
+
+
 def test_residential_routing_uses_declared_categories_then_existing_name_fallback():
     assert is_residential_complaint({"complaint_category": "Residential tenancy"})
     assert is_residential_complaint({"complaint_category": "Rent control"})

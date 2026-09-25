@@ -16,6 +16,7 @@ can import it without pulling in the reviewer UI stack.
 from __future__ import annotations
 
 import os
+import warnings
 from pathlib import Path
 
 import pandas as pd
@@ -28,8 +29,13 @@ from src.residential import ResidentialIndex
 # and the identical `mar:<MAR ID>` property_id key space (see
 # data/reference/RESIDENTIAL_SOURCE.md), so they concatenate cleanly and
 # ResidentialIndex's own (property_id, party_id, party_role) dedup handles
-# any overlap. The RentRegistry file may not exist on disk yet -- an absent
-# path is a normal state here, never an error.
+# any overlap. An absent path is not an error, but build_index warns about
+# it: a checkout that never ran a builder would otherwise lose that source's
+# candidates with nothing to say so.
+class MissingResidentialSourceWarning(UserWarning):
+    """A listed residential source file is absent, so its candidates are missing."""
+
+
 RESIDENTIAL_SOURCE_PATHS: tuple[str, ...] = (
     "data/reference/dc_residential_relationships.csv.gz",
     "data/reference/dc_rentregistry_relationships.csv.gz",
@@ -66,14 +72,20 @@ def sources_version(paths: tuple[str, ...] = RESIDENTIAL_SOURCE_PATHS) -> str:
 def build_index(paths: tuple[str, ...] = RESIDENTIAL_SOURCE_PATHS, geocoder=None) -> ResidentialIndex | None:
     """Load and concatenate every existing source, or return None if none exist.
 
-    An absent path is skipped silently -- both sources are independently
-    optional. Reading with dtype=str/keep_default_na=False matches
+    An absent path is skipped with a MissingResidentialSourceWarning naming
+    it -- each source is optional, but its absence must be visible. Reading with dtype=str/keep_default_na=False matches
     ResidentialIndex's own CSV loading so an empty cell reads as "" rather
     than NaN in either source.
     """
     frames = []
     for path in paths:
         if not os.path.exists(path):
+            warnings.warn(
+                f"Residential source {path!r} is missing; its relationships are not loaded. "
+                "Run its builder under scripts/ to restore them.",
+                MissingResidentialSourceWarning,
+                stacklevel=2,
+            )
             continue
         frame = pd.read_csv(Path(path), dtype=str, keep_default_na=False)
         frames.append(frame)

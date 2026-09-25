@@ -340,8 +340,8 @@ def _drop_unsafe_quadrantless_keys(
     A quadrant-less key with neither relationship stays searchable.
 
     MEASURED 2026-09-24 over the three residential sources (BBL licensees,
-    Rent Registry, OTR owners of record): 121,877 address keys go in and
-    121,725 come out. **152 keys are withheld** and no key is kept with a
+    Rent Registry, OTR owners of record): 121,882 address keys go in and
+    121,730 come out. **152 keys are withheld** and no key is kept with a
     reduced property set, because the stem test runs before the
     same-property test and absorbs every case the second would catch. 138 of
     the 152 name exactly one quadrant-bearing form, 8 name two and 2 name
@@ -353,7 +353,7 @@ def _drop_unsafe_quadrantless_keys(
     The withheld keys are the deliberate recall cost: the index has no
     evidence that can safely select those parties from an incomplete address.
     ``tests/test_residential.py::test_the_measured_suppression_figures_still_reproduce``
-    recomputes these key counts -- 121,877 in, 121,725 out, 152 withheld, 148
+    recomputes these key counts -- 121,882 in, 121,730 out, 152 withheld, 148
     nameable -- from a live index, so the next divergence fails a test
     instead of surviving as prose.
     """
@@ -547,7 +547,7 @@ class ResidentialIndex:
         # This is the only pass over the source.  Duplicate records describe
         # the same property-party-role relationship and are collapsed here;
         # rows sharing only a registered agent/address are never considered.
-        dedup: dict[tuple[str, str, str], _Relationship] = {}
+        dedup: dict[tuple[str, str, str, str], _Relationship] = {}
         for raw in frame.loc[:, RELATIONSHIP_COLUMNS].itertuples(index=False, name=None):
             values = {column: _text(value) for column, value in zip(RELATIONSHIP_COLUMNS, raw)}
             property_key = _id_key(values["property_id"])
@@ -557,12 +557,15 @@ class ResidentialIndex:
                 raise ValueError("property_id, party_id, and party_role must be non-empty")
 
             relationship = _Relationship(values=values, aliases=_parse_aliases(values["party_aliases"]))
-            key = (property_key, party_key, role_key)
+            # One owner of several condo units in a building holds each unit
+            # separately; the unit's own record keeps the second unit visible.
+            unit = _id_key(values["source_record_id"]) if role_key == "UNIT_OWNER" else ""
+            key = (property_key, party_key, role_key, unit)
             prior = dedup.get(key)
             if prior is None or self._prefer(relationship, prior):
                 dedup[key] = relationship
 
-        for (property_key, _party_key, _role_key), relationship in dedup.items():
+        for (property_key, *_rest), relationship in dedup.items():
             by_property.setdefault(property_key, []).append(relationship)
             values = relationship.values
             if values["mar_id"]:
@@ -637,10 +640,10 @@ class ResidentialIndex:
         act on -- is there a quadrant to add? -- and both empty-state messages
         in ``app.py`` branch on it.
 
-        MEASURED 2026-09-24 over the three residential sources: 116,574
+        MEASURED 2026-09-24 over the three residential sources: 116,579
         quadrant-less forms have at least one quadrant-bearing key here. 148
         of them were withheld by ``_drop_unsafe_quadrantless_keys`` and the
-        other 116,426 were never keys at all -- so the withheld map alone
+        other 116,431 were never keys at all -- so the withheld map alone
         would explain 0.13% of the empty results this method explains, which
         is why it is not the thing being consulted. The 4 other withheld keys
         share a stem with nothing and correctly get no suggestion. 5064 stems

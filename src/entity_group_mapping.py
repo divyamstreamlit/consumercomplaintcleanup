@@ -133,6 +133,17 @@ def validate_entries(table: pd.DataFrame, known_entity_ids) -> pd.DataFrame:
     result.loc[conflicted, "problem"] = (
         "source_entity_id " + result.loc[conflicted, "source_entity_id"] + " claimed by more than one active merge"
     )
+    # A live keep_apart on the same pair, in either order, vetoes the merge.
+    live_apart = result["problem"].eq("") & result["decision"].eq("keep_apart")
+    apart_pairs = {
+        frozenset((r.source_entity_id, r.canonical_entity_id))
+        for r in result.loc[live_apart].itertuples(index=False)
+    }
+    vetoed = live_merge & ~conflicted & pd.Series(
+        [frozenset((r.source_entity_id, r.canonical_entity_id)) in apart_pairs for r in result.itertuples(index=False)],
+        index=result.index,
+    )
+    result.loc[vetoed, "problem"] = "merge contradicted by an active keep_apart on the same pair"
     return result
 
 
