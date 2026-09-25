@@ -26,6 +26,8 @@ import pandas as pd
 sys.path.insert(0, ".")
 
 from scripts.build_residential_reference import _distinct_aliases, _stable_id, _text
+from src.mar_geocode import MarGeocoder, fill_property_ids
+from src.mar_geocode import load_current as load_mar_geocoder
 from src.residential import RELATIONSHIP_COLUMNS
 
 
@@ -193,7 +195,8 @@ def _role_records(row: pd.Series, row_number: int, retrieved_at: str) -> list[di
     return records
 
 
-def build_rentregistry_reference(input_path: str) -> tuple[pd.DataFrame, dict]:
+def build_rentregistry_reference(input_path: str,
+                                 geocoder: MarGeocoder | None = None) -> tuple[pd.DataFrame, dict]:
     """Build up to three responsible-party relationships per registration row."""
     registrations = pd.read_csv(input_path, dtype=str, keep_default_na=False, low_memory=False)
     missing = [column for column in REQUIRED_COLUMNS if column not in registrations.columns]
@@ -210,6 +213,9 @@ def build_rentregistry_reference(input_path: str) -> tuple[pd.DataFrame, dict]:
         records.extend(_role_records(row, row_number, retrieved_at))
 
     frame = pd.DataFrame(records, columns=RELATIONSHIP_COLUMNS).fillna("")
+    geocoded = {}
+    if geocoder is not None:
+        frame, geocoded = fill_property_ids(frame, geocoder)
     rows_before_dedup = len(frame)
     frame = frame.drop_duplicates(ignore_index=True)
     frame = frame.sort_values(
@@ -227,6 +233,7 @@ def build_rentregistry_reference(input_path: str) -> tuple[pd.DataFrame, dict]:
         "distinct_properties": frame["property_id"].nunique(),
         "distinct_parties": frame["party_id"].nunique(),
         "rows_written": len(frame),
+        **geocoded,
     }
     return frame, stats
 
@@ -237,9 +244,10 @@ def main() -> None:
     )
     parser.add_argument("--input", required=True, help="Path to the downloaded RentRegistry CSV")
     parser.add_argument("--output", default=DEFAULT_OUTPUT, help=f"Output CSV (default: {DEFAULT_OUTPUT})")
+    parser.add_argument("--no-mar", action="store_true", help="Skip filling missing MAR_IDs from the adopted MAR snapshot")
     args = parser.parse_args()
 
-    reference, stats = build_rentregistry_reference(args.input)
+    reference, stats = build_rentregistry_reference(args.input, None if args.no_mar else load_mar_geocoder())
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
     compression = (

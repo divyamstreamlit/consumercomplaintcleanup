@@ -116,8 +116,36 @@ support the September country suffix, and the storefront registry candidate was
 separately adopted on 2026-09-16 (Tier A 200/200 over a 200-row frozen set; see
 `SOURCE.md`). **That adoption covers the storefront registry only.** The
 residential relationship files have not been rebuilt against the September
-export: `dc_residential_relationships.csv.gz` and
-`dc_rentregistry_relationships.csv.gz` are both the 2026-09-01 build over
-July-derived source data, so any claim that this project's data is now uniformly
+export. `dc_residential_relationships.csv.gz` is built over the 2026-07-22 BBL
+snapshot and `dc_rentregistry_relationships.csv.gz` over the 2026-09-01 Rent
+Registry export, so any claim that this project's data is now uniformly
 September is wrong for this lane. Generated relationship files must stay local,
 gitignored, and uncommitted; only aggregate diagnostics are recorded here.
+
+## MAR locations and OTR owners of record
+
+Both builders fill a relationship's missing MAR_ID from an adopted snapshot of
+MAR Address Points (`data/raw/snapshots/mar/`). The fill is exact on house
+number, street, type and quadrant; the unit is dropped, so a unit address lands
+on its building. A source-published MAR_ID is never overwritten. MEASURED
+2026-09-24 against MAR snapshot `20260925T003552Z` (144,426 points): rows keyed
+on an address hash fall from 3,382 to 495 (BBL 2,903 → 385, Rent Registry 476 →
+110). The remainder are addresses MAR does not hold at that number, glued
+ranges such as `12011203 EUCLID ST NW`, and placeholder addresses such as `0 SE`.
+
+`dc_otr_owner_relationships.csv.gz` is a third source, built by
+`scripts/build_otr_owner_reference.py` from OTR's Integrated Tax System Public
+Extract (`Property_and_Land_WebMercator/MapServer/53`) and its CONDORELATE table
+(`/52`). Each housing tax lot yields one `owner` relationship, dated by its last
+sale. A condo unit is its own lot; CONDORELATE hangs it on the building's MAR
+point as a `unit_owner` that keeps the unit's own SSL, and a building lookup
+lists unit owners beneath the building-level parties. Only OTR use codes 001–029
+are kept, less 018 (condo parking); hotels, clubs and every commercial code are
+left out so that a storefront address finds no landlord. The build on
+2026-09-24 kept 173,956 of 221,592 lots: 120,023 owners and 53,933 unit owners.
+11,802 lots map to no single MAR point and stay keyed on their SSL.
+
+OTR's data dictionary (`/66`) describes SSL as square, suffix and lot. The
+extract stores it as 12 characters, square (4) + suffix padded to 4 + lot (4),
+as in `5729W   0801` and `5729    2083`. MAR and BBL use the same form, and every
+SSL here is kept in it unchanged.

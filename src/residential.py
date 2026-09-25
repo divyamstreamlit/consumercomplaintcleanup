@@ -15,6 +15,7 @@ remain reviewer-facing until it has a residential evaluation set.
 
 from __future__ import annotations
 
+import functools
 import json
 import math
 import re
@@ -38,6 +39,8 @@ from src.clean_names import name_tokens, names_residential_rental, normalize_nam
 # These are the contract for an assembled residential relationship export.  A
 # deliberately explicit schema avoids silently treating a one-off source field
 # as proof of ownership or common control.
+UNIT_OWNER_ROLE = "unit_owner"
+
 RELATIONSHIP_COLUMNS = (
     "property_id",
     "mar_id",
@@ -259,7 +262,14 @@ def property_address_keys(address: Any) -> tuple[str, ...]:
     104" may mean "100 and 104", and inventing 102 is the inference this lane
     exists to refuse.
     """
-    text = _text(address)
+    return _property_address_keys(_text(address))
+
+
+# Keys depend on the text alone, and an index build parses every stored
+# address -- 250k across the three sources -- so a rebuild in the same
+# process (the app's cache busting, the test suite) reuses the parses.
+@functools.lru_cache(maxsize=None)
+def _property_address_keys(text: str) -> tuple[str, ...]:
     base_key = property_address_key(text)
     if not base_key:
         return ()
@@ -329,31 +339,23 @@ def _drop_unsafe_quadrantless_keys(
 
     A quadrant-less key with neither relationship stays searchable.
 
-    MEASURED 2026-09-13 by instrumenting this function during a real index
-    build over the combined residential sources, rather than by replicating
-    its rule: 25,335 address keys go in and 25,302 come out. **33 keys are
-    withheld** and no key is kept with a reduced property set. Those 33 hold
-    40 properties between them, of which 14 keep another surviving address
-    key and **26 lose every address key** -- the deliberate recall cost, since
-    the index has no evidence that can safely select those parties from an
-    incomplete address. **32 of the 33 name exactly one quadrant-bearing
-    form** and none names two, so the guidance a reviewer gets can be specific
-    rather than hedged; the remaining key omits its street type as well as its
-    quadrant, so nothing shares its stem and the message falls back to the
-    general under-specified wording.
+    MEASURED 2026-09-24 over the three residential sources (BBL licensees,
+    Rent Registry, OTR owners of record): 121,877 address keys go in and
+    121,725 come out. **152 keys are withheld** and no key is kept with a
+    reduced property set, because the stem test runs before the
+    same-property test and absorbs every case the second would catch. 138 of
+    the 152 name exactly one quadrant-bearing form, 8 name two and 2 name
+    three, so the guidance a reviewer gets is usually specific. **148 of the
+    152 are nameable**; the other 4 (``1713 TRINIDAD``, ``4281 6TH`` and two
+    whose every property also carries a quadrant-bearing key) share a stem
+    with nothing and fall back to the general under-specified wording.
 
-    The 2026-09-12 figures previously recorded here (25 keys, 19 suppressed
-    pairs, 13 keys emptied) do not reproduce against these sources: the stem
-    test runs before the same-property test and absorbs the cases the second
-    one used to catch, which is why the kept-but-shrunk count is now 0.
+    The withheld keys are the deliberate recall cost: the index has no
+    evidence that can safely select those parties from an incomplete address.
     ``tests/test_residential.py::test_the_measured_suppression_figures_still_reproduce``
-    recomputes the key counts above -- 25,335 in, 25,302 out, 33 withheld, 32
-    nameable -- from a live index, so the next divergence there fails a test
-    instead of surviving as prose. The property-level figures in the paragraph
-    above (40 held, 14 still reachable, 26 losing every key) are not
-    recoverable from a built index and are not asserted; they were measured
-    once by instrumenting this function, and the 26 is the same figure row 73
-    recorded and an independent re-measurement confirmed.
+    recomputes these key counts -- 121,877 in, 121,725 out, 152 withheld, 148
+    nameable -- from a live index, so the next divergence fails a test
+    instead of surviving as prose.
     """
     quadrant_bearing_properties: set[str] = set()
     quadrant_bearing_stems: dict[str, set[str]] = {}
@@ -500,7 +502,10 @@ class ResidentialIndex:
     search over all owners and management companies.
     """
 
-    def __init__(self, source: pd.DataFrame | str | Path):
+    def __init__(self, source: pd.DataFrame | str | Path, geocoder: Any = None):
+        # An offline MAR geocoder (src/mar_geocode.py). When an address has no
+        # exact key here, its MAR point locates the property instead.
+        self.geocoder = geocoder
         if isinstance(source, pd.DataFrame):
             frame = source.copy(deep=False)
         else:
@@ -632,16 +637,15 @@ class ResidentialIndex:
         act on -- is there a quadrant to add? -- and both empty-state messages
         in ``app.py`` branch on it.
 
-        MEASURED 2026-09-13 over the combined residential sources: 24,857
-        quadrant-less forms have at least one quadrant-bearing key here. 32 of
-        them were withheld by ``_drop_unsafe_quadrantless_keys`` and the other
-        24,825 were never keys at all -- so the withheld map alone would have
-        explained 0.13% of the empty results this method explains, which is
-        why it is not the thing being consulted. The 33rd withheld key omits
-        its street type as well as its quadrant, shares a stem with nothing,
-        and correctly gets no suggestion. 297 stems carry more than one
-        quadrant, so a caller must handle a plural answer; ``1010
-        MASSACHUSETTS AVE`` resolves to both ``NE`` and ``NW``.
+        MEASURED 2026-09-24 over the three residential sources: 116,574
+        quadrant-less forms have at least one quadrant-bearing key here. 148
+        of them were withheld by ``_drop_unsafe_quadrantless_keys`` and the
+        other 116,426 were never keys at all -- so the withheld map alone
+        would explain 0.13% of the empty results this method explains, which
+        is why it is not the thing being consulted. The 4 other withheld keys
+        share a stem with nothing and correctly get no suggestion. 5064 stems
+        carry more than one quadrant, so a caller must handle a plural answer;
+        ``1010 MASSACHUSETTS AVE`` resolves to both ``NE`` and ``NW``.
 
         The forms returned are the shapes the source recognises, **not** a
         promise that any of them holds the complaint's property. A
@@ -690,6 +694,11 @@ class ResidentialIndex:
         as_of_date = _date_value(as_of_text)
 
         property_ids = self.property_ids(mar_id=mar_id, ssl=ssl, address=address)
+        if not property_ids and self.geocoder is not None and _text(address) \
+                and not _text(mar_id) and not _text(ssl):
+            point = self.geocoder.geocode(_text(address)).point
+            if point is not None:
+                property_ids = self.property_ids(mar_id=point.mar_id)
         if not property_ids:
             return []
 
@@ -760,9 +769,12 @@ class ResidentialIndex:
                         name_score=score,
                     )
                 )
+        # A condo building lists its building-level parties first and its unit
+        # owners beneath them, whatever the name scores.
         return sorted(
             candidates,
             key=lambda candidate: (
+                candidate.party_role == UNIT_OWNER_ROLE,
                 -(candidate.name_score if candidate.name_score is not None else -1),
                 candidate.party_name.upper(),
                 candidate.party_role.upper(),

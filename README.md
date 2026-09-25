@@ -117,6 +117,22 @@ crosswalks to DC corporate file numbers. The generated
 by Git and must be rebuilt from an approved source snapshot. See
 `data/reference/RESIDENTIAL_SOURCE.md` for the role and provenance limits.
 
+Addresses resolve to buildings offline, against a local snapshot of DC's
+Master Address Repository. Snapshot it, and OTR's owner-of-record extract,
+before building:
+
+```
+PYTHONPATH=. .venv/bin/python scripts/fetch_layer_snapshot.py mar
+PYTHONPATH=. .venv/bin/python scripts/fetch_layer_snapshot.py itspe
+PYTHONPATH=. .venv/bin/python scripts/fetch_layer_snapshot.py condorelate
+PYTHONPATH=. .venv/bin/python scripts/build_otr_owner_reference.py
+```
+
+Each fetch validates the layer and adopts it under `data/raw/snapshots/`. The
+residential builders then fill a missing MAR_ID from the adopted MAR snapshot
+(`--no-mar` skips this), and the app geocodes a complaint address that has no
+exact key.
+
 ## Running it
 
 ### The reviewer app (start here)

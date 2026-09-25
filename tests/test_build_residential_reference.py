@@ -54,6 +54,10 @@ def _write_csv(path: Path, rows):
 
 
 def test_filters_to_active_business_housing_licenses_and_parses_structured_premise(tmp_path):
+    """source_record_id is keyed on the licence number, not GLOBALID: DC GIS
+    remints GLOBALID on every publication, so a GLOBALID-keyed record could not
+    be traced across refreshes. Both surviving rows share CUST-1 here, so each
+    also carries a digest that tells them apart."""
     bbl = _write_csv(
         tmp_path / "bbl.csv",
         [
@@ -74,7 +78,9 @@ def test_filters_to_active_business_housing_licenses_and_parses_structured_premi
     assert first["city"] == "Washington"
     assert first["state"] == "DC"
     assert first["zip"] == "20001"
-    assert first["source_record_id"] == "{license-1}"
+    assert first["source_record_id"].startswith("bbl:CUST-1:")
+    assert "{license-1}" not in set(built["source_record_id"])
+    assert built["source_record_id"].is_unique
     assert stats["active_housing_license_rows"] == 2
 
 

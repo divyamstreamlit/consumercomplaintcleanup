@@ -146,7 +146,7 @@ class ArcGISClient:
         return int(payload["count"])
 
     def fetch_all(self, layer_url: str, *, object_id_field: str = "OBJECTID",
-                  where: str = "1=1", page_size: int = 2000,
+                  where: str = "1=1", page_size: int = 2000, out_fields: str = "*",
                   progress: Optional[Callable[[int], None]] = None) -> list[dict]:
         """Every record's attributes, keyset-paginated on the object-id field.
 
@@ -159,7 +159,7 @@ class ArcGISClient:
             clause = where if last_id is None else f"({where}) AND {object_id_field} > {last_id}"
             payload = self.get_json(f"{layer_url}/query", {
                 "where": clause,
-                "outFields": "*",
+                "outFields": out_fields,
                 "orderByFields": f"{object_id_field} ASC",
                 "resultRecordCount": page_size,
                 "returnGeometry": "false",
@@ -465,3 +465,116 @@ def fetch_bbl_candidate(client: ArcGISClient, root: str = DEFAULT_SNAPSHOT_ROOT,
     }
     snapshot_id = write_snapshot(root, "bbl", frame, manifest)
     return snapshot_id, read_manifest(root, "bbl", snapshot_id)
+
+
+# --------------------------------------------------------------------------
+# Any other layer: URL + expected fields + key
+# --------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class LayerSource:
+    """A DC GIS layer snapshotted the same way as the BBL feed."""
+
+    name: str
+    layer_url: str
+    expected_fields: tuple
+    key: str
+    agency: str
+    dataset: str
+    out_fields: tuple = ()  # empty: every field
+
+
+MAR_ADDRESS_POINTS = LayerSource(
+    name="mar",
+    layer_url="https://maps2.dcgis.dc.gov/dcgis/rest/services/DCGIS_DATA/Location_WebMercator/FeatureServer/0",
+    expected_fields=("OBJECTID", "MAR_ID", "ADDRESS", "ADDRESS_NUMBER", "ADDRESS_NUMBER_SUFFIX",
+                     "STREET_NAME", "STREET_TYPE", "QUADRANT", "ZIPCODE", "SSL", "HAS_CONDO", "STATUS"),
+    key="MAR_ID",
+    agency="DC Office of the Chief Technology Officer (Master Address Repository)",
+    dataset="Address Points",
+)
+
+_PROPERTY_AND_LAND = "https://maps2.dcgis.dc.gov/dcgis/rest/services/DCGIS_DATA/Property_and_Land_WebMercator/MapServer"
+
+# The owner of record per tax lot. A condo unit is its own lot (lot 2000 and
+# up in the building's square), so unit owners appear here one row per unit.
+OTR_ITSPE = LayerSource(
+    name="itspe",
+    layer_url=f"{_PROPERTY_AND_LAND}/53",
+    expected_fields=("OBJECTID", "SSL", "SQUARE", "SUFFIX", "LOT", "PREMISEADD", "UNITNUMBER",
+                     "OWNERNAME", "OWNNAME2", "CAREOFNAME", "ADDRESS1", "ADDRESS2", "CITYSTZIP",
+                     "SALEDATE", "DEEDDATE", "EXTRACTDAT", "USECODE"),
+    key="SSL",
+    agency="DC Office of Tax and Revenue",
+    dataset="Integrated Tax System Public Extract (ITSPE)",
+    out_fields=("OBJECTID", "SSL", "SQUARE", "SUFFIX", "LOT", "PREMISEADD", "UNITNUMBER",
+                "OWNERNAME", "OWNNAME2", "CAREOFNAME", "ADDRESS1", "ADDRESS2", "CITYSTZIP",
+                "SALEDATE", "DEEDDATE", "EXTRACTDAT", "USECODE"),
+)
+
+# Condo unit lot -> the building's MAR address point.
+OTR_CONDO_RELATE = LayerSource(
+    name="condorelate",
+    layer_url=f"{_PROPERTY_AND_LAND}/52",
+    expected_fields=("OBJECTID", "SSL", "REGIME", "REGIME_ID", "NAME", "UNITNUM", "MARUNITNUM", "MAR_ID"),
+    key="SSL",
+    agency="DC Office of Tax and Revenue",
+    dataset="CONDORELATE",
+)
+
+
+def validate_layer(frame: pd.DataFrame, source: LayerSource, *, expected_count: int,
+                   field_names: list[str]) -> dict:
+    """Blocking: missing expected fields, a count mismatch, an empty frame."""
+    blocking, warnings = [], []
+    missing = [f for f in source.expected_fields if f not in field_names]
+    if missing:
+        blocking.append(f"schema drift: missing fields {missing}")
+    if len(frame) != expected_count:
+        blocking.append(f"row count {len(frame)} != server count {expected_count}")
+    if frame.empty:
+        blocking.append("candidate is empty")
+    if source.key in frame:
+        blank = int(frame[source.key].isna().sum())
+        dupes = int(frame[source.key].dropna().duplicated().sum())
+        if blank:
+            warnings.append(f"{blank} rows without {source.key}")
+        if dupes:
+            warnings.append(f"{dupes} duplicate {source.key} values")
+    return {"passed": not blocking, "blocking": blocking, "warnings": warnings, "row_count": int(len(frame))}
+
+
+def fetch_layer_candidate(client: ArcGISClient, source: LayerSource, root: str = DEFAULT_SNAPSHOT_ROOT, *,
+                          progress: Optional[Callable[[int], None]] = None) -> tuple[str, dict]:
+    """Fetch a whole layer into a new candidate snapshot under `root/source.name`."""
+    info = client.layer_info(source.layer_url)
+    fields = info.get("fields") or []
+    if not fields:
+        raise SnapshotError("layer metadata has no fields")
+    field_names = [f["name"] for f in fields]
+    if source.out_fields:
+        fields = [f for f in fields if f["name"] in source.out_fields]
+    count_before = client.count(source.layer_url)
+    started = dt.datetime.now(dt.timezone.utc)
+    records = client.fetch_all(source.layer_url, object_id_field=info.get("objectIdField") or "OBJECTID",
+                               page_size=int(info.get("maxRecordCount") or 2000),
+                               out_fields=",".join(source.out_fields) or "*", progress=progress)
+    count_after = client.count(source.layer_url)
+    if count_after != count_before:
+        raise SnapshotError(f"layer changed during fetch ({count_before} -> {count_after}); retry later")
+    frame = records_to_frame(fields, records)
+    manifest = {
+        "agency": source.agency,
+        "dataset": source.dataset,
+        "endpoint": source.layer_url,
+        "query": {"where": "1=1", "outFields": "*", "pagination": "keyset on OBJECTID"},
+        "connector_version": CONNECTOR_VERSION,
+        "retrieval_started": started.isoformat(timespec="seconds"),
+        "retrieval_finished": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "requests_made": client.requests_made,
+        "server_count": count_before,
+        "layer_fields": field_names,
+        "validation": validate_layer(frame, source, expected_count=count_before, field_names=field_names),
+    }
+    snapshot_id = write_snapshot(root, source.name, frame, manifest)
+    return snapshot_id, read_manifest(root, source.name, snapshot_id)

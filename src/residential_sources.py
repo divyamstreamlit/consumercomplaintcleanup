@@ -20,6 +20,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from src.mar_geocode import load_current as load_mar_geocoder
+from src.registry_snapshot import DEFAULT_SNAPSHOT_ROOT, MAR_ADDRESS_POINTS, current_snapshot
 from src.residential import ResidentialIndex
 
 # BBL first, RentRegistry second. Both share the identical 22-column schema
@@ -31,6 +33,7 @@ from src.residential import ResidentialIndex
 RESIDENTIAL_SOURCE_PATHS: tuple[str, ...] = (
     "data/reference/dc_residential_relationships.csv.gz",
     "data/reference/dc_rentregistry_relationships.csv.gz",
+    "data/reference/dc_otr_owner_relationships.csv.gz",
 )
 
 
@@ -55,10 +58,12 @@ def sources_version(paths: tuple[str, ...] = RESIDENTIAL_SOURCE_PATHS) -> str:
         contributions.append(f"{path}={stat.st_size}:{stat.st_mtime_ns}")
     if not any_present:
         return "missing"
+    # The index also carries the MAR geocoder, so adopting a MAR snapshot invalidates it too.
+    contributions.append(f"mar={current_snapshot(DEFAULT_SNAPSHOT_ROOT, MAR_ADDRESS_POINTS.name)}")
     return "|".join(contributions)
 
 
-def build_index(paths: tuple[str, ...] = RESIDENTIAL_SOURCE_PATHS) -> ResidentialIndex | None:
+def build_index(paths: tuple[str, ...] = RESIDENTIAL_SOURCE_PATHS, geocoder=None) -> ResidentialIndex | None:
     """Load and concatenate every existing source, or return None if none exist.
 
     An absent path is skipped silently -- both sources are independently
@@ -77,4 +82,4 @@ def build_index(paths: tuple[str, ...] = RESIDENTIAL_SOURCE_PATHS) -> Residentia
         return None
 
     combined = frames[0] if len(frames) == 1 else pd.concat(frames, ignore_index=True)
-    return ResidentialIndex(combined)
+    return ResidentialIndex(combined, geocoder=geocoder if geocoder is not None else load_mar_geocoder())

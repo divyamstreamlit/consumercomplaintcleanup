@@ -9,6 +9,7 @@ data/reference/dc_businesses_proposed.csv
 data/reference/dc_residential_relationships.csv
 data/reference/dc_residential_relationships.csv.gz
 data/reference/dc_rentregistry_relationships.csv.gz
+data/reference/dc_otr_owner_relationships.csv.gz
 data/cache/
 .pytest_cache/
 .claude/settings.local.json

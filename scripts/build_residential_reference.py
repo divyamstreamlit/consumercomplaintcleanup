@@ -29,6 +29,8 @@ import pandas as pd
 sys.path.insert(0, ".")
 
 from src.clean_names import normalize_name
+from src.mar_geocode import MarGeocoder, fill_property_ids
+from src.mar_geocode import load_current as load_mar_geocoder
 from scripts.bbl_activity import active_business_lanes
 
 
@@ -184,13 +186,21 @@ def _registered_agent(row: pd.Series) -> str:
     return _first_nonempty(row.get("AGENTENTITY"), _full_name(row, "AGENT"))
 
 
-def _source_record_id(row: pd.Series, row_number: int) -> str:
-    return _first_nonempty(
-        row.get("GLOBALID"), row.get("CUSTOMERNUMBER"), row.get("OBJECTID"), f"row-{row_number}"
-    )
+def _source_record_id(row: pd.Series, row_number: int, repeated_licences: frozenset = frozenset()) -> str:
+    """The licence number, which survives republication; GLOBALID and OBJECTID
+    are reminted every time DC GIS republishes the layer. A licence listed more
+    than once is told apart by a digest of its premise and owner, the fields
+    its listings differ in."""
+    licence = _text(row.get("CUSTOMERNUMBER"))
+    if licence:
+        if licence in repeated_licences:
+            return _stable_id(f"bbl:{licence}", row.get("PREMISEADDRESS"), _full_name(row, "BUSINESSOWNER"))
+        return f"bbl:{licence}"
+    return _first_nonempty(row.get("GLOBALID"), row.get("OBJECTID"), f"row-{row_number}")
 
 
-def build_residential_reference(bbl_path: str, corporate_path: str | None = None) -> tuple[pd.DataFrame, dict]:
+def build_residential_reference(bbl_path: str, corporate_path: str | None = None,
+                                geocoder: MarGeocoder | None = None) -> tuple[pd.DataFrame, dict]:
     """Build one BBL licensee relationship per active residential license."""
     bbl = pd.read_csv(bbl_path, dtype=str, keep_default_na=False, low_memory=False)
     required = {
@@ -222,6 +232,8 @@ def build_residential_reference(bbl_path: str, corporate_path: str | None = None
 
     filtered = bbl[active_business_lanes(bbl).eq("housing")]
     corporate_matches = load_unique_corporate_matches(corporate_path)
+    licences = filtered["CUSTOMERNUMBER"].map(_text) if "CUSTOMERNUMBER" in filtered else pd.Series(dtype=str)
+    repeated_licences = frozenset(licences[licences.ne("") & licences.duplicated(keep=False)])
     records = []
     unparseable_addresses = 0
     missing_party_names = 0
@@ -279,7 +291,7 @@ def build_residential_reference(bbl_path: str, corporate_path: str | None = None
                 "control_group_id": "",
                 "corporate_file_number": corporate_file_number,
                 "source": SOURCE,
-                "source_record_id": _source_record_id(row, row_number),
+                "source_record_id": _source_record_id(row, row_number, repeated_licences),
                 "valid_from": _text(row.get("LICENSESTARTDATE")),
                 "valid_to": _text(row.get("LICENSEENDDATE")),
                 "retrieved_at": _text(row.get("DATAREFRESHEDON")),
@@ -291,6 +303,11 @@ def build_residential_reference(bbl_path: str, corporate_path: str | None = None
         )
 
     result = pd.DataFrame(records, columns=OUTPUT_COLUMNS).fillna("")
+    # Listings identical in licence, premise and owner are numbered in input
+    # order; being identical, their numbering carries no meaning to lose.
+    repeat = result.groupby("source_record_id").cumcount()
+    if (repeat > 0).any():
+        result.loc[repeat > 0, "source_record_id"] += ":" + (repeat[repeat > 0] + 1).astype(str)
     stats = {
         "unavailable_contact_fields": unavailable_contact_fields,
         "relationships_without_mailing_address": int(result["mailing_address"].eq("").sum()),
@@ -301,6 +318,9 @@ def build_residential_reference(bbl_path: str, corporate_path: str | None = None
         "relationships_written": len(result),
         "unique_exact_corporate_links": corporate_links,
     }
+    if geocoder is not None:
+        result, geocoded = fill_property_ids(result, geocoder)
+        stats.update(geocoded)
     return result, stats
 
 
@@ -309,9 +329,11 @@ def main() -> None:
     parser.add_argument("--input", required=True, help="Path to the downloaded DLCP BBL CSV")
     parser.add_argument("--corporate", help="Optional DC corporate-registration CSV for exact-name crosswalks")
     parser.add_argument("--output", default=DEFAULT_OUTPUT, help=f"Output CSV (default: {DEFAULT_OUTPUT})")
+    parser.add_argument("--no-mar", action="store_true", help="Skip filling missing MAR_IDs from the adopted MAR snapshot")
     args = parser.parse_args()
 
-    reference, stats = build_residential_reference(args.input, args.corporate)
+    geocoder = None if args.no_mar else load_mar_geocoder()
+    reference, stats = build_residential_reference(args.input, args.corporate, geocoder)
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
     compression = (
