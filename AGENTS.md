@@ -13,8 +13,11 @@ onto DC's business registry and, separately, onto housing properties.
 - `eval/targets.json` holds every governed number. Nothing else quotes them.
 - `README.md` says how to run the tool.
 
-This file replaces the older agreement and the project's copy of the owner's
-global rules. Where the two conflicted, this file wins inside this repo.
+Inside this repo, this file overrides two of the owner's global rules in
+`~/.claude/CLAUDE.md`: "Never modify data or secrets without asking" (for
+`data/` and `output/` only) and "Ask before installing packages". The
+section "Data, secrets and packages" below states what replaces them. Every
+other global rule still applies.
 
 ---
 
@@ -108,10 +111,12 @@ test results need no tag; they need their command output.
 ## Data, secrets and packages
 
 - `data/` and `output/` hold real client data. You may read and write them
-  when the task needs it; say what you changed.
+  when the task needs it; say what you changed. This overrides the global
+  ask-first rule for these two directories.
 - Never read or edit a `.env` file. If you need a value from one, ask.
 - You may install a package when the task needs it. Add it to
-  `requirements.txt` and name it in the commit message.
+  `requirements.txt` and name it in the commit message. This overrides the
+  global "Ask before installing packages" rule.
 
 ## Subagents
 
