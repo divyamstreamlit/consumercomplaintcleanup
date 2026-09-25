@@ -36,10 +36,17 @@ _spec = importlib.util.spec_from_file_location("_build_mapping", _SCRIPT)
 build_mapping = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(build_mapping)
 
-# Same street line, unit on one side only: 1227 Marion Barry Ave SE.
-HEP_IDS = ["Dbbc03abd9b7c", "BL410517000013"]
+# Same street line and zip, unit on one side only: Balaton Home Improvement /
+# Balaton Builders at 906 Euclid St NW, 20001, unit A on one side.
+#
+# REPOINTED 2026-09-24. This was the H.E.P. Construction pair at 1227 Marion
+# Barry Ave SE; the builder's case-folded address dedup absorbed
+# BL410517000013 into Dbbc03abd9b7c, so the pair no longer exists.
+HEP_IDS = ["D3488ef598b09", "BL410514000638"]
 # Two different street lines -- never admissible, flag or no flag.
-DIFFERENT_STREET_IDS = ["BL100225000009", "BL400317002483"]
+# D769044d7a40b (409 12th St SW, 20024) absorbed BL400317002483 on 2026-09-24;
+# same street line and zip, so the fixture's shape is unchanged.
+DIFFERENT_STREET_IDS = ["BL100225000009", "D769044d7a40b"]
 # Same street line, different zip column (20009 vs 20001): two records of the
 # Howard University Public Charter Middle School at 2565 Georgia Ave NW, whose
 # names differ only by case and a trailing "(THE)". The guard DOES compare
