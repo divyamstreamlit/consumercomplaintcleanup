@@ -66,6 +66,22 @@ from src.pipeline import (
 REGISTRY_PATH = "data/reference/dc_businesses.csv"
 
 
+@pytest.fixture(autouse=True, scope="session")
+def _isolated_decision_store(tmp_path_factory):
+    """Point the app's SQLite store at a temporary file, so no test writes the
+    real store under output/."""
+    import os
+
+    path = str(tmp_path_factory.mktemp("store") / "oag.sqlite")
+    previous = os.environ.get("OAG_STORE_PATH")
+    os.environ["OAG_STORE_PATH"] = path
+    yield path
+    if previous is None:
+        os.environ.pop("OAG_STORE_PATH", None)
+    else:
+        os.environ["OAG_STORE_PATH"] = previous
+
+
 @pytest.fixture(scope="session")
 def registry_df():
     """The real 18,048-row registry, read once per session.

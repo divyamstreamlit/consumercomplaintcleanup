@@ -43,6 +43,17 @@ history that per-batch JSON files cannot. It sits behind a small repository
 interface. *Reopen when* D2 reopens; the interface then moves to PostgreSQL or
 whatever IT hosts.
 
+The store is `src/store.py`, at `output/oag.sqlite` or `OAG_STORE_PATH`. Its
+callers use `src/service.py`: `intake`, `match`, `decide` and `export`. A
+batch is keyed on its input fingerprint and the registry snapshot, and its
+match result is stored, so an export after a restart reads what the tool
+proposed rather than re-running. Decisions are keyed on the dataset and the
+complaint, so they survive a pipeline re-run, and every write lands in an
+audit log. A store that cannot be trusted raises `StoreCorruptError` rather
+than opening empty. On first open the store imports the JSON decisions in
+`output/review_decisions/`; `scripts/import_review_state.py` reports the
+counts.
+
 **D4. Salesforce receives compact fields and an evidence reference.** A
 complaint record gets the resolution status, the resolved entity or property
 ID, and an evidence ID. Alternatives, source snapshots, and reviewer history

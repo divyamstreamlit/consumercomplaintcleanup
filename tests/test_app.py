@@ -172,6 +172,18 @@ def batch_app():
     return at
 
 
+def test_batch_review_records_the_batch_and_its_result_in_the_store(batch_app):
+    import os
+
+    from src.store import Store
+
+    batch_id = batch_app.session_state["batch_id"]
+    store = Store(os.environ["OAG_STORE_PATH"])
+    assert store.get_batch(batch_id)["dataset"] == "fixture"
+    assert store.complaint_count(batch_id) == 2
+    assert store.get_result(batch_id) is not None
+
+
 def test_review_row_shows_suggestion_name_in_separate_picker(batch_app):
     """Test 15: address-aware branches reach their dedicated REVIEW picker."""
     batch_app.session_state["cursor"] = 0

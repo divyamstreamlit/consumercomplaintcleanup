@@ -56,6 +56,7 @@ from src.expired_lane import (
 from src.residential_sources import RESIDENTIAL_SOURCE_PATHS
 from src.residential_sources import build_index as build_residential_index
 from src.residential_sources import sources_version as residential_sources_version
+from src.service import Service, open_service
 from src.review import (
     ACTION_ACCEPT,
     ACTION_CORRECT,
@@ -69,7 +70,6 @@ from src.review import (
     BUCKET_VERIFY,
     QUEUE_ORDER,
     Decision,
-    DecisionStore,
     ReviewContext,
     add_review_columns,
     apply_decisions,
@@ -94,7 +94,6 @@ CONTACT_REFERENCE_PATH = "data/reference/dc_businesses_contacts.csv"
 # Kept for back-compat/display; the sources actually loaded live in
 # src/residential_sources.RESIDENTIAL_SOURCE_PATHS.
 RESIDENTIAL_REFERENCE_PATH = RESIDENTIAL_SOURCE_PATHS[0]
-DECISIONS_DIR = "output/review_decisions"
 # Reviewer-taught nickname expansions. One file for the deployment, not one per
 # uploaded batch: a nickname a reviewer expanded while working last month's
 # complaints is the same nickname in this month's, and scoping it to the batch
@@ -372,6 +371,15 @@ def load_contact_reference():
     if not os.path.exists(CONTACT_REFERENCE_PATH):
         return pd.DataFrame(columns=["entity_id"])
     return pd.read_csv(CONTACT_REFERENCE_PATH, dtype=str).fillna("")
+
+
+@st.cache_resource
+def review_service() -> Service:
+    """The decision and evidence store (src/service.py), opened once per
+    process. The first open imports the JSON decisions in
+    output/review_decisions/; a corrupt store stops the app with an error
+    rather than opening empty."""
+    return open_service(load_reference(), REFERENCE_PATH)
 
 
 @st.cache_resource
@@ -1327,12 +1335,18 @@ def review_batch(reference_df, reviewer):
             "order unchanged, or give each row its own ID."
         )
 
-    store_path = os.path.join(DECISIONS_DIR, f"{os.path.splitext(source_name)[0]}.json")
-    if st.session_state.get("store_path") != store_path:
-        st.session_state.store = DecisionStore(store_path)
-        st.session_state.store_path = store_path
+    service = review_service()
+    batch_id = service.intake(read_uploaded_csv(payload, source_name), source_name)
+    # The match result is stored once per batch and alias state, not on every
+    # rerun: it is the evidence record of what the tool proposed.
+    result_version = (batch_id, alias_store.fingerprint())
+    if st.session_state.get("stored_result") != result_version:
+        service.match(batch_id, result_df)
+        st.session_state.stored_result = result_version
+    if st.session_state.get("batch_id") != batch_id:
+        st.session_state.batch_id = batch_id
         st.session_state.cursor = 0
-    store = st.session_state.store
+    store = service.decisions(batch_id)
 
     queue = queue_frame(result_df)
     metrics = queue_metrics(result_df)
