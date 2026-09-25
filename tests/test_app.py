@@ -842,3 +842,41 @@ def test_teach_this_nickname_writes_the_alias_the_reviewer_typed(tmp_path, monke
     stored = ReviewerAliasStore(str(alias_path))
     assert len(stored) == 1
     assert stored.get("Tatte Vaker").canonical
+
+
+# --------------------------------------------------------------------------
+# Expired-licence lane: the result belongs to the entry it was searched for
+# --------------------------------------------------------------------------
+
+
+def _single_lookup(at, name, address):
+    next(t for t in at.text_input if t.label == "Entered business name").set_value(name)
+    next(t for t in at.text_input if t.label == "Entered address").set_value(address)
+    next(b for b in at.button if b.label == "Resolve").click().run()
+    assert not at.exception, [str(e) for e in at.exception]
+
+
+def test_expired_result_never_carries_over_to_the_next_lookup():
+    """Step 4 (Gregory's Coffee demo): one input must give one answer.
+
+    The expired search result was held under one session key per panel, so
+    after a reviewer searched expired licences for one entry, the next entry
+    showed that stale result without being searched. The same input then
+    showed different answers depending on what was looked up before it.
+    """
+    if AppTest is None:
+        pytest.skip("streamlit.testing.v1.AppTest is not available")
+    at = AppTest.from_file("app.py", default_timeout=180)
+    at.run()
+    at.sidebar.radio[0].set_value("Look up one business")
+    at.run()
+
+    _single_lookup(at, "Gregory's Coffee", "443 7th st nw")
+    next(b for b in at.button if b.label == "Search expired licences").click().run()
+    assert any("expired licence, capped" in m.value for m in at.markdown), (
+        "precondition: the expired search returned a result for the first entry"
+    )
+
+    _single_lookup(at, "Zzqx Widgetry", "12 Nowhere Pl NE")
+    shown = [m.value for m in at.markdown if "expired licence" in m.value]
+    assert shown == [], shown

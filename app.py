@@ -1563,19 +1563,19 @@ def render_expired_lane(latest: dict, key: str = "single"):
     if expired_df is None:
         return
 
+    # The result is stored with the entry it was searched for and shown only
+    # for that entry, so a search never leaks onto the next lookup in the panel.
     state_key = f"expired_result_{key}"
+    entry = (latest.get("entered_business_name", ""), latest.get("entered_address", ""))
     st.markdown(
         '<div class="field-label">Expired licences</div>', unsafe_allow_html=True
     )
     if st.button("Search expired licences", key=f"expired-btn-{key}"):
         with st.spinner("Searching expired licences…"):
-            st.session_state[state_key] = search_expired(
-                latest.get("entered_business_name", ""),
-                latest.get("entered_address", ""),
-                expired_df,
-            )
+            st.session_state[state_key] = (entry, search_expired(*entry, expired_df))
 
-    found = st.session_state.get(state_key)
+    stored = st.session_state.get(state_key)
+    found = stored[1] if stored is not None and stored[0] == entry else None
     if found is None:
         st.caption(
             f"{len(expired_df):,} closed or lapsed licences from the same DC export. "
