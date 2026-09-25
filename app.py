@@ -826,6 +826,8 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
         # Housing relationships never enter the storefront candidate space.
         # A co-located shop cannot become the respondent to a tenant complaint.
         candidates = []
+    # The decision log records what the reviewer was shown (step 3 labels).
+    store.show(key, residential_candidates if residential_routed else candidates)
 
     evidence, rail = st.columns([2, 1], gap="large")
 

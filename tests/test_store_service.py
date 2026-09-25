@@ -154,3 +154,25 @@ def test_round_trip_holds_for_a_whole_label_file(tmp_path, registry_df, matcher)
     service.store.close()
     again = _service(path, registry_df, matcher).export(batch)
     assert again.to_csv(index=False) == first.to_csv(index=False)
+
+
+def test_a_version_1_store_migrates_in_place(tmp_path):
+    """Version 1 had no snapshot or candidates on audit rows; opening it adds
+    them and keeps every decision."""
+    import src.store as store_module
+
+    path = tmp_path / "v1.sqlite"
+    v1_schema = store_module._SCHEMA.replace(",\n    snapshot_id TEXT,\n    candidates  TEXT\n", "\n")
+    assert "candidates" not in v1_schema
+    conn = sqlite3.connect(path)
+    conn.executescript(v1_schema)
+    conn.execute("INSERT INTO meta VALUES ('schema_version', '1')")
+    conn.execute("INSERT INTO decisions (dataset, row_key, action, decided_at) VALUES ('m', 'K', 'accept', 't')")
+    conn.commit()
+    conn.close()
+
+    store = Store(str(path))
+    assert store.get_meta("schema_version") == store_module.SCHEMA_VERSION
+    assert store.get_decision("m", "K").action == "accept"
+    store.record_decision("m", Decision(row_key="K", action="discard"), candidates=[], snapshot_id="s")
+    assert store.audit("m")[-1]["snapshot_id"] == "s"

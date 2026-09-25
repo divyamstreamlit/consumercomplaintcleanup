@@ -24,7 +24,14 @@ from typing import Callable, Optional, Union
 
 import pandas as pd
 
-from src.review import Decision, add_review_columns, apply_decisions, duplicate_complaint_ids, row_key
+from src.review import (
+    Decision,
+    add_review_columns,
+    apply_decisions,
+    candidates_for_row,
+    duplicate_complaint_ids,
+    row_key,
+)
 from src.store import Store
 
 DEFAULT_STORE_PATH = "output/oag.sqlite"
@@ -64,6 +71,15 @@ def _default_matcher(reference_df: pd.DataFrame) -> Matcher:
     return match
 
 
+def _candidate_record(candidate) -> dict:
+    if isinstance(candidate, dict):
+        return {k: str(candidate.get(k, "")) for k in ("entity_id", "name", "source")}
+    if hasattr(candidate, "party_id"):
+        return {"entity_id": str(candidate.party_id), "name": str(getattr(candidate, "party_name", "")),
+                "source": "residential:" + str(getattr(candidate, "party_role", ""))}
+    return {"entity_id": str(candidate.entity_id), "name": str(candidate.name), "source": str(candidate.source)}
+
+
 def _row_keys(frame: pd.DataFrame) -> list[str]:
     """The row keys add_review_columns will give these rows."""
     repeated = set(duplicate_complaint_ids(frame)) if "complaint_id" in frame.columns else set()
@@ -85,19 +101,43 @@ def _frame_from_json(text: str) -> pd.DataFrame:
 class StoreDecisions:
     """One dataset's decisions, with the interface of review.DecisionStore, so
     apply_decisions, progress and the app's decision controls work on the
-    SQLite store unchanged."""
+    SQLite store unchanged.
 
-    def __init__(self, store: Store, dataset: str, batch_id: Optional[str] = None):
+    Each decision's audit row records the candidates the reviewer was shown.
+    The app reports them with show() as it renders the row; without that, the
+    candidates are recomputed from the stored match result by `candidates_for`.
+    """
+
+    def __init__(self, store: Store, dataset: str, batch_id: Optional[str] = None,
+                 snapshot_id: Optional[str] = None,
+                 candidates_for: Optional[Callable[[str], list]] = None):
         self.store = store
         self.dataset = dataset
         self.batch_id = batch_id
+        self.snapshot_id = snapshot_id
+        self.candidates_for = candidates_for
+        self._shown: dict[str, list] = {}
+
+    def show(self, key: str, candidates: list) -> None:
+        """Note the candidates on screen for row `key`: Candidate objects,
+        residential candidates, or dicts with an entity_id."""
+        self._shown[key] = [_candidate_record(c) for c in candidates]
+
+    def _candidates(self, key: str) -> Optional[list]:
+        if key in self._shown:
+            return self._shown[key]
+        if self.candidates_for is not None:
+            return [_candidate_record(c) for c in self.candidates_for(key)]
+        return None
 
     @property
     def decisions(self) -> dict[str, Decision]:
         return self.store.decisions(self.dataset)
 
     def record(self, decision: Decision) -> None:
-        self.store.record_decision(self.dataset, decision, self.batch_id)
+        self.store.record_decision(self.dataset, decision, self.batch_id,
+                                   candidates=self._candidates(decision.row_key),
+                                   snapshot_id=self.snapshot_id)
 
     def clear(self, key: str) -> None:
         self.store.clear_decision(self.dataset, key)
@@ -183,7 +223,18 @@ class Service:
         batch = self.store.get_batch(batch_id)
         if batch is None:
             raise KeyError(f"unknown batch {batch_id}")
-        return StoreDecisions(self.store, batch["dataset"], batch_id)
+        return StoreDecisions(self.store, batch["dataset"], batch_id, batch["snapshot_id"],
+                              candidates_for=lambda key: self._stored_candidates(batch_id, key))
+
+    def _stored_candidates(self, batch_id: str, key: str) -> list:
+        text = self.store.get_result(batch_id)
+        if text is None:
+            return []
+        result = _frame_from_json(text)
+        rows = result[result["row_key"] == key]
+        if rows.empty:
+            return []
+        return candidates_for_row(rows.iloc[0], self.reference_df)
 
     def decide(self, batch_id: str, decision: Decision) -> None:
         self.decisions(batch_id).record(decision)

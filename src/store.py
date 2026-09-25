@@ -27,7 +27,16 @@ from typing import Iterable, Optional
 
 from src.review import Decision
 
-SCHEMA_VERSION = "1"
+SCHEMA_VERSION = "2"
+
+# Each entry upgrades a store from the version before it. Version 2 added the
+# candidates shown and the snapshot to every audit row.
+_MIGRATIONS = {
+    "2": [
+        "ALTER TABLE audit_log ADD COLUMN snapshot_id TEXT",
+        "ALTER TABLE audit_log ADD COLUMN candidates TEXT",
+    ],
+}
 
 _SCHEMA = """
 CREATE TABLE meta (
@@ -81,7 +90,9 @@ CREATE TABLE audit_log (
     event     TEXT NOT NULL,
     before    TEXT,
     after     TEXT,
-    reviewer  TEXT NOT NULL DEFAULT ''
+    reviewer  TEXT NOT NULL DEFAULT '',
+    snapshot_id TEXT,
+    candidates  TEXT
 );
 """
 
@@ -131,8 +142,15 @@ class Store:
         if missing:
             raise StoreCorruptError(f"{self.path} is missing tables {sorted(missing)}")
         row = self.conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
-        if row is None or row[0] != SCHEMA_VERSION:
-            raise StoreCorruptError(f"{self.path} has schema {row[0] if row else None}, expected {SCHEMA_VERSION}")
+        version = row[0] if row else None
+        if version is None or not version.isdigit() or int(version) > int(SCHEMA_VERSION):
+            raise StoreCorruptError(f"{self.path} has schema {version}, expected {SCHEMA_VERSION}")
+        while version != SCHEMA_VERSION:
+            version = str(int(version) + 1)
+            with self.conn:
+                for statement in _MIGRATIONS[version]:
+                    self.conn.execute(statement)
+                self.conn.execute("UPDATE meta SET value=? WHERE key='schema_version'", (version,))
 
     def close(self) -> None:
         self.conn.close()
@@ -204,8 +222,11 @@ class Store:
         return self._decision(row) if row else None
 
     def record_decision(self, dataset: str, decision: Decision, batch_id: Optional[str] = None,
-                        event: str = "decide", replace: bool = True) -> bool:
-        """Write a decision and its audit row in one transaction. With
+                        event: str = "decide", replace: bool = True,
+                        candidates: Optional[list] = None, snapshot_id: Optional[str] = None) -> bool:
+        """Write a decision and its audit row in one transaction. The audit row
+        also keeps the candidates the reviewer was shown and the registry
+        snapshot, which make the decision usable as labelled data. With
         replace=False an existing decision is kept and nothing is written;
         the return value says whether a write happened."""
         before = self.get_decision(dataset, decision.row_key)
@@ -218,7 +239,8 @@ class Store:
                 f"INSERT OR REPLACE INTO decisions ({', '.join(columns)}) VALUES ({', '.join('?' * len(columns))})",
                 [dataset, batch_id] + ["" if values[n] is None else str(values[n]) for n in _DECISION_FIELDS],
             )
-            self._audit(dataset, decision.row_key, batch_id, event, before, decision, decision.reviewer)
+            self._audit(dataset, decision.row_key, batch_id, event, before, decision, decision.reviewer,
+                        candidates, snapshot_id)
         return True
 
     def clear_decision(self, dataset: str, row_key: str, reviewer: str = "") -> None:
@@ -229,14 +251,16 @@ class Store:
             self.conn.execute("DELETE FROM decisions WHERE dataset=? AND row_key=?", (dataset, row_key))
             self._audit(dataset, row_key, None, "clear", before, None, reviewer)
 
-    def _audit(self, dataset, row_key, batch_id, event, before, after, reviewer) -> None:
+    def _audit(self, dataset, row_key, batch_id, event, before, after, reviewer,
+               candidates=None, snapshot_id=None) -> None:
         self.conn.execute(
-            "INSERT INTO audit_log (at, dataset, row_key, batch_id, event, before, after, reviewer) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO audit_log (at, dataset, row_key, batch_id, event, before, after, reviewer, "
+            "snapshot_id, candidates) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (_now(), dataset, row_key, batch_id, event,
              json.dumps(asdict(before)) if before else None,
              json.dumps(asdict(after)) if after else None,
-             reviewer or ""),
+             reviewer or "", snapshot_id,
+             json.dumps(candidates) if candidates is not None else None),
         )
 
     def audit(self, dataset: Optional[str] = None) -> list[dict]:
