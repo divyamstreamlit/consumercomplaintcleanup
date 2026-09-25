@@ -1,22 +1,29 @@
-"""Read-only loader for the reviewer-approved entity-group mapping.
+"""Loader for the reviewer merge-control table.
 
-Loads `data/reference/approved_entity_group_mapping.csv` into a
+`data/reference/approved_entity_group_mapping.csv` holds one reviewed pair per
+row: a source entity and the canonical entity it stands in for, with the
+decision, the reason (`reviewer_notes`), the reviewer, the date
+(`approved_at_build`) and a status. It loads into a
 `source_entity_id -> MappingEntry(canonical_entity_id, group_id)` lookup for
 `disambiguate_by_address`'s address-tie tie-break (src/disambiguate.py).
 
-Fails closed, on purpose, and never partially: a missing file, an unparseable
-CSV, a missing/blank required column, a source_entity_id claimed by more than
-one row, or a canonical_entity_id absent from the supplied reference registry
-each produce an *empty*, unusable mapping plus exactly one warning explaining
-which check failed -- never a mapping with only the bad rows dropped. A
-mapping consumer (src/pipeline.py) that gets `{}` back behaves identically to
-one that never had a mapping at all, which is what keeps every row this
-module can't vouch for at its current REVIEW/NO_MATCH classification rather
-than resolving on unreviewed or stale data.
+    decision  merge       the pair is one business (the only decision the
+                          tie-break applies today)
+              keep_apart  the pair was reviewed and is two businesses
+    status    active                 applied
+              retired                kept for the record, never applied
+              needs_reconfirmation   not applied until a reviewer re-confirms
 
-An empty-but-well-formed file (header row, zero data rows -- no approved
-groups yet) is a valid, non-error state and returns `{}` without a warning:
-nothing here is broken, there simply isn't anything to apply yet.
+Each entry is validated on its own. An entry with a blank id, an unknown
+decision or status, an id absent from the loaded registry, or a source id
+claimed by more than one active merge is skipped and named in one warning;
+every other entry still applies. A registry refresh that removes one business
+therefore costs that business's entry, not the table.
+
+Only an unreadable table disables everything: a missing file, an unparseable
+CSV or a missing required column. A table without the decision, status or
+reviewer columns reads as active merges, which is what every entry was before
+those columns existed.
 """
 
 import os
@@ -34,11 +41,14 @@ REQUIRED_COLUMNS = (
     "standardized_address", "source_entity_ids", "registered_names",
     "grouping_evidence", "reviewer_notes", "approved_at_build",
 )
+CONTROL_COLUMNS = {"decision": "merge", "status": "active", "reviewer": ""}
+
+DECISIONS = frozenset({"merge", "keep_apart"})
+STATUSES = frozenset({"active", "retired", "needs_reconfirmation"})
 
 
 class ApprovedMappingLoadWarning(RuntimeWarning):
-    """Emitted exactly once per failed load, explaining why approved-group
-    tie resolution is disabled for this run."""
+    """Emitted once per load that disabled the table or skipped entries."""
 
 
 class MappingEntry:
@@ -75,74 +85,87 @@ def _disabled(message: str) -> dict:
     return {}
 
 
-def load_approved_mapping(path: str, reference_df) -> dict:
-    """Load `source_entity_id -> MappingEntry` from an approved entity-group
-    mapping CSV, validated against `reference_df`.
-
-    Returns `{}` (a mapping that resolves nothing) on any of the following,
-    each reported via exactly one `ApprovedMappingLoadWarning`:
-      - the file does not exist;
-      - the file cannot be parsed as CSV;
-      - a required column is missing;
-      - `source_entity_id` or `canonical_entity_id` is blank on any row;
-      - a `source_entity_id` appears on more than one row (an entity cannot
-        be a reviewed alias of two different canonical ids at once);
-      - a `canonical_entity_id` is absent from `reference_df["entity_id"]`
-        (the mapping is stale relative to whatever registry is actually
-        loaded for this run).
-
-    Never returns a partially-built mapping: every row present is used, or
-    none of them are.
-    """
+def read_table(path: str) -> pd.DataFrame:
+    """The table as strings, with control columns defaulted. Raises ValueError
+    when it cannot be read."""
     if not os.path.exists(path):
-        return _disabled(f"file not found at {path!r}.")
-
+        raise ValueError(f"file not found at {path!r}.")
     try:
-        mapping_df = pd.read_csv(path)
+        table = pd.read_csv(path, dtype=str, keep_default_na=False)
     except (pd.errors.ParserError, pd.errors.EmptyDataError, UnicodeDecodeError) as exc:
-        return _disabled(f"{path!r} could not be parsed as CSV ({exc}).")
+        raise ValueError(f"{path!r} could not be parsed as CSV ({exc}).") from exc
+    missing = [c for c in REQUIRED_COLUMNS if c not in table.columns]
+    if missing:
+        raise ValueError(f"{path!r} is missing required column(s) {missing}.")
+    for column, default in CONTROL_COLUMNS.items():
+        if column not in table.columns:
+            table[column] = default
+    for column in ("source_entity_id", "canonical_entity_id", "decision", "status"):
+        table[column] = table[column].str.strip()
+    return table
 
-    missing_columns = [c for c in REQUIRED_COLUMNS if c not in mapping_df.columns]
-    if missing_columns:
-        return _disabled(f"{path!r} is missing required column(s) {missing_columns}.")
 
-    if mapping_df.empty:
+def validate_entries(table: pd.DataFrame, known_entity_ids) -> pd.DataFrame:
+    """One `problem` per row: "" for an entry that applies, else why it does not."""
+    known = set(known_entity_ids)
+    problems = []
+    for row in table.itertuples(index=False):
+        if row.status not in STATUSES:
+            problems.append(f"unknown status {row.status!r}")
+        elif row.decision not in DECISIONS:
+            problems.append(f"unknown decision {row.decision!r}")
+        elif row.status != "active":
+            problems.append(row.status)
+        elif not row.source_entity_id:
+            problems.append("blank source_entity_id")
+        elif not row.canonical_entity_id:
+            problems.append("blank canonical_entity_id")
+        elif row.canonical_entity_id not in known:
+            problems.append(f"canonical_entity_id {row.canonical_entity_id} absent from the registry")
+        elif row.source_entity_id not in known:
+            problems.append(f"source_entity_id {row.source_entity_id} absent from the registry")
+        else:
+            problems.append("")
+    result = table.assign(problem=problems)
+    live_merge = result["problem"].eq("") & result["decision"].eq("merge")
+    claimed = result.loc[live_merge, "source_entity_id"]
+    conflicted = live_merge & result["source_entity_id"].isin(claimed[claimed.duplicated()])
+    result.loc[conflicted, "problem"] = (
+        "source_entity_id " + result.loc[conflicted, "source_entity_id"] + " claimed by more than one active merge"
+    )
+    return result
+
+
+def load_approved_mapping(path: str, reference_df) -> dict:
+    """Load `source_entity_id -> MappingEntry` for every applicable active merge.
+
+    Retired and needs-reconfirmation entries are skipped silently; every other
+    skipped entry is named in one `ApprovedMappingLoadWarning`.
+    """
+    try:
+        table = read_table(path)
+    except ValueError as exc:
+        return _disabled(str(exc))
+    if table.empty:
         return {}
 
-    if (
-        mapping_df["source_entity_id"].isna().any()
-        or (mapping_df["source_entity_id"].astype(str).str.strip() == "").any()
-    ):
-        return _disabled(f"{path!r} has a blank source_entity_id value.")
-
-    if (
-        mapping_df["canonical_entity_id"].isna().any()
-        or (mapping_df["canonical_entity_id"].astype(str).str.strip() == "").any()
-    ):
-        return _disabled(f"{path!r} has a blank canonical_entity_id value.")
-
-    duplicate_mask = mapping_df["source_entity_id"].duplicated(keep=False)
-    if duplicate_mask.any():
-        duplicates = sorted(mapping_df.loc[duplicate_mask, "source_entity_id"].unique())
-        return _disabled(
-            f"{path!r} has duplicate source_entity_id value(s) {duplicates} "
-            "(each source_entity_id must map to exactly one canonical id)."
+    checked = validate_entries(table, reference_df["entity_id"])
+    quiet = checked["status"].isin({"retired", "needs_reconfirmation"}) & checked["problem"].eq(checked["status"])
+    skipped = checked[checked["problem"].ne("") & ~quiet]
+    if len(skipped):
+        details = "; ".join(
+            f"{r.source_entity_id or '(blank)'}->{r.canonical_entity_id or '(blank)'}: {r.problem}"
+            for r in skipped.itertuples(index=False)
+        )
+        warnings.warn(
+            f"Approved entity-group mapping: skipped {len(skipped)} of {len(checked)} entries "
+            f"in {path!r} ({details}). Every other entry applies.",
+            ApprovedMappingLoadWarning,
+            stacklevel=2,
         )
 
-    known_entity_ids = set(reference_df["entity_id"])
-    stale_canonical_ids = sorted(
-        set(mapping_df["canonical_entity_id"]) - known_entity_ids
-    )
-    if stale_canonical_ids:
-        return _disabled(
-            f"{path!r} references canonical_entity_id(s) {stale_canonical_ids} "
-            "absent from the supplied reference registry -- the mapping is "
-            "stale relative to this run's registry."
-        )
-
+    applied = checked[checked["problem"].eq("") & checked["decision"].eq("merge")]
     return {
-        row.source_entity_id: MappingEntry(
-            canonical_entity_id=row.canonical_entity_id, group_id=row.group_id
-        )
-        for row in mapping_df.itertuples(index=False)
+        row.source_entity_id: MappingEntry(canonical_entity_id=row.canonical_entity_id, group_id=row.group_id)
+        for row in applied.itertuples(index=False)
     }

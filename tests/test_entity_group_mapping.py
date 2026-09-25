@@ -78,41 +78,83 @@ def test_missing_required_column_disables_and_warns(tmp_path, reference_df):
     assert mapping == {}
 
 
-def test_blank_source_id_disables_and_warns(tmp_path, reference_df):
+# The four tests below once asserted that one bad entry disabled the whole
+# table. The table is now validated per entry (Step 6): a bad entry is skipped
+# and named, and the good entry beside it still applies. A registry refresh
+# that removed one business switched every approved group off, which is what
+# cost the live feed its Iconic Plumbing rows.
+GOOD = _row("E002", "E002", "GRPOK")
+
+
+def test_blank_source_id_skips_only_that_entry(tmp_path, reference_df):
     path = tmp_path / "blank_source.csv"
-    rows = [_row("", "E002")]
-    _write_csv(path, rows)
+    _write_csv(path, [_row("", "E002"), GOOD])
     with pytest.warns(ApprovedMappingLoadWarning, match="blank source_entity_id"):
         mapping = load_approved_mapping(str(path), reference_df)
-    assert mapping == {}
+    assert mapping == {"E002": MappingEntry("E002", "GRPOK")}
 
 
-def test_blank_canonical_id_disables_and_warns(tmp_path, reference_df):
+def test_blank_canonical_id_skips_only_that_entry(tmp_path, reference_df):
     path = tmp_path / "blank_canonical.csv"
-    rows = [_row("E001", "")]
-    _write_csv(path, rows)
+    _write_csv(path, [_row("E001", ""), GOOD])
     with pytest.warns(ApprovedMappingLoadWarning, match="blank canonical_entity_id"):
         mapping = load_approved_mapping(str(path), reference_df)
-    assert mapping == {}
+    assert mapping == {"E002": MappingEntry("E002", "GRPOK")}
 
 
-def test_duplicate_source_mapping_disables_and_warns(tmp_path, reference_df):
+def test_duplicate_source_mapping_skips_every_conflicting_entry(tmp_path, reference_df):
     path = tmp_path / "duplicate_source.csv"
-    # E001 claimed by two different rows -- ambiguous which canonical id it is an alias of.
-    rows = [_row("E001", "E002", "GRP1"), _row("E001", "E001", "GRP2")]
-    _write_csv(path, rows)
-    with pytest.warns(ApprovedMappingLoadWarning, match="duplicate source_entity_id"):
+    # E001 claimed by two different rows -- ambiguous which canonical id it is
+    # an alias of, so neither claim applies.
+    _write_csv(path, [_row("E001", "E002", "GRP1"), _row("E001", "E001", "GRP2"), GOOD])
+    with pytest.warns(ApprovedMappingLoadWarning, match="claimed by more than one active merge"):
         mapping = load_approved_mapping(str(path), reference_df)
-    assert mapping == {}
+    assert mapping == {"E002": MappingEntry("E002", "GRPOK")}
 
 
-def test_canonical_id_absent_from_registry_disables_and_warns(tmp_path, reference_df):
+def test_canonical_id_absent_from_registry_skips_only_that_entry(tmp_path, reference_df):
     path = tmp_path / "stale_canonical.csv"
-    rows = [_row("E001", "E999")]  # E999 not in reference_df
-    _write_csv(path, rows)
-    with pytest.warns(ApprovedMappingLoadWarning, match="absent from the supplied reference registry"):
+    _write_csv(path, [_row("E001", "E999"), GOOD])  # E999 not in reference_df
+    with pytest.warns(ApprovedMappingLoadWarning, match="E999 absent from the registry"):
         mapping = load_approved_mapping(str(path), reference_df)
-    assert mapping == {}
+    assert mapping == {"E002": MappingEntry("E002", "GRPOK")}
+
+
+def test_source_id_absent_from_registry_skips_only_that_entry(tmp_path, reference_df):
+    path = tmp_path / "stale_source.csv"
+    _write_csv(path, [_row("E998", "E002"), GOOD])
+    with pytest.warns(ApprovedMappingLoadWarning, match="E998 absent from the registry"):
+        mapping = load_approved_mapping(str(path), reference_df)
+    assert mapping == {"E002": MappingEntry("E002", "GRPOK")}
+
+
+@pytest.mark.parametrize("status", ["retired", "needs_reconfirmation"])
+def test_an_inactive_entry_is_skipped_without_a_warning(tmp_path, reference_df, recwarn, status):
+    path = tmp_path / "inactive.csv"
+    columns = MAPPING_COLUMNS + ["decision", "status", "reviewer"]
+    rows = [{**_row("E001", "E002"), "decision": "merge", "status": status, "reviewer": "r"},
+            {**GOOD, "decision": "merge", "status": "active", "reviewer": "r"}]
+    _write_csv(path, rows, columns=columns)
+    assert load_approved_mapping(str(path), reference_df) == {"E002": MappingEntry("E002", "GRPOK")}
+    assert len(recwarn) == 0
+
+
+def test_keep_apart_is_recorded_but_never_merges(tmp_path, reference_df, recwarn):
+    path = tmp_path / "keep_apart.csv"
+    columns = MAPPING_COLUMNS + ["decision", "status", "reviewer"]
+    _write_csv(path, [{**_row("E001", "E002"), "decision": "keep_apart", "status": "active", "reviewer": "r"}],
+               columns=columns)
+    assert load_approved_mapping(str(path), reference_df) == {}
+    assert len(recwarn) == 0
+
+
+def test_an_unknown_status_is_skipped_and_named(tmp_path, reference_df):
+    path = tmp_path / "bad_status.csv"
+    columns = MAPPING_COLUMNS + ["decision", "status", "reviewer"]
+    _write_csv(path, [{**_row("E001", "E002"), "decision": "merge", "status": "maybe", "reviewer": "r"}],
+               columns=columns)
+    with pytest.warns(ApprovedMappingLoadWarning, match="unknown status 'maybe'"):
+        assert load_approved_mapping(str(path), reference_df) == {}
 
 
 def test_empty_but_well_formed_mapping_is_valid_no_warning(tmp_path, reference_df, recwarn):

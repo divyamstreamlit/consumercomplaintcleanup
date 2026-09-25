@@ -170,14 +170,13 @@ def _address_dedup_key(address_line1: str) -> str:
     dedup-match, while genuinely different addresses (different quadrant,
     different number) don't get incorrectly merged.
 
-    Known defect, deliberately not yet fixed: the key keeps case, so DC's
-    "1919 11th ST NW" and "1919 11TH STREET NW" never match and a BBL copy of
-    a DSLBD row can escape the near-duplicate check. MEASURED 2026-09-24:
-    upper-casing it drops 47 more BBL rows as DSLBD duplicates, but 21 of them
-    are source rows in approved_entity_group_mapping.csv (reviewers merged by
-    hand what this key missed), whose loader fails closed, and 6 are in the
-    Tier B cluster labels. Ship the fix together with retiring those mapping
-    rows and re-pointing those labels, never alone.
+    The key is upper-cased: DC publishes "1919 11th ST NW" and "1919 11TH
+    STREET NW" for one storefront, and a case-kept key let the BBL copy of a
+    DSLBD row escape the near-duplicate check. MEASURED 2026-09-24: this
+    drops 47 more BBL rows as DSLBD duplicates. 21 of them are source rows in
+    approved_entity_group_mapping.csv, where reviewers had merged by hand what
+    the case-kept key missed; the mapping loader skips such an entry on its
+    own rather than disabling the table (src/entity_group_mapping.py).
     """
     parsed = parse_address(address_line1)
     if "StreetName" not in parsed:
@@ -189,7 +188,30 @@ def _address_dedup_key(address_line1: str) -> str:
             abbreviate_street_type(parsed.get("StreetNamePostType", "")),
             abbreviate_directional(parsed.get("StreetNamePostDirectional", "")),
         ]
-    ).strip()
+    ).strip().upper()
+
+
+def print_merge_control_report(merged: pd.DataFrame) -> None:
+    """Validate the merge-control table against this build, entry by entry.
+
+    An active entry the build no longer supports is listed here so it is
+    re-pointed (scripts/repoint_merge_controls.py) before the build ships;
+    the loader would otherwise skip it at match time.
+    """
+    from src.entity_group_mapping import DEFAULT_MAPPING_PATH, read_table, validate_entries
+
+    try:
+        checked = validate_entries(read_table(DEFAULT_MAPPING_PATH), merged["entity_id"])
+    except ValueError as exc:
+        print(f"\nMerge-control table unreadable: {exc}")
+        return
+    active = checked[checked["status"].eq("active")]
+    failing = active[active["problem"].ne("")]
+    print(f"\nMerge-control table: {len(active)} active entries, {len(failing)} unsupported by this build")
+    for row in failing.itertuples(index=False):
+        print(f"  {row.source_entity_id} -> {row.canonical_entity_id}: {row.problem}")
+    if len(failing):
+        print("  Re-point them: scripts/repoint_merge_controls.py --old-reference <current> --new-reference <this build>")
 
 
 def parse_premise_address(raw: str):
@@ -376,6 +398,7 @@ def main():
         print(f"  {key}: {value}")
 
     print_collision_diagnostic(merged)
+    print_merge_control_report(merged)
 
     out_path = args.output or (REFERENCE_PATH if args.write else PROPOSED_PATH)
     merged.to_csv(out_path, index=False)
