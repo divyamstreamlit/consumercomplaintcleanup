@@ -1,0 +1,40 @@
+{
+  "tier_a": {
+    "rules": {
+      "complaints": 200,
+      "correct": 200,
+      "wrong_merge": 0,
+      "missed": 0,
+      "auto_resolved": 124
+    },
+    "fs": {
+      "complaints": 200,
+      "correct": 63,
+      "wrong_merge": 0,
+      "missed": 118,
+      "auto_resolved": 6
+    }
+  },
+  "decisions": {
+    "rules": {
+      "complaints": 15,
+      "correct": 2,
+      "wrong_merge": 1,
+      "missed": 12,
+      "auto_resolved": 3
+    },
+    "fs": {
+      "complaints": 15,
+      "correct": 0,
+      "wrong_merge": 0,
+      "missed": 15,
+      "auto_resolved": 0
+    },
+    "fs_top_is_reviewer_choice": 4
+  },
+  "disagreements": 137,
+  "disagreements_rules_right": 137,
+  "disagreements_fs_right": 0,
+  "t_high": 0.999999909046142,
+  "t_low": 0.48480165698149935
+}

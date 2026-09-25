@@ -1,0 +1,138 @@
+complaint_id,entered_business_name,entered_address,expected_entity_id,truth_outcome,rules_outcome,rules_id,fs_outcome,fs_id,fs_p,rules_right,fs_right
+eval_dirty_cases_1.csv:C001,CVS on 14th street,3100 14th NW,BL400316901054,RESOLVE,RESOLVE,BL400316901054,REVIEW,BL64000860,0.7869708725477639,True,False
+eval_dirty_cases_1.csv:C002,CVS Connecticut Ave,5013 Conn Ave NW,BL70100309,RESOLVE,RESOLVE,BL70100309,NO_MATCH,BL70104773,0.21514597373454938,True,False
+eval_dirty_cases_1.csv:C003,CVS by Eastern Market,661 Penn Ave SE,BL70101483,RESOLVE,RESOLVE,BL70101483,NO_MATCH,BL70101483,0.219132289167915,True,False
+eval_dirty_cases_1.csv:C004,Walgreens downtown,1325 14th St NW,BL400325809893,RESOLVE,RESOLVE,BL400325809893,REVIEW,BL400318000255,0.49370830693972134,True,False
+eval_dirty_cases_1.csv:C005,Walgreens 7th Street,801 7th Street NW,BL930813000023,RESOLVE,RESOLVE,BL930813000023,REVIEW,BL930813000023,0.9991831894577708,True,False
+eval_dirty_cases_1.csv:C006,Starbucks Dupont,1501 Connecticut NW,BL39304069,RESOLVE,RESOLVE,BL39304069,REVIEW,BL39304069,0.9921244735867157,True,False
+eval_dirty_cases_1.csv:C007,Starbucks at the train station,50 Mass Ave NE,,REVIEW,REVIEW,,NO_MATCH,BL70100470,0.4743558204627726,True,False
+eval_dirty_cases_1.csv:C008,Starbucks on H Street,1000 H St NW,BL931323000111,RESOLVE,RESOLVE,BL931323000111,REVIEW,BL931323000111,0.9955708143044024,True,False
+eval_dirty_cases_1.csv:C009,Whole Foods P Street,1400 block of P St NW,,REVIEW,REVIEW,,NO_MATCH,BL39701676,0.1567382005518428,True,False
+eval_dirty_cases_1.csv:C010,Whole Foods on I street,2200 I St NW,BL931311003514,RESOLVE,RESOLVE,BL931311003514,REVIEW,BL931311003514,0.9257497575913719,True,False
+eval_dirty_cases_1.csv:C011,Safeway Corcoran,Corcoran St NW & 17th,BL930817000028,RESOLVE,RESOLVE,BL930817000028,REVIEW,BL930817000028,0.9176211574650345,True,False
+eval_dirty_cases_1.csv:C012,Trader Joes West End,1101 25th NW,BL930817000011,RESOLVE,RESOLVE,BL930817000011,REVIEW,BL930817000011,0.994855719624193,True,False
+eval_dirty_cases_1.csv:C013,Target on 14th,3100 14th St,BL400322000085,RESOLVE,RESOLVE,BL400322000085,REVIEW,BL64000860,0.49721073181206954,True,False
+eval_dirty_cases_1.csv:C015,AH Jordan Plumbing Suite 208A,1818 New York Ave NE #208A,Dd2d45159b864,RESOLVE,RESOLVE,Dd2d45159b864,REVIEW,Dd2d45159b864,0.9999983069889183,True,False
+eval_dirty_cases_1.csv:C016,Iconic Plumbing,1919 11th St,Dab405741b05e,RESOLVE,RESOLVE,Dab405741b05e,REVIEW,Dab405741b05e,0.9999981629465559,True,False
+eval_dirty_cases_1.csv:C017,District Electrical Services,1100 New Jersey Ave,Dde16f172c9a7,RESOLVE,RESOLVE,Dde16f172c9a7,REVIEW,Dde16f172c9a7,0.9999582765850322,True,False
+eval_dirty_cases_1.csv:C018,Clean Team Janitorial Service,700 12th St,Dd18b3e2edc9e,RESOLVE,RESOLVE,Dd18b3e2edc9e,REVIEW,Dd18b3e2edc9e,0.9999619232380333,True,False
+eval_dirty_cases_1.csv:C019,ACSI Enterprises,1025 Conn Ave NW,D90647731cf8c,RESOLVE,RESOLVE,D90647731cf8c,REVIEW,D90647731cf8c,0.9961284613567549,True,False
+eval_dirty_cases_1.csv:C020,Baked by Yael,3000 Connecticut Ave NW,D60f5255c26b9,RESOLVE,RESOLVE,D60f5255c26b9,REVIEW,D60f5255c26b9,0.9999988721973511,True,False
+eval_dirty_cases_1.csv:C021,MetroBike Van Ness,Veazey St NW,Dc95f5a3876df,RESOLVE,RESOLVE,Dc95f5a3876df,REVIEW,Dc95f5a3876df,0.9975675970049367,True,False
+eval_dirty_cases_1.csv:C022,Zion Kitchen and Trading,Montana Ave NE,D16bfb9f0bbd6,RESOLVE,RESOLVE,D16bfb9f0bbd6,REVIEW,D16bfb9f0bbd6,0.9995184786956139,True,False
+eval_dirty_cases_1.csv:C023,Annie's Hardware,8th St NE,Da326d631a670,RESOLVE,RESOLVE,Da326d631a670,REVIEW,Da326d631a670,0.9994963858458916,True,False
+eval_dirty_cases_1.csv:C025,BIGMO Fitness,14th St NW,D411e137da566,RESOLVE,RESOLVE,D411e137da566,REVIEW,D411e137da566,0.9998335287136197,True,False
+eval_dirty_cases_1.csv:C026,Ballinger Cleaning,Bowen Rd SE,D390adb8799cb,RESOLVE,RESOLVE,D390adb8799cb,REVIEW,D390adb8799cb,0.9999766412618711,True,False
+eval_dirty_cases_1.csv:C027,Black Tie Security,4th St NW,Df3ecd100ee70,RESOLVE,RESOLVE,Df3ecd100ee70,REVIEW,Df3ecd100ee70,0.9999557857551955,True,False
+eval_dirty_cases_1.csv:C029,Atlantic Electric,10th St NE,D08c9c3664aed,RESOLVE,RESOLVE,D08c9c3664aed,REVIEW,D08c9c3664aed,0.999020805003001,True,False
+eval_dirty_cases_1.csv:C031,Crypto Barber,N St NW,BL400321808192,RESOLVE,RESOLVE,BL400321808192,REVIEW,Dce25abc949c8,0.6649821860671173,True,False
+eval_dirty_cases_1.csv:C032,bestudio,Fulton St NW,Da11ea87d251a,RESOLVE,RESOLVE,Da11ea87d251a,REVIEW,Da11ea87d251a,0.9999954978444701,True,False
+eval_dirty_cases_1.csv:C033,District Flora,56th St NE,D8f739d0a0598,RESOLVE,RESOLVE,D8f739d0a0598,REVIEW,D8f739d0a0598,0.9992388756259837,True,False
+eval_dirty_cases_1.csv:C035,Americas Auto,1200 Florida Ave NE,D16124ca3cf9c,RESOLVE,RESOLVE,D16124ca3cf9c,REVIEW,D16124ca3cf9c,0.9999933109229667,True,False
+eval_dirty_cases_1.csv:C036,the CVS on Connecticut,5013 Connecticut Ave NW,BL70100309,RESOLVE,RESOLVE,BL70100309,NO_MATCH,BL931326000179,0.3260724605968826,True,False
+eval_dirty_cases_1.csv:C037,CVS near Eastern Market,661 Pennsylvania Ave SE,BL70101483,RESOLVE,RESOLVE,BL70101483,NO_MATCH,BL70101483,0.219132289167915,True,False
+eval_dirty_cases_1.csv:C038,Starbucks on Connecticut,1501 Connecticut Ave NW,BL39304069,RESOLVE,RESOLVE,BL39304069,REVIEW,BL931326000179,0.48480165698149935,True,False
+eval_dirty_cases_1.csv:C039,Whole Foods downtown,either P St or I St,,REVIEW,REVIEW,,NO_MATCH,BL39701676,0.12449356486290644,True,False
+eval_dirty_cases_1.csv:C040,Walgreens on the west side,Wisconsin or 14th NW,,REVIEW,REVIEW,,NO_MATCH,BL400315001342,0.38274791749421244,True,False
+eval_dirty_cases_1.csv:C041,some grocery store,DC,,NO_MATCH,NO_MATCH,,REVIEW,BL930818000016,0.6475780235414536,True,False
+eval_dirty_cases_1.csv:C045,Starbux,,,REVIEW,REVIEW,,NO_MATCH,BL930519000129,0.17739533801801882,True,False
+eval_dirty_cases_2.csv:C101,the CVS across from the metro,near 3100 14th St NW,BL400316901054,RESOLVE,RESOLVE,BL400316901054,REVIEW,BL400316901054,0.5279713096552082,True,False
+eval_dirty_cases_2.csv:C103,the CVS by Eastern Market,Pennsylvania Ave SE near 7th,,REVIEW,REVIEW,,NO_MATCH,BL400322809990,0.26081085443355023,True,False
+eval_dirty_cases_2.csv:C104,that Walgreens off 14th,1325 14th St NW,BL400325809893,RESOLVE,RESOLVE,BL400325809893,REVIEW,BL400325809893,0.9573629850479258,True,False
+eval_dirty_cases_2.csv:C105,the Starbucks near GWU,1000 H St NW,BL931323000111,RESOLVE,RESOLVE,BL931323000111,REVIEW,BL931323000111,0.9988080663776207,True,False
+eval_dirty_cases_2.csv:C106,"love this cvs pharmacy, always clean",3100 14th St NW,BL400316901054,RESOLVE,RESOLVE,BL400316901054,REVIEW,BL400316901054,0.9960010780246044,True,False
+eval_dirty_cases_2.csv:C107,my go-to cvs on conn ave,5013 Connecticut Ave NW,BL70100309,RESOLVE,RESOLVE,BL70100309,REVIEW,BL70100309,0.49853632674070286,True,False
+eval_dirty_cases_2.csv:C108,grabbed coffee at the starbucks on mass ave,50 Massachusetts Ave NE,BL930525000031,RESOLVE,RESOLVE,BL930525000031,REVIEW,BL930525000031,0.9986259438076233,True,False
+eval_dirty_cases_2.csv:C109,the joe's on 25th is always packed,1101 25th St NW,BL930817000011,RESOLVE,RESOLVE,BL930817000011,REVIEW,BL930817000011,0.9999892545879078,True,False
+eval_dirty_cases_2.csv:C110,that bakery place on Connecticut,3000 Connecticut Ave NW,,REVIEW,REVIEW,,NO_MATCH,BL931326000179,0.33127305004630464,True,False
+eval_dirty_cases_2.csv:C111,CVS Pharamcy,3100 14th St NW,BL400316901054,RESOLVE,RESOLVE,BL400316901054,REVIEW,BL400316901054,0.9960010780246044,True,False
+eval_dirty_cases_2.csv:C112,Wallgreens,1325 14th St NW,BL400325809893,RESOLVE,RESOLVE,BL400325809893,REVIEW,BL400325809893,0.9126304198024846,True,False
+eval_dirty_cases_2.csv:C113,Starbcuks Coffee,1801 Connecticut Ave NW,BL39304069,RESOLVE,RESOLVE,BL39304069,NO_MATCH,BL39400683,0.44848012298663004,True,False
+eval_dirty_cases_2.csv:C114,Whole Foodz Market,1440 P St NW,BL40006396,RESOLVE,RESOLVE,BL40006396,REVIEW,BL40006396,0.9980589813730297,True,False
+eval_dirty_cases_2.csv:C115,Trader Joes,1101 25th St NW,BL930817000011,RESOLVE,RESOLVE,BL930817000011,REVIEW,BL930817000011,0.9998422979795037,True,False
+eval_dirty_cases_2.csv:C116,Targett,3100 14th St NW,BL400322000085,RESOLVE,RESOLVE,BL400322000085,NO_MATCH,BL70109195,0.08327974640530106,True,False
+eval_dirty_cases_2.csv:C118,AcqiuCore Consulting LLC,451 15th St NE,D69e7c4e47683,RESOLVE,RESOLVE,D69e7c4e47683,REVIEW,D69e7c4e47683,0.9993025741772447,True,False
+eval_dirty_cases_2.csv:C119,Iconci Plumbing LLC,1919 11th St NW,Dab405741b05e,RESOLVE,RESOLVE,Dab405741b05e,REVIEW,Dab405741b05e,0.9999919715665042,True,False
+eval_dirty_cases_2.csv:C124,Home Depot 901 Rhode Island NW,901 Rhode Island Ave NW,,REVIEW,REVIEW,,NO_MATCH,BL410517000372,0.46274718757397076,True,False
+eval_dirty_cases_2.csv:C125,AH Jordan Plumbing,1818 New York Ave NE,Dd2d45159b864,RESOLVE,RESOLVE,Dd2d45159b864,REVIEW,Dd2d45159b864,0.9999879146041124,True,False
+eval_dirty_cases_2.csv:C126,Iconic Plumbing LLC,1919 11th Street,Dab405741b05e,RESOLVE,RESOLVE,Dab405741b05e,REVIEW,Dab405741b05e,0.9999883236241375,True,False
+eval_dirty_cases_2.csv:C127,District Electrical Services Inc,New Jersey Ave SE near 11th,Dde16f172c9a7,RESOLVE,RESOLVE,Dde16f172c9a7,REVIEW,Dde16f172c9a7,0.9228571311427296,True,False
+eval_dirty_cases_2.csv:C128,Clean Team Janitorial Service,700 12th Street Northwest,Dd18b3e2edc9e,RESOLVE,RESOLVE,Dd18b3e2edc9e,REVIEW,Dd18b3e2edc9e,0.9999852552387194,True,False
+eval_dirty_cases_2.csv:C129,Precision Truck Repair Inc,1075 Kenilworth Ave NE #201,D1de04b83b78a,RESOLVE,RESOLVE,D1de04b83b78a,REVIEW,D1de04b83b78a,0.999974621031951,True,False
+eval_dirty_cases_2.csv:C130,"Baked by Yael, LLC",3000 Connecticut Avenue NW (near Woodley Park),D60f5255c26b9,RESOLVE,RESOLVE,D60f5255c26b9,REVIEW,D60f5255c26b9,0.9999972784871595,True,False
+eval_dirty_cases_2.csv:C131,CVS on Connecticut,5013 Connecticut Ave NW,BL70100309,RESOLVE,RESOLVE,BL70100309,REVIEW,BL931326000179,0.5078671685300186,True,False
+eval_dirty_cases_2.csv:C132,Walgreens downtown,14th Wisconsin NW,,REVIEW,REVIEW,,NO_MATCH,BL400315001342,0.19983098912342426,True,False
+eval_dirty_cases_2.csv:C134,Whole Foods near GW,P St NW or I St NW,,REVIEW,REVIEW,,NO_MATCH,BL39701676,0.12453454212027595,True,False
+eval_dirty_cases_2.csv:C135,some cvs in dc,DC,,REVIEW,REVIEW,,NO_MATCH,BL70101635,0.04820204514241401,True,False
+eval_dirty_cases_2.csv:C137,<div>Starbucks Coffee</div>,<span>1501 Connecticut Ave NW</span>,BL39304069,RESOLVE,RESOLVE,BL39304069,REVIEW,BL39304069,0.992460726222232,True,False
+eval_dirty_cases_2.csv:C138,ร้านกาแฟ Starbucks,1801 Connecticut Ave NW,BL39304069,RESOLVE,RESOLVE,BL39304069,REVIEW,BL39400683,0.774312151254797,True,False
+eval_dirty_cases_2.csv:C139,CVS Pharmacy blah blah blah long rant about parking and lines and staff and everything else,3100 14th St NW,BL400316901054,RESOLVE,RESOLVE,BL400316901054,REVIEW,BL400316901054,0.9960010780246044,True,False
+eval_dirty_cases_2.csv:C140,BIGMO gym maybe? idk,near 14th St NW,D411e137da566,RESOLVE,RESOLVE,D411e137da566,REVIEW,D411e137da566,0.9914633043767149,True,False
+eval_dirty_cases_2.csv:C141,Crypto barber dude,N St NW by 6th St,BL400321808192,RESOLVE,RESOLVE,BL400321808192,REVIEW,BL400321808192,0.5411402321699149,True,False
+eval_dirty_cases_2.csv:C142,that studio up on Fulton,Fulton St NW near reservoir,,REVIEW,REVIEW,,NO_MATCH,D659082d00da0,0.35167720444011896,True,False
+eval_dirty_cases_2.csv:C143,EL Studio yelp fave,Naylor Ct NW,,REVIEW,REVIEW,,NO_MATCH,D659082d00da0,0.3592355512173946,True,False
+eval_dirty_cases_2.csv:C144,auto parts place over in ivy city,Florida Ave NE near 12th,D16124ca3cf9c,RESOLVE,RESOLVE,D16124ca3cf9c,REVIEW,BL420826000006,0.9732712965442066,True,False
+eval_dirty_cases_3.csv:C303,the pizza spot Pupatella,301 Mass Ave NE,BL931324000180,RESOLVE,RESOLVE,BL931324000180,REVIEW,BL931324000180,0.9999964530482954,True,False
+eval_dirty_cases_3.csv:C304,Maketto,H St NE,BL930322000018,RESOLVE,RESOLVE,BL930322000018,REVIEW,BL930322000018,0.9999950237477868,True,False
+eval_dirty_cases_3.csv:C308,Compass Coffee,13th St NW,,REVIEW,REVIEW,,NO_MATCH,BL930516000115,0.11751573390818412,True,False
+eval_dirty_cases_3.csv:C313,Cafe Riggs,F St NW,,REVIEW,REVIEW,,NO_MATCH,BL930520000019,0.26045702953553723,True,False
+eval_dirty_cases_3.csv:C317,Trader Joe's,701 Monroe St or 1914 14th St NW,,REVIEW,REVIEW,,NO_MATCH,BL930814000016,0.1428438841212882,True,False
+eval_dirty_cases_3.csv:C318,Trader Joes,,,REVIEW,REVIEW,,NO_MATCH,BL930825000026,0.14282641029129367,True,False
+eval_dirty_cases_3.csv:C319,Trader Joe's,5335 Wisconsin Ave NW,BL930826000006,RESOLVE,RESOLVE,BL930826000006,REVIEW,BL930826000006,0.997092594241735,True,False
+eval_dirty_cases_3.csv:C321,Starbcuks,1501 Connecticut Ave NW,BL39304069,RESOLVE,RESOLVE,BL39304069,REVIEW,BL39304069,0.6780157671495923,True,False
+adversarial_cases_codex_3_address_alternates.csv:C601,Pupatella Pizza,301 Massachusets Ave NE,BL931324000180,RESOLVE,RESOLVE,BL931324000180,REVIEW,BL931324000180,0.9999914407484178,True,False
+adversarial_cases_codex_3_address_alternates.csv:C602,Pupatella Pizza,301 Mass Ave NE,BL931324000180,RESOLVE,RESOLVE,BL931324000180,REVIEW,BL931324000180,0.9999998171492696,True,False
+adversarial_cases_codex_3_address_alternates.csv:C603,Pupatella Pizza,310 Massachusetts Ave NE,BL931324000180,RESOLVE,RESOLVE,BL931324000180,REVIEW,BL931324000180,0.9999537026839961,True,False
+adversarial_cases_codex_3_address_alternates.csv:C608,Maketto,1531 H St NE,BL930322000018,RESOLVE,RESOLVE,BL930322000018,REVIEW,BL930322000018,0.9999950630061685,True,False
+adversarial_cases_codex_3_address_alternates.csv:C610,Maketto,H and 14th NE,BL930322000018,RESOLVE,RESOLVE,BL930322000018,REVIEW,BL930322000018,0.9998454979509951,True,False
+adversarial_cases_codex_3_address_alternates.csv:C611,Georgetown Cupcake,330I M St NW,BL930122000007,RESOLVE,RESOLVE,BL930122000007,REVIEW,BL930122000007,0.9999985695374386,True,False
+adversarial_cases_codex_3_address_alternates.csv:C612,Georgetown Cupcake,3310 M St NW,BL930122000007,RESOLVE,RESOLVE,BL930122000007,REVIEW,BL930122000007,0.9994812340706306,True,False
+adversarial_cases_codex_3_address_alternates.csv:C615,Georgetown Cupcake,corner of M and 33rd NW,BL930122000007,RESOLVE,RESOLVE,BL930122000007,REVIEW,BL930122000007,0.9957816313159736,True,False
+adversarial_cases_codex_3_address_alternates.csv:C616,Compass Coffee,65O F St NW,BL930516000115,RESOLVE,RESOLVE,BL930516000115,REVIEW,BL930516000115,0.9996915651249576,True,False
+adversarial_cases_codex_3_address_alternates.csv:C617,Compass Coffee,605 F St NW,BL930516000115,RESOLVE,RESOLVE,BL930516000115,REVIEW,BL930516000115,0.899322457842831,True,False
+adversarial_cases_codex_3_address_alternates.csv:C620,Compass Coffee,F between 6th and 7th NW,BL930516000115,RESOLVE,RESOLVE,BL930516000115,REVIEW,BL930516000115,0.5225737107396021,True,False
+adversarial_cases_codex_3_address_alternates.csv:C621,Cafe Berlin,322 Massachusets Ave NE,BL931313000125,RESOLVE,RESOLVE,BL931313000125,REVIEW,BL931313000125,0.9999880515099759,True,False
+adversarial_cases_codex_3_address_alternates.csv:C622,Cafe Berlin,322 Massachusetts Avenue Northeast,BL931313000125,RESOLVE,RESOLVE,BL931313000125,REVIEW,BL931313000125,0.9999996055124777,True,False
+adversarial_cases_codex_3_address_alternates.csv:C623,Cafe Berlin,232 Massachusetts Ave NE,BL931313000125,RESOLVE,RESOLVE,BL931313000125,REVIEW,BL931313000125,0.9999353711306685,True,False
+adversarial_cases_codex_3_address_alternates.csv:C625,Cafe Berlin,Mass Ave NE between 3rd and 4th,BL931313000125,RESOLVE,RESOLVE,BL931313000125,REVIEW,BL931313000125,0.9999353318768547,True,False
+adversarial_cases_codex_3_address_alternates.csv:C626,Tatte Bakery Cafe,1545 Wisconson Ave NW,BL931324000201,RESOLVE,RESOLVE,BL931324000201,REVIEW,BL931324000201,0.9777539800262514,True,False
+adversarial_cases_codex_3_address_alternates.csv:C627,Tatte Bakery Cafe,1545 Wisconsin Avenue Northwest,BL931324000201,RESOLVE,RESOLVE,BL931324000201,REVIEW,BL931324000201,0.999660927842389,True,False
+adversarial_cases_codex_3_address_alternates.csv:C628,Tatte Bakery Cafe,1455 Wisconsin Ave NW,BL931324000201,RESOLVE,RESOLVE,BL931324000201,REVIEW,BL931324000201,0.8904148869524346,True,False
+adversarial_cases_codex_3_address_alternates.csv:C630,Tatte Bakery Cafe,Wisconsin between P and Q NW,,REVIEW,REVIEW,,NO_MATCH,BL930321000062,0.09999599586538839,True,False
+adversarial_cases_codex_3_address_alternates.csv:C631,Dupont Circle Pharmacy,1506 2lst St NW,BL400317001393,RESOLVE,RESOLVE,BL400317001393,REVIEW,Dfa025039034e,0.9892505982887906,True,False
+adversarial_cases_codex_3_address_alternates.csv:C634,Dupont Circle Pharmacy,21st St between P and Q NW,BL400317001393,RESOLVE,RESOLVE,BL400317001393,REVIEW,BL400317001393,0.646568567035744,True,False
+adversarial_cases_codex_3_address_alternates.csv:C636,Shaw Tavern,512 Flordia Ave NW,BL931315000152,RESOLVE,RESOLVE,BL931315000152,REVIEW,BL931315000152,0.9969852410831896,True,False
+adversarial_cases_codex_3_address_alternates.csv:C637,Shaw Tavern,520 Florida Ave NW,BL931315000152,RESOLVE,RESOLVE,BL931315000152,REVIEW,BL931315000152,0.9839063687683607,True,False
+adversarial_cases_codex_3_address_alternates.csv:C639,Shaw Tavern,Florida Ave NW between 5th and 6th,BL931315000152,RESOLVE,RESOLVE,BL931315000152,REVIEW,BL931315000152,0.9839063212913153,True,False
+adversarial_cases_codex_3_address_alternates.csv:C641,Taqueria Los Perez,1344 H Steet NE,BL931325000036,RESOLVE,RESOLVE,BL931325000036,REVIEW,BL931325000036,0.9996124927434178,True,False
+adversarial_cases_codex_3_address_alternates.csv:C642,Taqueria Los Perez,1434 H St NE,BL931325000036,RESOLVE,RESOLVE,BL931325000036,REVIEW,BL931325000036,0.9979074547984444,True,False
+adversarial_cases_codex_3_address_alternates.csv:C644,Taqueria Los Perez,H St NE between 13th and 14th,BL931325000036,RESOLVE,RESOLVE,BL931325000036,REVIEW,BL931325000036,0.9979073923097772,True,False
+adversarial_cases_codex_3_address_alternates.csv:C646,Santa Rosa Taqueria,301 Pennsylvnia Ave SE,BL931322000133,RESOLVE,RESOLVE,BL931322000133,REVIEW,BL931322000133,0.9995819140775873,True,False
+adversarial_cases_codex_3_address_alternates.csv:C647,Santa Rosa Taqueria,301 Pennsylvania Avenue Southeast,BL931322000133,RESOLVE,RESOLVE,BL931322000133,REVIEW,BL931322000133,0.9997611243227573,True,False
+adversarial_cases_codex_3_address_alternates.csv:C648,Santa Rosa Taqueria,310 Pennsylvania Ave SE,BL931322000133,RESOLVE,RESOLVE,BL931322000133,REVIEW,BL931322000133,0.9202211587488678,True,False
+adversarial_cases_codex_3_address_alternates.csv:C650,Santa Rosa Taqueria,Pennsylvania Ave SE at 3rd,BL931322000133,RESOLVE,RESOLVE,BL931322000133,REVIEW,BL931322000133,0.9202211253585446,True,False
+adversarial_cases_codex_3_address_alternates.csv:C651,Ledo Pizza,8I4 H St NE,BL931324000153,RESOLVE,RESOLVE,BL931324000153,REVIEW,BL931324000153,0.9999064403128225,True,False
+adversarial_cases_codex_3_address_alternates.csv:C652,Ledo Pizza,814 H Street Northeast,BL931324000153,RESOLVE,RESOLVE,BL931324000153,REVIEW,BL931324000153,0.9999064403128225,True,False
+adversarial_cases_codex_3_address_alternates.csv:C653,Ledo Pizza,841 H St NE,BL931324000153,RESOLVE,RESOLVE,BL931324000153,REVIEW,BL931324000153,0.9671640726294872,True,False
+adversarial_cases_codex_3_address_alternates.csv:C655,Ledo Pizza,H St NE between 8th and 9th,BL931324000153,RESOLVE,RESOLVE,BL931324000153,REVIEW,BL931324000153,0.9671639581497992,True,False
+adversarial_cases_codex_3_address_alternates.csv:C656,Manny and Olgas Pizza,1409 H Ste NE,BL930515000003,RESOLVE,RESOLVE,BL930515000003,REVIEW,D9fb46bc6a15b,0.6647279180694581,True,False
+adversarial_cases_codex_3_address_alternates.csv:C657,Manny and Olgas Pizza,1490 H St NE,BL930515000003,RESOLVE,RESOLVE,BL930515000003,REVIEW,D9fb46bc6a15b,0.6636080740821616,True,False
+adversarial_cases_codex_3_address_alternates.csv:C659,Manny and Olgas Pizza,H Street NE near 14th,BL930515000003,RESOLVE,RESOLVE,BL930515000003,REVIEW,D9fb46bc6a15b,0.6636080667985597,True,False
+adversarial_cases_codex_3_address_alternates.csv:C661,Lincoln House Restaurant,504 10th St NW,BL39503848,RESOLVE,RESOLVE,BL39503848,REVIEW,BL39503848,0.9999727368444236,True,False
+adversarial_cases_codex_3_address_alternates.csv:C662,Lincoln House Restaurant,506 10th St NW,BL39503848,RESOLVE,RESOLVE,BL39503848,REVIEW,BL39503848,0.9902043691826055,True,False
+adversarial_cases_codex_3_address_alternates.csv:C665,Lincoln House Restaurant,10th St NW between E and F,BL39503848,RESOLVE,RESOLVE,BL39503848,REVIEW,BL39503848,0.990204294111202,True,False
+adversarial_cases_codex_3_address_alternates.csv:C666,Riggs Washington DC,900 F St NW,BL931320000056,RESOLVE,RESOLVE,BL931320000056,REVIEW,BL931320000056,0.9999947289749902,True,False
+adversarial_cases_codex_3_address_alternates.csv:C667,Riggs Washington DC,9OO F St NW,BL931320000056,RESOLVE,RESOLVE,BL931320000056,REVIEW,BL931320000056,0.9999947289749902,True,False
+adversarial_cases_codex_3_address_alternates.csv:C669,Riggs Washington DC,F St NW between 9th and 10th,BL931320000056,RESOLVE,RESOLVE,BL931320000056,REVIEW,BL931320000056,0.9980910424869671,True,False
+adversarial_cases_codex_3_address_alternates.csv:C671,Anacostia Medical Supply,1231 Marion Berry Ave SE,D19a8c9ddc3bd,RESOLVE,RESOLVE,D19a8c9ddc3bd,REVIEW,D19a8c9ddc3bd,0.9989830132576352,True,False
+adversarial_cases_codex_3_address_alternates.csv:C672,Anacostia Medical Supply,1321 Marion Barry Ave SE,D19a8c9ddc3bd,RESOLVE,RESOLVE,D19a8c9ddc3bd,REVIEW,D19a8c9ddc3bd,0.9945234302132262,True,False
+adversarial_cases_codex_3_address_alternates.csv:C674,Anacostia Medical Supply,Marion Barry Ave SE near Good Hope Rd,D19a8c9ddc3bd,RESOLVE,RESOLVE,D19a8c9ddc3bd,REVIEW,D19a8c9ddc3bd,0.7125571849150658,True,False
+adversarial_cases_codex_3_address_alternates.csv:C676,Grubb's Pharmacy,326 East Captiol St NE,D81f452a5e366,RESOLVE,RESOLVE,D81f452a5e366,REVIEW,D81f452a5e366,0.7599394093318579,True,False
+adversarial_cases_codex_3_address_alternates.csv:C677,Grubbs Pharmacy,326 E Capitol St NE,D81f452a5e366,RESOLVE,RESOLVE,D81f452a5e366,REVIEW,D81f452a5e366,0.760334123043091,True,False
+adversarial_cases_codex_3_address_alternates.csv:C680,Grubb's Pharmacy,East Capitol St NE between 3rd and 4th,D81f452a5e366,RESOLVE,RESOLVE,D81f452a5e366,REVIEW,D81f452a5e366,0.7581425828703999,True,False
+adversarial_cases_codex_3_address_alternates.csv:C681,District Fishwife,1309 5th Street NE,BL930514000044,RESOLVE,RESOLVE,BL930514000044,REVIEW,BL930514000044,0.9999795318282166,True,False
+adversarial_cases_codex_3_address_alternates.csv:C682,District Fishwife,1309 Sth St NE,BL930514000044,RESOLVE,RESOLVE,BL930514000044,REVIEW,BL930514000044,0.999936531865463,True,False
+adversarial_cases_codex_3_address_alternates.csv:C685,Fishwife,5th St NE between Morse and Neal,BL930514000044,RESOLVE,RESOLVE,BL930514000044,REVIEW,BL930514000044,0.9999989734942447,True,False
+adversarial_cases_codex_3_address_alternates.csv:C686,Trader Joe's,701 Monore St NE,BL930825000026,RESOLVE,RESOLVE,BL930825000026,REVIEW,BL930825000026,0.9812120015275156,True,False
+adversarial_cases_codex_3_address_alternates.csv:C687,Trader Joe's,710 Monroe St NE,BL930825000026,RESOLVE,RESOLVE,BL930825000026,REVIEW,BL930825000026,0.9061461034118935,True,False
+adversarial_cases_codex_3_address_alternates.csv:C689,Trader Joe's,Monroe St NE at 7th,BL930825000026,RESOLVE,RESOLVE,BL930825000026,REVIEW,BL930825000026,0.9061457967698923,True,False
