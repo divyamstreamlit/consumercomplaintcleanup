@@ -831,3 +831,54 @@ def is_residential_complaint(row: Mapping[str, Any] | pd.Series) -> bool:
         if _text(value):
             return names_residential_rental(_text(value))
     return False
+
+
+# The BBL source's `entity_type` field is authoritative when present
+# ("Sole Proprietorship"/"General Partnership" name a natural person; every
+# other populated value names a registered organizational form). RentRegistry
+# leaves this field blank for 100% of its 45,831 rows (measured directly
+# against data/reference/dc_rentregistry_relationships.csv.gz), and 3,241 of
+# BBL's own rows leave it blank too ("Unknown" is a further 20) -- so roughly
+# 18% of BBL and *all* of RentRegistry need a fallback.
+#
+# The fallback is a corporate-suffix name-shape check: redact unless the name
+# contains a token this list recognizes as an organizational marker. Measured
+# against the 14,837 unique RentRegistry `property_owner` names, this flags
+# 96.1% as individual/redact -- consistent with (very slightly more
+# conservative than) the brief's independently-cited 95.4% natural-person
+# figure, which is the calibration check for "conservative enough, not wildly
+# over- or under-redacting."
+_CORPORATE_SUFFIX_TOKENS = {
+    "LLC", "L.L.C", "L.L.C.", "LLC.", "INC", "INC.", "CORP", "CORP.",
+    "CORPORATION", "CO", "CO.", "COMPANY", "LTD", "LTD.", "LIMITED", "LP",
+    "L.P", "L.P.", "GP", "G.P.", "PARTNERSHIP", "TRUST", "GROUP",
+    "ASSOCIATES", "ENTERPRISE", "ENTERPRISES", "PROPERTIES", "PROPERTY",
+    "INVESTOR", "INVESTORS", "HOLDINGS", "REALTY", "MANAGEMENT", "MGMT",
+    "SERVICES", "SYSTEM", "SYSTEMS", "COMMUNITIES", "GLOBAL", "MANAGER",
+    "MANAGERS", "REALTORS", "AGENCY", "SOLUTIONS", "REALESTATE", "REAL",
+    "ESTATE", "BANK", "FUND", "CAPITAL", "VENTURES", "VENTURE", "APARTMENTS",
+    "APARTMENT", "RESIDENTIAL", "HOMES", "DEVELOPMENT", "DEVELOPERS",
+    "CONDOMINIUM", "COOPERATIVE", "AUTHORITY", "FOUNDATION", "ORGANIZATION",
+    "INSTITUTE", "P.C", "PC", "PLLC", "P.L.L.C",
+}
+_INDIVIDUAL_ENTITY_TYPES = {"Sole Proprietorship", "General Partnership"}
+
+
+def looks_corporate(name: str) -> bool:
+    """True if `name` contains a recognized organizational-form token."""
+    tokens = set(re.split(r"[\s,./&-]+", (name or "").upper()))
+    tokens.discard("")
+    return bool(tokens & _CORPORATE_SUFFIX_TOKENS)
+
+
+def is_individual_party(entity_type: str, party_name: str) -> bool:
+    """Should this candidate's name be redacted as a likely natural person?
+
+    `entity_type` is BBL's field; blank for every RentRegistry row.
+    """
+    entity_type = (entity_type or "").strip()
+    if entity_type in _INDIVIDUAL_ENTITY_TYPES:
+        return True
+    if entity_type and entity_type != "Unknown":
+        return False
+    return not looks_corporate(party_name)

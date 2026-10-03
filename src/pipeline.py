@@ -784,6 +784,35 @@ def enhance_with_api(result_df: pd.DataFrame, reference_df: pd.DataFrame, api_ke
     )
 
 
+def enhance_with_llm_review(
+    result_df: pd.DataFrame, reference_df: pd.DataFrame, api_key: str = None, **kwargs
+) -> pd.DataFrame:
+    """Optional shadow pass: an LLM picks from each REVIEW/NO_MATCH row's
+    shortlist and triages it (src/llm_review.py).
+
+    Writes only the `llm_*` columns. It never touches entity_id, confidence,
+    resolution_notes, suggested_* or any final_* column, so it deliberately
+    does not go through _merge_updates. With no api_key this is a no-op and
+    adds nothing. Rows the pass did not consider get llm_status "not_sent".
+    Extra keyword arguments (model, max_calls, snapshot_id, ...) pass through
+    to review_shortlists. Imports llm_review lazily so `requests` is not a
+    hard dependency of every run.
+    """
+    if not api_key:
+        return result_df
+
+    from src.llm_review import OUTPUT_COLUMNS, STATUS_NOT_SENT, review_shortlists
+
+    reviewed = review_shortlists(result_df, reference_df, api_key=api_key, **kwargs)
+    out = result_df.copy()
+    for column in OUTPUT_COLUMNS:
+        out[column] = ""
+    out["llm_status"] = STATUS_NOT_SENT
+    for column in OUTPUT_COLUMNS:
+        out.loc[reviewed.index, column] = reviewed[column]
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Standardize business names/addresses in a complaints CSV."
@@ -812,6 +841,12 @@ def main():
         action="store_true",
         help="Send REVIEW/NO_MATCH rows to the Foursquare Places API (requires FOURSQUARE_API_KEY env var)",
     )
+    parser.add_argument(
+        "--use-llm-review",
+        action="store_true",
+        help="Shadow pass: an OpenRouter model picks from each REVIEW/NO_MATCH shortlist and writes llm_* "
+        "columns only (requires OPENROUTER_API_KEY env var; model from OAG_LLM_MODEL)",
+    )
     args = parser.parse_args()
 
     complaints_df = pd.read_csv(args.input)
@@ -839,6 +874,19 @@ def main():
             result = enhance_with_api(result, reference_df, api_key)
             after = result["confidence"].isin(["REVIEW", "NO_MATCH"]).sum()
             print(f"Foursquare pass: {before - after} row(s) upgraded from REVIEW/NO_MATCH.")
+
+    # Last on purpose: the shadow pass reads the final REVIEW/NO_MATCH set and
+    # changes none of it.
+    if args.use_llm_review:
+        llm_key = os.environ.get("OPENROUTER_API_KEY")
+        if not llm_key:
+            print("--use-llm-review set but OPENROUTER_API_KEY is not set; skipping LLM review pass.")
+        else:
+            stat = os.stat(args.reference)
+            result = enhance_with_llm_review(
+                result, reference_df, llm_key, snapshot_id=f"{args.reference}:{stat.st_size}:{stat.st_mtime_ns}"
+            )
+            print(f"LLM review pass (shadow): {result['llm_status'].value_counts().to_dict()}")
 
     result.to_csv(args.output, index=False)
 

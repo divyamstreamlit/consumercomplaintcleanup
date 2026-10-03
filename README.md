@@ -191,6 +191,43 @@ Open `output/cleaned.csv` in Excel. The new columns are
 `suggested_name`, `suggested_address`, and `confidence`. Sort by `confidence`
 to review the `REVIEW` and `NO_MATCH` rows first.
 
+### The LLM shortlist picker (shadow)
+
+A free model on OpenRouter reads each `REVIEW` and `NO_MATCH` row's shortlist.
+It picks one candidate or answers "none", and it triages the row. A human still
+decides. The pass is a shadow: it writes new `llm_*` columns and changes no
+other column. The reviewer app does not read them.
+
+The key goes in the environment, never in a file the repo tracks:
+
+```
+export OPENROUTER_API_KEY=...               # required
+export OAG_LLM_MODEL=thinkingmachines/inkling:free   # optional; this is the default
+
+# the batch pipeline, storefront rows only
+PYTHONPATH=. python -m src.pipeline --input ... --output ... --use-llm-review
+
+# the shadow report: Tier A, the tenant cases, and (optionally) a positive control
+PYTHONPATH=. .venv/bin/python scripts/llm_review_shadow.py --dry-run
+PYTHONPATH=. .venv/bin/python scripts/llm_review_shadow.py --include-resolved
+```
+
+`--dry-run` needs no key and sends nothing. It prints the first request
+payloads and the row counts. The report script writes `results.csv`,
+`summary.json` and `REPORT.md` to `docs/llm_shadow/`.
+
+The free tier allows 50 requests a day. The pass spends at most `--max-calls`
+(default 50) on uncached rows, waits 3.1 seconds between calls, and stops at the
+first HTTP 429. Answers are cached in `data/cache/llm_review_cache.json`, so the
+same command run on the next day continues where the last one stopped.
+
+Two lanes share the pass. The storefront lane offers the registry candidates
+the reviewer app shows. The housing lane offers the parties on file at the
+property. Housing candidates come from the `residential_*` columns that
+`app.py` attaches; the batch pipeline does not write them, so `--use-llm-review`
+runs the storefront lane only. `scripts/llm_review_shadow.py` builds those
+columns itself.
+
 ## Data handling (read before using real data)
 
 This version is built and tested **only on synthetic sample data** in
@@ -203,12 +240,13 @@ This version is built and tested **only on synthetic sample data** in
 | Default | **None.** All matching is local. |
 | `--use-embeddings` | **None.** The model runs locally; weights are downloaded once at install. |
 | `--use-foursquare` | The *business name and address only* — never full complaint records — for rows the tool could not resolve on its own. |
+| `--use-llm-review` | The entered business name and address, the reason the row was held, and each candidate's registry name, address and source. Nothing else: not the complainant, not the complaint ID. A housing party that looks like a person is sent as "Individual (name withheld)". |
 
-So the only mode that transmits anything is `--use-foursquare`, and only for
-unresolved rows. Before this tool touches live records, the office should
+So the only modes that transmit anything are `--use-foursquare` and
+`--use-llm-review`, and only for unresolved rows. Before this tool touches live records, the office should
 confirm: where cleaned files are stored, who may run it, whether outbound
 lookups to a third-party API are permissible for complaint-derived fields, and
-that the Foursquare key is an office-approved account.
+that the Foursquare and OpenRouter keys are office-approved accounts.
 
 ## How it works (for a technical maintainer)
 
