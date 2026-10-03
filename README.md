@@ -233,9 +233,9 @@ same command run on the next day continues where the last one stopped.
 Two lanes share the pass. The storefront lane offers the registry candidates
 the reviewer app shows. The housing lane offers the parties on file at the
 property. Housing candidates come from the `residential_*` columns that
-`app.py` attaches; the batch pipeline does not write them, so `--use-llm-review`
-runs the storefront lane only. `scripts/llm_review_shadow.py` builds those
-columns itself.
+the reviewer app attaches (`src/residential_evidence.py`); the batch pipeline
+does not write them, so `--use-llm-review` runs the storefront lane only.
+`scripts/llm_review_shadow.py` attaches them with that module's routing step.
 
 ## Data handling (read before using real data)
 
