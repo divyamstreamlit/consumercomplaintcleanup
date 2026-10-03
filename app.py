@@ -154,6 +154,15 @@ div[data-testid="stAlertContainer"] {
     max-width: 75ch;
 }
 
+/* The one-line hint above the two panes. A caption would take the 75ch cap
+   and wrap onto a second line, which on a 720px viewport pushes Confirm 22px
+   under the fold (measured at 1280x720); this spans the full width instead. */
+.bucket-blurb {
+    color: var(--oag-text-secondary);
+    font-size: 0.875rem;
+    line-height: 1.5;
+}
+
 [data-testid="stRadioOption"] [data-testid="stMarkdownContainer"],
 [data-testid="stWidgetLabel"] [data-testid="stMarkdownContainer"] {
     font-size: 1rem;
@@ -1476,7 +1485,10 @@ def review_batch(reference_df, reviewer):
             st.success("You've made a decision on every row in this queue.")
 
         row = queue.iloc[cursor]
-        st.caption(BUCKET_BLURBS[row["review_bucket"]])
+        st.markdown(
+            f'<div class="bucket-blurb">{_safe(BUCKET_BLURBS[row["review_bucket"]])}</div>',
+            unsafe_allow_html=True,
+        )
         st.divider()
         # Row position, movement, and the raw-row dump all live inside the
         # two panes now: navigation belongs beside the decision, not above a

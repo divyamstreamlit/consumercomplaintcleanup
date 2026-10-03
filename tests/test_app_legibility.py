@@ -34,6 +34,7 @@ TEXT_SELECTORS = [
     ".entered-name",
     ".entered-address",
     ".bucket-heading",
+    ".bucket-blurb",
     ".rail-label",
     ".rail-name",
     ".rail-address",
