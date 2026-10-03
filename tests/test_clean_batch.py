@@ -220,6 +220,38 @@ def test_default_residential_paths_are_the_full_shared_source_list(tmp_path, ref
     assert seen["paths"] == clean_batch.RESIDENTIAL_SOURCE_PATHS
 
 
+def test_cli_attaches_housing_evidence_exactly_as_the_app_does(tmp_path, reference_df, monkeypatch):
+    """The CLI and the app's bulk mode share src/residential_evidence, so a
+    file cleaned in either one gets the same housing columns and the same
+    REVIEW-to-MEDIUM promotion. This test used to be unnecessary because the
+    CLI had a narrower copy that wrote three columns and promoted nothing;
+    the two disagreed on any row the promotion reaches."""
+    from src import residential_evidence
+
+    calls = []
+    real = residential_evidence.attach_residential_evidence
+
+    def _spy(result_df, index):
+        calls.append(len(result_df))
+        return real(result_df, index)
+
+    monkeypatch.setattr(clean_batch, "shared_attach_residential_evidence", _spy)
+    reference_path = _write_reference(tmp_path, reference_df)
+    input_path = _write_complaints(tmp_path, _complaint_rows(n_auto=2, n_unresolved=2))
+    clean_batch.run_clean_batch(
+        input_path=str(input_path),
+        outdir=str(tmp_path / "out"),
+        chunk_size=10,
+        reference_path=str(reference_path),
+        residential_reference_path=str(tmp_path / "no_such_residential.csv.gz"),
+    )
+    assert calls, "the CLI did not call the shared housing function"
+    written = pd.concat(pd.read_csv(p) for p in (tmp_path / "out").glob("*.csv"))
+    for column in ("residential_routed", "residential_candidates", "residential_quadrant_alternatives",
+                   "residential_address_leads", "residential_reclassified"):
+        assert column in written.columns
+
+
 # ---------------------------------------------------------------------------
 # Chunking parity with a single pass
 # ---------------------------------------------------------------------------

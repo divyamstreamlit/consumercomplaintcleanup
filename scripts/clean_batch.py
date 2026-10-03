@@ -46,7 +46,7 @@ from src.disambiguate import (
 )
 from src.entity_group_mapping import DEFAULT_MAPPING_PATH, load_approved_mapping
 from src.pipeline import process_complaints
-from src.residential import candidates_to_json, is_residential_complaint
+from src.residential_evidence import attach_residential_evidence as shared_attach_residential_evidence
 from src.residential_sources import RESIDENTIAL_SOURCE_PATHS
 from src.residential_sources import build_index as build_residential_index
 from src.review import BUCKET_AUTO, ReviewContext, add_review_columns
@@ -136,36 +136,15 @@ def load_residential_index(paths: tuple[str, ...] = RESIDENTIAL_SOURCE_PATHS):
 
 
 def attach_residential_evidence(result_df: pd.DataFrame, residential_idx) -> pd.DataFrame:
-    """Attach reviewer-only property leads: the routing flag, the count and the candidates.
+    """Attach housing evidence exactly as the reviewer app does.
 
-    A narrower cut than src/residential_evidence.attach_residential_routing,
-    which the reviewer app uses: this writes no quadrant alternatives or
-    address leads and promotes no row, so the CLI's output columns are fixed
-    by this function.
+    Delegates to src/residential_evidence.attach_residential_evidence, the
+    same function the app's "Review a batch" and "Clean a large file" modes
+    call: routing, quadrant alternatives, address leads, then the REVIEW to
+    MEDIUM promotion when the rental registry confirms the name. A file
+    cleaned here and the same file cleaned in the app therefore agree.
     """
-    out = result_df.copy()
-    routed, candidate_counts, candidate_payloads = [], [], []
-    for _, row in out.iterrows():
-        entity_id = row.get("entity_id")
-        has_resolved_entity = (
-            entity_id is not None and pd.notna(entity_id) and str(entity_id).strip() != ""
-        )
-        # Preserve the established exact-identity escape: this lane fills the
-        # registry-excluded gap, it does not replace a match the storefront
-        # pipeline has already made.
-        is_residential = is_residential_complaint(row) and not has_resolved_entity
-        candidates = (
-            residential_idx.lookup_complaint(row)
-            if is_residential and residential_idx is not None
-            else []
-        )
-        routed.append(is_residential)
-        candidate_counts.append(len(candidates))
-        candidate_payloads.append(candidates_to_json(candidates))
-    out["residential_routed"] = routed
-    out["residential_candidate_count"] = candidate_counts
-    out["residential_candidates"] = candidate_payloads
-    return out
+    return shared_attach_residential_evidence(result_df, residential_idx)
 
 
 def _partial_paths(outdir: Path, input_path: Path) -> tuple[Path, Path]:
