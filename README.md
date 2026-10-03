@@ -268,6 +268,49 @@ measures apart:
 Counts come first. A share over fewer than 20 complaints carries "small n".
 With no verdicts yet, the report says so and gives the decision count.
 
+### The Salesforce client (mocked only so far)
+
+`src/salesforce_client.py` upserts decided complaints into Salesforce by an
+external-ID field that holds the complaint key. `scripts/salesforce_sync.py`
+runs it over a batch in the store or an export CSV. A dry run is the default
+and makes no network call. It writes the exact requests for an admin to
+review:
+
+```
+PYTHONPATH=. .venv/bin/python scripts/salesforce_sync.py \
+    --mapping config/salesforce_mapping.example.json \
+    --batch <batch_id> --report outputs/salesforce_dry_run.json
+```
+
+Each record holds the complaint key, the resolution status, the resolved
+entity or property ID, the party role when the mapping names a field for it,
+and an evidence ID. The evidence ID is derived from the dataset, the batch ID
+and the row key; the report's `evidence_index` maps it back. Rows that export
+as `pending` are not sent and are counted. Alternatives, history and complaint
+text stay in the store.
+
+Every object and field name comes from the mapping file. The names in
+`config/salesforce_mapping.example.json` are placeholders, and a live run
+refuses a mapping that still carries its `_example` key. Writes are PATCH
+upserts on `/services/data/v66.0/sobjects/{Object}/{ExternalIdField}/{key}`, so
+re-sending a batch updates the same records. 429, 5xx and no-response failures
+retry with backoff; other 4xx answers fail at once. After each write the client
+reads the record back, and a field that is missing or different is reported on
+its record as possibly blocked by field-level security.
+
+What remains for a live run:
+
+1. The office's Salesforce admin supplies the object and field API names
+   (ARCHITECTURE.md, open owner decision 1), the picklist values for the
+   status field, and the external-ID field (unique, external ID).
+2. An External Client App with the Client Credentials flow, and a run-as
+   integration user with field-level security that grants write access to every
+   mapped field.
+3. `SF_LOGIN_URL` (the My Domain URL), `SF_CLIENT_ID` and `SF_CLIENT_SECRET` in
+   the environment of the machine that runs `--live`.
+4. A sandbox round-trip: one small batch, sent twice, with the read-back report
+   checked for mismatches. The code has only run against a mocked HTTP layer.
+
 ## Data handling (read before using real data)
 
 This version is built and tested **only on synthetic sample data** in
@@ -281,10 +324,11 @@ This version is built and tested **only on synthetic sample data** in
 | `--use-embeddings` | **None.** The model runs locally; weights are downloaded once at install. |
 | `--use-foursquare` | The *business name and address only* — never full complaint records — for rows the tool could not resolve on its own. |
 | `--use-llm-review`, or **Ask AI for a suggestion** in the app | The entered business name and address, the reason the row was held, and each candidate's registry name, address and source. Nothing else: not the complainant, not the complaint ID. A housing party that looks like a person is sent as "Individual (name withheld)". |
+| `scripts/salesforce_sync.py --live` | Each decided complaint's key, resolution status, resolved registry or party ID, party role and evidence ID, sent to the office's own Salesforce org. No complaint text, no alternatives, no reviewer history. A dry run, the default, sends nothing. |
 
 So the only modes that transmit anything are `--use-foursquare`,
-`--use-llm-review` and the app's AI button, and only for rows a person or the
-batch flag sends. Before this tool touches live records, the office should
+`--use-llm-review`, the app's AI button and a live Salesforce sync, and only
+for rows a person or a flag sends. Before this tool touches live records, the office should
 confirm: where cleaned files are stored, who may run it, whether outbound
 lookups to a third-party API are permissible for complaint-derived fields, and
 that the Foursquare and OpenRouter keys are office-approved accounts.

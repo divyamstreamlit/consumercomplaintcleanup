@@ -1,0 +1,19 @@
+{
+  "_comment": "PLACEHOLDER names. The office's Salesforce admin supplies the real object and field API names (ARCHITECTURE.md, open owner decision 1). Copy this file, replace every name, and delete the _example line; a live run refuses a mapping that still carries it.",
+  "_example": true,
+  "object": "Complaint__c",
+  "external_id_field": "OAG_Complaint_Key__c",
+  "fields": {
+    "resolution_status": "OAG_Resolution_Status__c",
+    "resolved_id": "OAG_Resolved_Id__c",
+    "evidence_id": "OAG_Evidence_Id__c",
+    "party_role": "OAG_Party_Role__c"
+  },
+  "status_values": {
+    "auto": "Auto Matched",
+    "accept": "Accepted",
+    "correct": "Corrected",
+    "unresolved": "Unresolved",
+    "discard": "Discarded"
+  }
+}
