@@ -26,6 +26,7 @@ for the script's own directory resolves `from src...` imports correctly.
 
 import glob
 import os
+import re
 import time
 from datetime import datetime, timezone
 from html import escape
@@ -437,6 +438,13 @@ def review_service() -> Service:
     output/review_decisions/; a corrupt store stops the app with an error
     rather than opening empty."""
     return open_service(load_reference(), REFERENCE_PATH)
+
+
+@st.cache_data
+def llm_shadow_summary() -> dict:
+    """The shadow run's measured results, read once per process; {} when the
+    file is missing, which hides the track-record line."""
+    return llm_review.load_shadow_summary()
 
 
 @st.cache_resource
@@ -938,8 +946,6 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
         for lead in text_leads(row):
             st.caption(lead)
 
-        render_ai_suggestion(row, reference_df, key=f"queue-{key}")
-
         NONE_LABEL = "None of these — let me search"
         options = [c.entity_id for c in candidates] + ["__none__"]
         by_id = {c.entity_id: c for c in candidates}
@@ -1141,6 +1147,13 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
                         searched_name, searched_address = match[1], match[2]
                 else:
                     st.caption("No registry entries came close to that name.")
+
+        # After the evidence and the options, so the reviewer has read both
+        # before the AI's answer.
+        render_ai_suggestion(
+            row, reference_df, key=f"queue-{key}",
+            batch_id=getattr(store, "batch_id", None), reviewer=reviewer,
+        )
 
         with st.expander("What the tool wrote for this row"):
             st.dataframe(row.to_frame().T, hide_index=True, width="stretch")
@@ -1715,7 +1728,13 @@ def render_expired_lane(latest: dict, key: str = "single"):
         )
 
 
-def render_ai_suggestion(row, reference_df, key: str):
+def _markdown_text(text: str) -> str:
+    """`text` on one line with the characters Streamlit's markdown acts on
+    escaped, so model-written text shows as typed."""
+    return re.sub(r"([\\`*_\[\]<>#|~$:])", r"\\\1", " ".join(text.split()))
+
+
+def render_ai_suggestion(row, reference_df, key: str, batch_id=None, reviewer=""):
     """Offer a reviewer-requested AI suggestion for one row.
 
     A button, like the expired-licence search: nothing leaves the machine
@@ -1724,6 +1743,10 @@ def render_ai_suggestion(row, reference_df, key: str):
     is configured and the row is not HIGH. A pick the model is unsure of reads
     as "leans toward" rather than being hidden: on the shadow run's rows with a
     known answer, every such pick was correct (docs/llm_shadow/FINDINGS.md).
+
+    Given a `batch_id` (batch review; a single lookup has none), an answered
+    suggestion carries Helpful / Wrong buttons whose verdict the service
+    stores. The verdict is evidence about the AI and changes no decision.
     """
     if not llm_review.api_key_configured():
         return
@@ -1765,12 +1788,47 @@ def render_ai_suggestion(row, reference_df, key: str):
     else:
         st.caption(shown["headline"])
         return
-    for line in shown["details"]:
-        st.caption(line)
+    track_record = llm_review.track_record_text(
+        llm_shadow_summary(),
+        str(record.get("llm_model", "")),
+        str(record.get("llm_prompt_version", "")),
+        str(record.get("llm_lane", "")),
+    )
+    if track_record:
+        st.caption(track_record)
+    # One list, so Against reads at the weight of For.
+    if shown["details"]:
+        st.markdown("\n".join(f"- {_markdown_text(line)}" for line in shown["details"]))
     st.caption(
         f"A suggestion from {record.get('llm_model', 'the AI')}. It selects "
         "nothing; check it against the evidence before you decide."
     )
+    if batch_id is not None:
+        render_ai_feedback(batch_id, str(row["row_key"]), record, reviewer, key)
+
+
+def render_ai_feedback(batch_id: str, row_key: str, record: dict, reviewer: str, key: str):
+    """Helpful / Wrong buttons under an answered AI suggestion. A press stores
+    the verdict through the service and replaces this reviewer's earlier one;
+    the line below the buttons names the stored verdict."""
+    service = review_service()
+    verdicts = (("helpful", "Helpful"), ("wrong", "Wrong"))
+    st.caption("Was this suggestion useful? Your answer is kept to judge the AI; it changes no decision.")
+    columns = st.columns(len(verdicts))
+    pressed = None
+    for column, (verdict, label) in zip(columns, verdicts):
+        with column:
+            if st.button(label, key=f"ai-fb-{verdict}-{key}", width="stretch"):
+                pressed = verdict
+    try:
+        if pressed is not None:
+            service.record_ai_feedback(batch_id, row_key, pressed, record, reviewer)
+        stored = service.ai_feedback(batch_id, row_key, reviewer)
+    except (KeyError, ValueError) as error:
+        st.error(f"Could not record that: {error}")
+        return
+    if stored is not None:
+        st.caption(f"Recorded: you marked this suggestion {dict(verdicts)[stored['verdict']]}.")
 
 
 def render_residential_address_leads(latest: dict):

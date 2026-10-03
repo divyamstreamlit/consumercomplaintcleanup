@@ -6,6 +6,7 @@ import sqlite3
 import pandas as pd
 import pytest
 
+from src.labels import labelled_pairs
 from src.pipeline import process_complaints
 from src.review import ACTION_ACCEPT, ACTION_CORRECT, ACTION_UNRESOLVED, Decision, add_review_columns
 from src.service import Service, StoreDecisions, import_legacy_decisions
@@ -176,3 +177,166 @@ def test_a_version_1_store_migrates_in_place(tmp_path):
     assert store.get_decision("m", "K").action == "accept"
     store.record_decision("m", Decision(row_key="K", action="discard"), candidates=[], snapshot_id="s")
     assert store.audit("m")[-1]["snapshot_id"] == "s"
+
+
+# -- AI feedback --------------------------------------------------------------
+
+# The schema as it stood at version 2, before ai_feedback: a literal copy, so
+# the migration test does not depend on the code it tests.
+_V2_SCHEMA = """
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE batches (
+    batch_id TEXT PRIMARY KEY, source_name TEXT NOT NULL, dataset TEXT NOT NULL,
+    input_fingerprint TEXT NOT NULL, snapshot_id TEXT NOT NULL, created_at TEXT NOT NULL,
+    UNIQUE (input_fingerprint, snapshot_id)
+);
+CREATE TABLE complaints (
+    batch_id TEXT NOT NULL REFERENCES batches(batch_id), row_key TEXT NOT NULL,
+    position INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY (batch_id, row_key, position)
+);
+CREATE TABLE match_results (
+    batch_id TEXT PRIMARY KEY REFERENCES batches(batch_id), result_json TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE decisions (
+    dataset TEXT NOT NULL, row_key TEXT NOT NULL, batch_id TEXT, action TEXT NOT NULL,
+    entity_id TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '',
+    party_role TEXT NOT NULL DEFAULT '', evidence_source TEXT NOT NULL DEFAULT '',
+    source_record_id TEXT NOT NULL DEFAULT '', control_group_id TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '', reviewer TEXT NOT NULL DEFAULT '', decided_at TEXT NOT NULL,
+    PRIMARY KEY (dataset, row_key)
+);
+CREATE TABLE audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, dataset TEXT NOT NULL, row_key TEXT NOT NULL,
+    batch_id TEXT, event TEXT NOT NULL, before TEXT, after TEXT, reviewer TEXT NOT NULL DEFAULT '',
+    snapshot_id TEXT, candidates TEXT
+);
+"""
+
+_ANSWER = {
+    "llm_status": "ok", "llm_lane": "storefront", "llm_model": "m/x", "llm_prompt_version": "v1",
+    "llm_triage": "likely_accept", "llm_choice_entity_id": "BL1", "llm_choice_party_id": "",
+}
+
+
+def _feedback_service(tmp_path, registry_df, matcher):
+    service = _service(tmp_path / "fb.sqlite", registry_df, matcher)
+    batch = service.intake(COMPLAINTS, "march.csv")
+    return service, batch
+
+
+def test_a_version_2_store_gains_the_feedback_table_and_keeps_its_rows(tmp_path):
+    import src.store as store_module
+
+    path = tmp_path / "v2.sqlite"
+    conn = sqlite3.connect(path)
+    conn.executescript(_V2_SCHEMA)
+    conn.execute("INSERT INTO meta VALUES ('schema_version', '2')")
+    conn.execute("INSERT INTO decisions (dataset, row_key, action, decided_at) VALUES ('m', 'K', 'accept', 't')")
+    conn.execute("INSERT INTO audit_log (at, dataset, row_key, event) VALUES ('t', 'm', 'K', 'decide')")
+    conn.commit()
+    assert "ai_feedback" not in {r[0] for r in conn.execute("SELECT name FROM sqlite_master")}
+    conn.close()
+
+    store = Store(str(path))
+    assert store.get_meta("schema_version") == store_module.SCHEMA_VERSION == "3"
+    assert store.get_decision("m", "K").action == "accept"
+    assert [e["event"] for e in store.audit("m")] == ["decide"]
+    assert store.ai_feedback() == []
+    store.record_ai_feedback("m", "K", "helpful", "r")
+    store.close()
+    assert Store(str(path)).get_ai_feedback("m", "K", "r")["verdict"] == "helpful"  # reopening is a no-op
+
+
+def test_a_version_3_store_that_lost_its_feedback_table_raises(tmp_path):
+    path = tmp_path / "v3.sqlite"
+    Store(str(path)).close()
+    conn = sqlite3.connect(path)
+    conn.execute("DROP TABLE ai_feedback")
+    conn.commit()
+    conn.close()
+    with pytest.raises(StoreCorruptError, match="ai_feedback"):
+        Store(str(path))
+
+
+def test_a_version_2_store_missing_a_core_table_still_raises(tmp_path):
+    path = tmp_path / "v2bad.sqlite"
+    conn = sqlite3.connect(path)
+    conn.executescript(_V2_SCHEMA.replace("CREATE TABLE decisions", "CREATE TABLE not_decisions"))
+    conn.execute("INSERT INTO meta VALUES ('schema_version', '2')")
+    conn.commit()
+    conn.close()
+    with pytest.raises(StoreCorruptError, match="decisions"):
+        Store(str(path))
+
+
+def test_feedback_is_stored_with_the_suggestion_it_judged(tmp_path, registry_df, matcher):
+    service, batch = _feedback_service(tmp_path, registry_df, matcher)
+    saved = service.record_ai_feedback(batch, "T1", "helpful", _ANSWER, reviewer="ana")
+    assert saved["dataset"] == "march" and saved["batch_id"] == batch and saved["row_key"] == "T1"
+    assert (saved["model"], saved["prompt_version"], saved["llm_lane"]) == ("m/x", "v1", "storefront")
+    assert (saved["llm_choice_id"], saved["llm_triage"], saved["reviewer"]) == ("BL1", "likely_accept", "ana")
+    assert saved["verdict"] == "helpful" and saved["at"]
+    assert service.ai_feedback(batch, "T1", "ana")["verdict"] == "helpful"
+    assert service.ai_feedback(batch, "T1", "someone else") is None
+
+
+def test_a_housing_pick_is_stored_by_its_party_id(tmp_path, registry_df, matcher):
+    service, batch = _feedback_service(tmp_path, registry_df, matcher)
+    record = {**_ANSWER, "llm_lane": "housing", "llm_choice_entity_id": "", "llm_choice_party_id": "P7"}
+    assert service.record_ai_feedback(batch, "T1", "wrong", record)["llm_choice_id"] == "P7"
+
+
+def test_a_second_press_replaces_the_reviewers_verdict_and_the_audit_keeps_both(tmp_path, registry_df, matcher):
+    """One current verdict per reviewer per complaint, so a flip or a double
+    click is not counted twice; the audit log keeps every press."""
+    service, batch = _feedback_service(tmp_path, registry_df, matcher)
+    service.record_ai_feedback(batch, "T1", "helpful", _ANSWER, reviewer="ana")
+    service.record_ai_feedback(batch, "T1", "wrong", _ANSWER, reviewer="ana")
+    service.record_ai_feedback(batch, "T1", "helpful", _ANSWER, reviewer="ben")
+    rows = service.store.ai_feedback("march")
+    assert [(r["reviewer"], r["verdict"]) for r in rows] == [("ana", "wrong"), ("ben", "helpful")]
+    events = [e for e in service.store.audit("march") if e["event"] == "ai_feedback"]
+    assert [(json.loads(e["after"])["verdict"], e["before"] and json.loads(e["before"])["verdict"])
+            for e in events] == [("helpful", None), ("wrong", "helpful"), ("helpful", None)]
+    assert [e["reviewer"] for e in events] == ["ana", "ana", "ben"]
+
+
+def test_feedback_rejects_bad_input(tmp_path, registry_df, matcher):
+    service, batch = _feedback_service(tmp_path, registry_df, matcher)
+    with pytest.raises(ValueError, match="verdict"):
+        service.record_ai_feedback(batch, "T1", "great", _ANSWER)
+    with pytest.raises(ValueError, match="answered"):
+        service.record_ai_feedback(batch, "T1", "helpful", {**_ANSWER, "llm_status": "http_error"})
+    with pytest.raises(KeyError):
+        service.record_ai_feedback("nope", "T1", "helpful", _ANSWER)
+    with pytest.raises(KeyError):
+        service.record_ai_feedback(batch, "no-such-row", "helpful", _ANSWER)
+    assert service.store.ai_feedback() == [] and service.store.audit() == []
+    with pytest.raises(sqlite3.IntegrityError):  # the table refuses a verdict the code does not
+        service.store.conn.execute(
+            "INSERT INTO ai_feedback (at, dataset, row_key, verdict) VALUES ('t', 'd', 'k', 'meh')")
+
+
+def test_feedback_never_changes_a_decision_or_the_export(tmp_path, registry_df, matcher):
+    """D9: a verdict on the AI is evidence about the AI, not about the complaint."""
+    service, batch = _feedback_service(tmp_path, registry_df, matcher)
+    result = service.match(batch)
+    service.decide(batch, Decision(row_key="T1", action=ACTION_ACCEPT, entity_id=str(result.entity_id[0]),
+                                   reviewer="ana", decided_at="2026-10-03T09:00:00+00:00"))
+    service.decide(batch, Decision(row_key="T2", action=ACTION_CORRECT, entity_id="BL65003105",
+                                   reviewer="ana", decided_at="2026-10-03T09:01:00+00:00"))
+    before_export = service.export(batch).to_csv(index=False)
+    before_decisions = service.decisions(batch).decisions
+    before_pairs = labelled_pairs(service.store)
+
+    for row_key in ("T1", "T2", "T3"):  # decided and undecided rows alike
+        service.record_ai_feedback(batch, row_key, "wrong", _ANSWER, reviewer="ana")
+    service.record_ai_feedback(batch, "T1", "helpful", _ANSWER, reviewer="ana")
+
+    assert service.export(batch).to_csv(index=False) == before_export
+    assert service.decisions(batch).decisions == before_decisions
+    pd.testing.assert_frame_equal(labelled_pairs(service.store), before_pairs)
+    service.store.close()
+    reopened = Service(Store(str(tmp_path / "fb.sqlite")), registry_df, "snap-test",
+                       matcher=lambda frame: pytest.fail("reload must not re-run the pipeline"))
+    assert reopened.export(batch).to_csv(index=False) == before_export

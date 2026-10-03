@@ -16,6 +16,13 @@ zero bytes, fails its integrity check or lacks this schema raises
 StoreCorruptError. It never opens as an empty store, because an empty store
 reads as "nobody has reviewed anything" and the next export would mark every
 reviewed row pending.
+
+AI feedback (ai_feedback) records whether a reviewer found an AI suggestion
+helpful or wrong. It is evidence about the AI, kept apart from decisions: a
+write here never touches a decision, an export or a final_* column
+(ARCHITECTURE.md D9). Each reviewer has one current verdict per complaint;
+every press, including a replacement, is also an audit_log row whose event is
+AI_FEEDBACK_EVENT.
 """
 
 import json
@@ -27,15 +34,41 @@ from typing import Iterable, Optional
 
 from src.review import Decision
 
-SCHEMA_VERSION = "2"
+SCHEMA_VERSION = "3"
+
+AI_FEEDBACK_EVENT = "ai_feedback"
+VERDICTS = ("helpful", "wrong")
+
+# One current verdict per reviewer per complaint. IF NOT EXISTS lets the
+# migration run again after an interruption between the DDL and the version
+# bump.
+_AI_FEEDBACK_DDL = """
+CREATE TABLE IF NOT EXISTS ai_feedback (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    at             TEXT NOT NULL,
+    dataset        TEXT NOT NULL,
+    batch_id       TEXT,
+    row_key        TEXT NOT NULL,
+    model          TEXT NOT NULL DEFAULT '',
+    prompt_version TEXT NOT NULL DEFAULT '',
+    llm_lane       TEXT NOT NULL DEFAULT '',
+    llm_choice_id  TEXT NOT NULL DEFAULT '',
+    llm_triage     TEXT NOT NULL DEFAULT '',
+    verdict        TEXT NOT NULL CHECK (verdict IN ('helpful', 'wrong')),
+    reviewer       TEXT NOT NULL DEFAULT '',
+    UNIQUE (dataset, row_key, reviewer)
+)
+"""
 
 # Each entry upgrades a store from the version before it. Version 2 added the
-# candidates shown and the snapshot to every audit row.
+# candidates shown and the snapshot to every audit row. Version 3 added
+# ai_feedback.
 _MIGRATIONS = {
     "2": [
         "ALTER TABLE audit_log ADD COLUMN snapshot_id TEXT",
         "ALTER TABLE audit_log ADD COLUMN candidates TEXT",
     ],
+    "3": [_AI_FEEDBACK_DDL],
 }
 
 _SCHEMA = """
@@ -94,9 +127,12 @@ CREATE TABLE audit_log (
     snapshot_id TEXT,
     candidates  TEXT
 );
-"""
+""" + _AI_FEEDBACK_DDL + ";"
 
-_TABLES = {"meta", "batches", "complaints", "match_results", "decisions", "audit_log"}
+# Tables every version has. _verify checks them before migrating, because a
+# store older than the current schema legitimately lacks the newer tables.
+_CORE_TABLES = {"meta", "batches", "complaints", "match_results", "decisions", "audit_log"}
+_TABLES = _CORE_TABLES | {"ai_feedback"}
 _DECISION_FIELDS = [f.name for f in fields(Decision)]
 
 
@@ -106,6 +142,13 @@ class StoreCorruptError(RuntimeError):
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _as_json(value) -> Optional[str]:
+    """An audit before/after: a Decision or a plain dict, or None for absent."""
+    if not value:
+        return None
+    return json.dumps(value if isinstance(value, dict) else asdict(value))
 
 
 class Store:
@@ -138,9 +181,7 @@ class Store:
         if status != "ok":
             raise StoreCorruptError(f"{self.path} failed its integrity check: {status}")
         tables = {r[0] for r in self.conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        missing = _TABLES - tables
-        if missing:
-            raise StoreCorruptError(f"{self.path} is missing tables {sorted(missing)}")
+        self._require_tables(tables, _CORE_TABLES)
         row = self.conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
         version = row[0] if row else None
         if version is None or not version.isdigit() or int(version) > int(SCHEMA_VERSION):
@@ -151,6 +192,13 @@ class Store:
                 for statement in _MIGRATIONS[version]:
                     self.conn.execute(statement)
                 self.conn.execute("UPDATE meta SET value=? WHERE key='schema_version'", (version,))
+        tables = {r[0] for r in self.conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        self._require_tables(tables, _TABLES)
+
+    def _require_tables(self, tables: set, required: set) -> None:
+        missing = required - tables
+        if missing:
+            raise StoreCorruptError(f"{self.path} is missing tables {sorted(missing)}")
 
     def close(self) -> None:
         self.conn.close()
@@ -257,8 +305,7 @@ class Store:
             "INSERT INTO audit_log (at, dataset, row_key, batch_id, event, before, after, reviewer, "
             "snapshot_id, candidates) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (_now(), dataset, row_key, batch_id, event,
-             json.dumps(asdict(before)) if before else None,
-             json.dumps(asdict(after)) if after else None,
+             _as_json(before), _as_json(after),
              reviewer or "", snapshot_id,
              json.dumps(candidates) if candidates is not None else None),
         )
@@ -269,3 +316,51 @@ class Store:
         else:
             rows = self.conn.execute("SELECT * FROM audit_log WHERE dataset=? ORDER BY id", (dataset,))
         return [dict(r) for r in rows]
+
+
+    # -- AI feedback ---------------------------------------------------------
+
+    def get_ai_feedback(self, dataset: str, row_key: str, reviewer: str = "") -> Optional[dict]:
+        row = self.conn.execute(
+            "SELECT * FROM ai_feedback WHERE dataset=? AND row_key=? AND reviewer=?",
+            (dataset, row_key, reviewer or ""),
+        ).fetchone()
+        return dict(row) if row else None
+
+    def ai_feedback(self, dataset: Optional[str] = None) -> list[dict]:
+        if dataset is None:
+            rows = self.conn.execute("SELECT * FROM ai_feedback ORDER BY id")
+        else:
+            rows = self.conn.execute("SELECT * FROM ai_feedback WHERE dataset=? ORDER BY id", (dataset,))
+        return [dict(r) for r in rows]
+
+    def record_ai_feedback(self, dataset: str, row_key: str, verdict: str, reviewer: str = "",
+                           batch_id: Optional[str] = None, model: str = "", prompt_version: str = "",
+                           llm_lane: str = "", llm_choice_id: str = "", llm_triage: str = "") -> dict:
+        """Keep the reviewer's verdict on one AI suggestion and audit it, in one
+        transaction. A second verdict from the same reviewer on the same
+        complaint replaces the first; the audit row holds the one it replaced.
+        Writes nothing to decisions. Returns the stored row."""
+        if verdict not in VERDICTS:
+            raise ValueError(f"verdict must be one of {VERDICTS}, not {verdict!r}")
+        reviewer = reviewer or ""
+        before = self.get_ai_feedback(dataset, row_key, reviewer)
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO ai_feedback (at, dataset, batch_id, row_key, model, prompt_version, llm_lane, "
+                "llm_choice_id, llm_triage, verdict, reviewer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT (dataset, row_key, reviewer) DO UPDATE SET at=excluded.at, "
+                "batch_id=excluded.batch_id, model=excluded.model, prompt_version=excluded.prompt_version, "
+                "llm_lane=excluded.llm_lane, llm_choice_id=excluded.llm_choice_id, "
+                "llm_triage=excluded.llm_triage, verdict=excluded.verdict",
+                (_now(), dataset, batch_id, row_key, model, prompt_version, llm_lane, llm_choice_id,
+                 llm_triage, verdict, reviewer),
+            )
+            after = self.get_ai_feedback(dataset, row_key, reviewer)
+            self._audit(dataset, row_key, batch_id, AI_FEEDBACK_EVENT, before, after, reviewer)
+        return after
+
+    def has_complaint(self, batch_id: str, row_key: str) -> bool:
+        return self.conn.execute(
+            "SELECT 1 FROM complaints WHERE batch_id=? AND row_key=? LIMIT 1", (batch_id, row_key)
+        ).fetchone() is not None

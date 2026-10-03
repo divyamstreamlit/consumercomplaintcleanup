@@ -61,6 +61,7 @@ OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 DEFAULT_MODEL = "nvidia/nemotron-3-super-120b-a12b:free"
 PROMPT_VERSION = "v1"
 CACHE_PATH = "data/cache/llm_review_cache.json"
+SHADOW_SUMMARY_PATH = "docs/llm_shadow/summary.json"
 LOG_PATH = "output/llm_review_log.csv"
 # Most free models reason before answering, and OpenRouter counts reasoning
 # against max_tokens; a small budget comes back as finish_reason "length" with
@@ -904,3 +905,49 @@ def suggestion_display(record: dict) -> dict:
         if text:
             details.append(f"{label}: {text}")
     return {"kind": kind, "headline": headline, "details": details}
+
+
+def load_shadow_summary(path: str = SHADOW_SUMMARY_PATH) -> dict:
+    """The shadow run's summary.json, or {} when it is missing or unreadable."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            summary = json.load(handle)
+    except (OSError, ValueError):
+        return {}
+    return summary if isinstance(summary, dict) else {}
+
+
+def _count(value) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
+def _plural(n: int, noun: str) -> str:
+    return f"{n} {noun}" if n == 1 else f"{n} {noun}s"
+
+
+def track_record_text(summary: dict, model: str, prompt_version: str, lane: str = LANE_STOREFRONT) -> str:
+    """One line on how this model did where the answer was known, from the
+    `control` section of the shadow summary: Tier A storefront rows whose
+    expected entity was on the shortlist, sent with the tool's own pick hidden.
+
+    Returns "" unless the summary measured this exact model and prompt version
+    on this lane, and its control counts are whole numbers that add up
+    (correct + wrong + none = answered, answered > 0). A line is never shown for
+    a model it did not measure, and the numbers are the file's, not constants.
+    """
+    if lane != LANE_STOREFRONT or not isinstance(summary, dict):
+        return ""
+    if not model or summary.get("model") != model or summary.get("prompt_version") != prompt_version:
+        return ""
+    control = summary.get("control")
+    if not isinstance(control, dict):
+        return ""
+    answered, right, wrong, none = (
+        _count(control.get(name)) for name in ("answered", "correct_pick", "wrong_pick", "none")
+    )
+    if None in (answered, right, wrong, none) or not answered or right + wrong + none != answered:
+        return ""
+    return (
+        f"On {_plural(answered, 'test complaint')} with a known answer, this model picked right "
+        f"{_plural(right, 'time')}, wrong {_plural(wrong, 'time')}, and answered 'none' {_plural(none, 'time')}."
+    )

@@ -7,6 +7,7 @@ so nothing waits.
 
 import json
 import sys
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -810,3 +811,77 @@ def test_snapshot_id_changes_with_the_registry_file(tmp_path):
     first = lr.snapshot_id(str(path))
     path.write_text("a,b\n")
     assert lr.snapshot_id(str(path)) != first
+
+
+# -- track record --------------------------------------------------------------
+
+def _summary(**control):
+    counts = {"answered": 124, "correct_pick": 103, "wrong_pick": 0, "none": 21}
+    counts.update(control)
+    return {"model": "m/x", "prompt_version": "v1", "control": counts}
+
+
+def test_track_record_states_the_measured_counts():
+    assert lr.track_record_text(_summary(), "m/x", "v1") == (
+        "On 124 test complaints with a known answer, this model picked right 103 times, "
+        "wrong 0 times, and answered 'none' 21 times."
+    )
+
+
+def test_track_record_numbers_come_from_the_summary():
+    text = lr.track_record_text(_summary(answered=10, correct_pick=7, wrong_pick=2, none=1), "m/x", "v1")
+    assert text == ("On 10 test complaints with a known answer, this model picked right 7 times, "
+                    "wrong 2 times, and answered 'none' 1 time.")
+    assert lr.track_record_text(_summary(answered=1, correct_pick=1, wrong_pick=0, none=0), "m/x", "v1").startswith(
+        "On 1 test complaint with")
+
+
+def test_track_record_is_the_committed_summarys_for_the_default_model():
+    # The isolated fixture moved the working directory, so name the file absolutely.
+    summary = lr.load_shadow_summary(str(Path(__file__).resolve().parents[1] / lr.SHADOW_SUMMARY_PATH))
+    assert summary, "docs/llm_shadow/summary.json must be readable"
+    text = lr.track_record_text(summary, lr.DEFAULT_MODEL, lr.PROMPT_VERSION)
+    control = summary["control"]
+    assert text.startswith(f"On {control['answered']} test complaints")
+    assert f"picked right {control['correct_pick']} times" in text
+
+
+def test_track_record_is_blank_for_a_model_or_prompt_it_did_not_measure():
+    assert lr.track_record_text(_summary(), "other/model", "v1") == ""
+    assert lr.track_record_text(_summary(), "m/x", "v2") == ""
+    assert lr.track_record_text(_summary(), "", "v1") == ""
+    assert lr.track_record_text(_summary(), "m/x", "v1", lane=lr.LANE_HOUSING) == ""
+
+
+@pytest.mark.parametrize("summary", [
+    None, [], "text", {}, {"model": "m/x", "prompt_version": "v1"},
+    {"model": "m/x", "prompt_version": "v1", "control": None},
+    {"model": "m/x", "prompt_version": "v1", "control": {"answered": 124}},
+    {"model": "m/x", "prompt_version": "v1", "control": {"answered": 124, "correct_pick": 103, "wrong_pick": 0}},
+    _summary(answered="124"), _summary(correct_pick=True), _summary(correct_pick=-1),
+    _summary(correct_pick=None), _summary(correct_pick=103.0),
+    _summary(answered=0, correct_pick=0, wrong_pick=0, none=0),
+    _summary(none=20),  # counts that do not add up to what was answered
+])
+def test_track_record_is_blank_for_a_missing_malformed_or_incomplete_summary(summary):
+    assert lr.track_record_text(summary, "m/x", "v1") == ""
+
+
+def test_load_shadow_summary_tolerates_a_missing_or_broken_file(tmp_path):
+    assert lr.load_shadow_summary(str(tmp_path / "absent.json")) == {}
+    broken = tmp_path / "broken.json"
+    broken.write_text("{not json")
+    assert lr.load_shadow_summary(str(broken)) == {}
+    listing = tmp_path / "list.json"
+    listing.write_text("[1, 2]")
+    assert lr.load_shadow_summary(str(listing)) == {}
+    good = tmp_path / "good.json"
+    good.write_text(json.dumps(_summary()))
+    assert lr.load_shadow_summary(str(good))["control"]["answered"] == 124
+
+
+def test_display_details_keep_for_against_and_settle_in_that_order_and_wording():
+    shown = lr.suggestion_display(_record(llm_triage="likely_accept", llm_choice_name="X"))
+    assert [line.split(":")[0] for line in shown["details"]] == ["For", "Against", "What would settle it"]
+    blank = lr.suggestion_display(_record(llm_triage="likely_accept", llm_choice_name="X", llm_evidence_against=""))
+    assert [line.split(":")[0] for line in blank["details"]] == ["For", "What would settle it"]

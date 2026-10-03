@@ -21,7 +21,7 @@ import json
 
 import pandas as pd
 
-from src.store import Store
+from src.store import AI_FEEDBACK_EVENT, Store
 
 HELD_OUT_PERCENT = 20
 _MATCH_ACTIONS = {"accept", "correct"}
@@ -54,6 +54,8 @@ def _complaint_text(store: Store, batch_id, row_key) -> tuple[str, str]:
 def labelled_pairs(store: Store) -> pd.DataFrame:
     latest: dict[tuple[str, str], dict] = {}
     for event in store.audit():
+        if event["event"] == AI_FEEDBACK_EVENT:
+            continue  # a verdict on the AI is not a decision about the complaint
         latest[(event["dataset"], event["row_key"])] = event
 
     rows = []
