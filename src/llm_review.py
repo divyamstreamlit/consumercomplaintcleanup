@@ -4,10 +4,11 @@ For each held row this module sends the reviewer UI's shortlist (src/review.py,
 `candidates_for_row`) to a free model on OpenRouter. The model picks one
 candidate or answers "none", and triages the row. A human still decides.
 
-SHADOW MODE. The output is a frame of new `llm_*` columns and nothing else.
-No function here changes `entity_id`, `confidence`, `resolution_notes`,
-`suggested_*` or any `final_*` column, and nothing in the reviewer app reads
-these columns.
+SUGGESTION ONLY. The output is a frame of new `llm_*` columns and nothing
+else. No function here changes `entity_id`, `confidence`, `resolution_notes`,
+`suggested_*` or any `final_*` column. The reviewer app shows one row's answer
+when the reviewer presses "Ask AI for a suggestion" (`suggest_for_row`,
+`suggestion_display`); it selects no candidate and records no decision.
 
 Two lanes share this module:
 

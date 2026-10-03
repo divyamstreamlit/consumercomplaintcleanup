@@ -49,7 +49,9 @@ batch is keyed on its input fingerprint and the registry snapshot, and its
 match result is stored, so an export after a restart reads what the tool
 proposed rather than re-running. Decisions are keyed on the dataset and the
 complaint, so they survive a pipeline re-run, and every write lands in an
-audit log. A store that cannot be trusted raises `StoreCorruptError` rather
+audit log. A reviewer's verdict on an AI suggestion (Helpful or Wrong) is kept
+apart in `ai_feedback`, one current verdict per reviewer per complaint, and
+never changes a decision or an export. A store that cannot be trusted raises `StoreCorruptError` rather
 than opening empty. On first open the store imports the JSON decisions in
 `output/review_decisions/`; `scripts/import_review_state.py` reports the
 counts.
