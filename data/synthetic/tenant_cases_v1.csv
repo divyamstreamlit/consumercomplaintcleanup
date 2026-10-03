@@ -9,7 +9,7 @@ T007,"Adams Investment Properties, my landlord",2835 Gainesville St SE,,NO_MATCH
 T008,"Adams Investment Properties, my landlord",2835 Gainesville St SE304,,NO_MATCH,unit_number_noise_glued_to_quadrant,,rentregistry,correct_useful
 T009,"Skyline Apartments Management, my landlord",2412 Elvans Rd SE,,NO_MATCH,address_key_mismatch_source_stores_number_range,,rentregistry,correct_useful
 T010,"Skyline Apartments Management, my landlord",2412 2420 Elvans Rd SE,,NO_MATCH,address_key_mismatch_control_verbatim_range,,rentregistry,correct_useful
-T011,my landlord,1479 Howard Rd SE,,NO_MATCH,property_genuinely_absent_real_never_housing_licensed,,none,empty_absent
+T011,my landlord,1479 Howard Rd SE,,NO_MATCH,inactive_licences_owner_of_record_only,,otr,correct_useful
 T012,my landlord,9999 Nowhere Ave SE,,NO_MATCH,property_genuinely_absent_fictitious_address_control,,none,empty_absent
 T013,Woodmont Crossing Apartments management company,,,NO_MATCH,building_name_only_no_street_address,,both,no_locator_supplied
 T014,"919 Maryland Avenue NE LLC, my landlord",1620 C St NE,,NO_MATCH,wrong_property_via_quadrant_confusion_true_home_is_SE,,bbl_and_rentregistry,wrong_property
