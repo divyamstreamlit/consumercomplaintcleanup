@@ -9,6 +9,7 @@ import pandas as pd
 import pytest
 
 import app
+import ui.data
 from src.residential import RELATIONSHIP_COLUMNS, ResidentialIndex, candidates_from_json
 from src.residential_sources import sources_version
 
@@ -69,7 +70,8 @@ def test_attach_residential_evidence_is_property_first_and_reviewer_only(monkeyp
         }
     )
     index = ResidentialIndex(pd.DataFrame([relationship]))
-    monkeypatch.setattr(app, "residential_index", lambda *_args: index)
+    # attach_residential_evidence looks the index up in ui.data, where it is defined.
+    monkeypatch.setattr(ui.data, "residential_index", lambda *_args: index)
     result = pd.DataFrame([
         {
             "entered_business_name": "Park View Apartments",
@@ -903,7 +905,7 @@ def test_run_pipeline_with_an_unchanged_alias_table_still_hits_the_cache(tmp_pat
 
 def test_reviewer_alias_store_is_reused_within_a_session(monkeypatch, tmp_path):
     """app.reviewer_alias_store() caches in session_state, not per call."""
-    monkeypatch.setattr(app, "REVIEWER_ALIASES_PATH", str(tmp_path / "aliases.json"))
+    monkeypatch.setenv("OAG_REVIEWER_ALIASES_PATH", str(tmp_path / "aliases.json"))
     app.st.session_state.pop("alias_store", None)
     first = app.reviewer_alias_store()
     assert app.reviewer_alias_store() is first
