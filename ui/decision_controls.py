@@ -31,6 +31,7 @@ from ui.components import (
     _safe,
     render_ai_suggestion,
     render_entered,
+    render_expired_lane,
     residential_empty_reason,
 )
 from ui.data import REFERENCE_PATH, review_context, reviewer_alias_store, search_registry
@@ -274,6 +275,13 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
                         searched_name, searched_address = match[1], match[2]
                 else:
                     st.caption("No registry entries came close to that name.")
+
+        # The same reviewer-triggered expired-licence search single lookup
+        # offers (ARCHITECTURE.md D8). Storefront rows only: a closed shop
+        # licence is never a tenant's landlord. Its result is a lead to read,
+        # not an option to record.
+        if not residential_routed:
+            render_expired_lane(row, key=f"queue-{key}")
 
         # After the evidence and the options, so the reviewer has read both
         # before the AI's answer.

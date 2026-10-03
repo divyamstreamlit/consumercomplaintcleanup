@@ -186,6 +186,33 @@ def test_batch_review_records_the_batch_and_its_result_in_the_store(batch_app):
     assert store.get_result(batch_id) is not None
 
 
+def test_batch_review_offers_the_expired_search_on_a_held_storefront_row(batch_app):
+    """D8: batch review offers the same reviewer-triggered expired-licence
+    search single lookup does. C1 is a REVIEW storefront row, so the button
+    is there; pressing it reports a lead and records no decision. C2 is
+    MEDIUM, so it gets no button."""
+    import os
+
+    from src.expired_lane import EXPIRED_REFERENCE_PATH
+    from src.store import Store
+
+    if not os.path.exists(EXPIRED_REFERENCE_PATH):
+        pytest.skip("expired-licence reference is not built in this checkout")
+    store = Store(os.environ["OAG_STORE_PATH"])
+    before = store.decisions("fixture")
+    batch_app.session_state["cursor"] = 0
+    batch_app.run()
+    buttons = [b for b in batch_app.button if b.label == "Search expired licences"]
+    assert len(buttons) == 1
+    buttons[0].click().run()
+    assert not batch_app.exception, [str(e) for e in batch_app.exception]
+    assert store.decisions("fixture") == before
+
+    batch_app.session_state["cursor"] = 1
+    batch_app.run()
+    assert [b for b in batch_app.button if b.label == "Search expired licences"] == []
+
+
 def test_review_row_shows_suggestion_name_in_separate_picker(batch_app):
     """Test 15: address-aware branches reach their dedicated REVIEW picker."""
     batch_app.session_state["cursor"] = 0

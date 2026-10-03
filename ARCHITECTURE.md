@@ -93,9 +93,13 @@ was already true; it is recorded here so it survives the documentation reset.
 
 **D8. Expired licences stay in their own index.** EVAL row 96 measured that
 merging them into the active index costs 11 regressions and doubles query
-time. They should nonetheless surface automatically: when the active search
-returns REVIEW or NO_MATCH, the expired lane's leads should appear without the
-reviewer asking, still capped at MEDIUM. *Not yet built.*
+time. On a REVIEW or NO_MATCH storefront row, both batch review and single
+lookup offer a "Search expired licences" button. The reviewer chooses to widen
+the search, as with the AI suggestion (D11), so a closed business never
+appears beside the active candidates unasked. A result is a lead to read,
+capped at MEDIUM, and never an option the reviewer can record. *Reopen if*
+reviewers press the button on most held rows, which would make the click a
+cost rather than a choice.
 
 **D9. Unreviewed rows never export as decided.** Only a HIGH-confidence
 automatic match fills `final_*` without a human. A MEDIUM row that nobody
