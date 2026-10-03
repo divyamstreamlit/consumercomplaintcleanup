@@ -237,6 +237,37 @@ property. Housing candidates come from the `residential_*` columns that
 runs the storefront lane only. `scripts/llm_review_shadow.py` builds those
 columns itself.
 
+### How reviewers respond to the AI
+
+After an AI answer, the reviewer can press Helpful or Wrong. The store keeps
+each verdict beside the reviewer's decision. This report reads both and shows
+whether the model is drifting, the signal D11 names for reopening.
+
+```
+PYTHONPATH=. .venv/bin/python scripts/ai_feedback_report.py
+PYTHONPATH=. .venv/bin/python scripts/ai_feedback_report.py --since 2026-10-01 --out reports/ai.md
+```
+
+`--store` names the SQLite file; it defaults to `OAG_STORE_PATH`, then
+`output/oag.sqlite`. `--since` keeps verdicts and decisions on or after the
+date. `--out` writes the Markdown there and a CSV of one row per verdict,
+`<name>_rows.csv`, beside it.
+
+The report opens the store read-only and writes nothing to it. It keeps four
+measures apart:
+
+- **Verdicts.** Helpful and wrong counts, overall and by lane, triage and
+  (model, prompt version).
+- **Agreement.** Where the AI picked a candidate, how often the reviewer
+  picked the same one, a different one, or found no match. Where the AI
+  answered none, how often the reviewer picked something anyway. A wrong pick
+  and a missed pick are separate rows.
+- **Coverage.** Decisions with a verdict and decisions without one.
+- **Pending.** Complaints with a verdict and no decision yet.
+
+Counts come first. A share over fewer than 20 complaints carries "small n".
+With no verdicts yet, the report says so and gives the decision count.
+
 ## Data handling (read before using real data)
 
 This version is built and tested **only on synthetic sample data** in
