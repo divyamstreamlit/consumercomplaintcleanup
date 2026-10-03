@@ -32,9 +32,12 @@ only. *Reopen if* a governed Tier B run shows clustering improves intake-sized
 batches without harmful propagation (TASK 10's "do not wire" stands until then).
 
 **D2. Streamlit remains the UI for the pilot.** One paralegal on one machine
-does not justify a web framework, a server, and authentication. The work is to
-move domain logic out of `app.py` into services the UI calls, so the UI can be
-replaced later without touching matching. *Reopen when* more than one reviewer
+does not justify a web framework, a server, and authentication. Domain logic
+lives in `src/`, and the UI calls it, so the UI can be replaced later without
+touching matching. `app.py` is the entry point and holds the three-mode
+navigation; the screens and their render helpers live in the `ui/` package.
+Housing routing is `src/residential_evidence.py`, which the app and the LLM
+shadow script share. *Reopen when* more than one reviewer
 needs concurrent access, or IT requires hosted deployment.
 
 **D3. SQLite is the pilot's decision and evidence store.** It ships with
