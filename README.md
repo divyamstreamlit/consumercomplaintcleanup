@@ -282,10 +282,17 @@ PYTHONPATH=. .venv/bin/python scripts/salesforce_sync.py \
     --batch <batch_id> --report outputs/salesforce_dry_run.json
 ```
 
-Each record holds the complaint key, the resolution status, the resolved
-entity or property ID, the party role when the mapping names a field for it,
-and an evidence ID. The evidence ID is derived from the dataset, the batch ID
-and the row key; the report's `evidence_index` maps it back. Rows that export
+Each record holds the complaint key, the resolution status, the resolved ID
+and an evidence ID. A storefront decision resolves to its business registry
+ID. A housing decision resolves to the property (D7): its MAR address ID such
+as `mar:77271`, else its SSL parcel, else an address key. The address key is
+an opaque hash, so for those rows the party record carries the traceable
+reference. The party's role and its licence or registry record (for example
+`bbl:500523002368`) go in two optional fields when the mapping names them. The
+tool's internal party hash is never sent; a housing decision whose property
+cannot be found is skipped with a reason. The evidence ID is derived from the
+dataset, the batch ID and the row key; the report's `evidence_index` maps it
+back. Rows that export
 as `pending` are not sent and are counted. Alternatives, history and complaint
 text stay in the store.
 

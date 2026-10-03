@@ -60,6 +60,12 @@ def _export():
     return pd.DataFrame([{
         "complaint_id": cid, "row_key": cid, "review_status": status, "final_entity_id": eid,
         "final_party_role": role,
+        "final_source_record_id": "bbl:500100000001" if role else "",
+        # The housing row's own candidate list, which says where party P300 was found.
+        "residential_candidates": json.dumps([
+            {"party_id": "P300", "party_role": "owner", "property_id": "mar:77271"},
+            {"party_id": "P301", "party_role": "property_manager", "property_id": "mar:77271"},
+        ]) if role else "",
         # columns that must never reach Salesforce
         "entered_business_name": "NARRATIVE-SENTINEL", "entered_address": "ADDRESS-SENTINEL",
         "final_name": "NAME-SENTINEL", "final_address": "FINAL-ADDR-SENTINEL",
@@ -137,11 +143,16 @@ def test_only_compact_fields_leave_the_export(mapping):
 
 
 def test_record_values_and_housing_role(mapping):
+    """A housing decision resolves to its property, not to the party's
+    internal hash. This test used to assert the hash ("P300") went out as the
+    resolved ID; that was reversed because the hash means nothing in
+    Salesforce, and ARCHITECTURE.md D7 makes the property the identity."""
     by_key = {r["external_id"]: r["fields"] for r in build_records(_export(), mapping, "ds", "b1")}
     assert by_key["C1"] == {"OAG_Status__c": "auto", "OAG_Resolved__c": "E100",
                             "OAG_Evidence__c": evidence_id("ds", "b1", "C1"), "OAG_Role__c": None}
     assert by_key["C4"]["OAG_Role__c"] == "owner"
-    assert by_key["C4"]["OAG_Resolved__c"] == "P300"
+    assert by_key["C4"]["OAG_Resolved__c"] == "mar:77271"
+    assert "P300" not in json.dumps(by_key)
     # a decision that found nothing clears the resolved ID with null
     assert by_key["C5"]["OAG_Resolved__c"] is None and by_key["C5"]["OAG_Status__c"] == "unresolved"
 
@@ -151,6 +162,41 @@ def test_role_is_omitted_when_the_mapping_has_no_role_field():
     del raw["fields"]["party_role"]
     record = build_records(_export(), parse_mapping(raw))[0]
     assert set(record["fields"]) == {"OAG_Status__c", "OAG_Resolved__c", "OAG_Evidence__c"}
+
+
+def test_party_record_id_is_sent_for_housing_only_when_mapped():
+    raw = json.loads(json.dumps(RAW_MAPPING))
+    raw["fields"]["party_record_id"] = "OAG_Party_Record__c"
+    by_key = {r["external_id"]: r["fields"] for r in build_records(_export(), parse_mapping(raw))}
+    assert by_key["C4"]["OAG_Party_Record__c"] == "bbl:500100000001"
+    assert by_key["C1"]["OAG_Party_Record__c"] is None
+
+
+def test_housing_party_found_in_the_address_leads_resolves_to_its_property(mapping):
+    frame = _export()
+    i = frame.index[frame.complaint_id == "C4"][0]
+    frame.at[i, "residential_candidates"] = ""
+    frame.at[i, "residential_address_leads"] = json.dumps(
+        [{"party_id": "P300", "party_role": "owner", "property_id": "ssl:5213 0033"}])
+    by_key = {r["external_id"]: r["fields"] for r in build_records(frame, mapping)}
+    assert by_key["C4"]["OAG_Resolved__c"] == "ssl:5213 0033"
+
+
+@pytest.mark.parametrize("candidates", [
+    "",
+    "not json",
+    json.dumps([{"party_id": "OTHER", "party_role": "owner", "property_id": "mar:1"}]),
+    # the same party at two properties under other roles: ambiguous, never guessed
+    json.dumps([{"party_id": "P300", "party_role": "agent", "property_id": "mar:1"},
+                {"party_id": "P300", "party_role": "agent", "property_id": "mar:2"}]),
+])
+def test_housing_party_without_a_known_property_is_skipped_not_sent_as_a_hash(mapping, candidates):
+    frame = _export()
+    frame.loc[frame.complaint_id == "C4", "residential_candidates"] = candidates
+    prepared = prepare(frame, mapping)
+    assert "C4" not in {r["external_id"] for r in prepared.records}
+    assert ("C4", "correct-housing-party-without-property") in prepared.skipped
+    assert "P300" not in json.dumps(prepared.records)
 
 
 def test_status_values_translate_to_the_office_picklist():

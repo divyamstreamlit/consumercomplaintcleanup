@@ -6,9 +6,12 @@
     results = client.upsert(prepared.records, dry_run=False)
 
 What is sent. One record per complaint a person or the HIGH-confidence rule has
-decided (D9): the complaint key, the resolution status, the resolved entity or
-property ID, the party role when the row has one, and an evidence ID. Rows that
-export as `pending` are left out and counted. Alternatives, history and the
+decided (D9): the complaint key, the resolution status, the resolved ID, and an
+evidence ID. A storefront decision resolves to its business registry ID. A
+housing decision resolves to the property (D7), with the party's role and the
+licence or registry record behind it in optional fields; the tool's internal
+party hash is never sent. Rows that export as `pending` are left out and
+counted. Alternatives, history and the
 complaint text stay in the evidence store.
 
 Names. Every Salesforce object and field name comes from the mapping file,
@@ -62,7 +65,7 @@ STATUS_PENDING = "pending"
 _NEEDS_ID = ("auto", "accept", "correct")
 
 REQUIRED_FIELDS = ("resolution_status", "resolved_id", "evidence_id")
-OPTIONAL_FIELDS = ("party_role",)
+OPTIONAL_FIELDS = ("party_role", "party_record_id")
 _NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 _MAPPING_KEYS = {"object", "external_id_field", "fields", "status_values", "_comment", "_example"}
 
@@ -140,6 +143,40 @@ def _text(value) -> str:
     return str(value).strip()
 
 
+def _parties(value) -> list:
+    """The housing parties a row carries, from its JSON column; [] when blank."""
+    text = _text(value)
+    if not text:
+        return []
+    try:
+        parsed = json.loads(text)
+    except ValueError:
+        return []
+    return [p for p in parsed if isinstance(p, dict)] if isinstance(parsed, list) else []
+
+
+def property_for_party(row, party_id: str, role: str) -> str:
+    """The property a housing decision resolves to (ARCHITECTURE.md D7: the
+    property is the identity; owners and managers are relationships to it).
+
+    A reviewer's housing pick records the party's internal ID, a hash that
+    means nothing outside this tool. The row's own candidate lists say which
+    property that party was found at, so the property ID comes from there:
+    the exact (party, role) pair first, then the party alone if every match
+    names one property. "" when the row cannot say, and such a row is not
+    sent, because a hash in Salesforce would be worse than nothing.
+    """
+    parties = _parties(row.get("residential_candidates")) + _parties(row.get("residential_address_leads"))
+    exact = {_text(p.get("property_id")) for p in parties
+             if _text(p.get("party_id")) == party_id and _text(p.get("party_role")) == role}
+    exact.discard("")
+    if len(exact) == 1:
+        return exact.pop()
+    loose = {_text(p.get("property_id")) for p in parties if _text(p.get("party_id")) == party_id}
+    loose.discard("")
+    return loose.pop() if len(loose) == 1 else ""
+
+
 def evidence_id(dataset: str, batch_id: str, row_key: str) -> str:
     """The reference Salesforce holds for a decision. The export carries no
     stable evidence column, so it is derived from where the decision lives in
@@ -184,6 +221,12 @@ def prepare(export_df: pd.DataFrame, mapping: Mapping, dataset: str = "", batch_
         if status in _NEEDS_ID and not resolved:
             out.skipped.append((key, f"{status}-without-id"))
             continue
+        role = _text(row.get("final_party_role"))
+        if role and resolved:
+            resolved = property_for_party(row, resolved, role)
+            if not resolved:
+                out.skipped.append((key, f"{status}-housing-party-without-property"))
+                continue
         if key in seen:
             raise ValueError(f"complaint key {key!r} appears twice in the export; an upsert would overwrite")
         seen.add(key)
@@ -194,7 +237,12 @@ def prepare(export_df: pd.DataFrame, mapping: Mapping, dataset: str = "", batch_
             "evidence_id": evidence,
         }
         if "party_role" in mapping.fields:
-            values["party_role"] = _text(row.get("final_party_role")) or None
+            values["party_role"] = role or None
+        if "party_record_id" in mapping.fields:
+            # The licence or registry record behind a housing party (e.g. a
+            # BBL licence number), which an investigator can look up. Blank
+            # for storefront decisions.
+            values["party_record_id"] = (_text(row.get("final_source_record_id")) or None) if role else None
         out.records.append({
             "external_id": key,
             "fields": {mapping.fields[logical]: value for logical, value in values.items()},
