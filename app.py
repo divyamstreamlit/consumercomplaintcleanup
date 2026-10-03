@@ -116,8 +116,51 @@ CONFIDENCE_STYLE = {
 
 CUSTOM_CSS = """
 <style>
+/* Secondary text is a solid colour, never an opacity. Streamlit draws every
+   caption at opacity 0.6 of the text colour, which lands at 4.32:1 on the page
+   and 4.15:1 on the sidebar; WCAG 1.4.3 asks for 4.5:1. This grey holds above
+   5.9:1 on both grounds and stays visibly lighter than the body text.
+   tests/test_app_legibility.py composites these values and fails below 4.5:1. */
+:root {
+    --oag-text-secondary: #555B62;
+}
+
 html, body, [class*="css"] {
     font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* --- Reading text -------------------------------------------------------
+   Paragraphs, captions and alerts: 1.5 line height, and a measure capped at
+   75 characters so a wide evidence pane does not stretch a sentence across
+   ~95. Radio options and widget labels are Streamlit "labels" and so render
+   at 0.875rem; they carry the content the reviewer chooses between, so they
+   are raised to body size. */
+[data-testid="stMarkdownContainer"] p,
+[data-testid="stMarkdownContainer"] li {
+    line-height: 1.5;
+    max-width: 75ch;
+}
+
+div[data-testid="stCaptionContainer"] {
+    opacity: 1;
+    color: var(--oag-text-secondary);
+    font-size: 0.875rem;
+    line-height: 1.5;
+    max-width: 75ch;
+}
+
+div[data-testid="stAlertContainer"] {
+    line-height: 1.5;
+    max-width: 75ch;
+}
+
+[data-testid="stRadioOption"] [data-testid="stMarkdownContainer"],
+[data-testid="stWidgetLabel"] [data-testid="stMarkdownContainer"] {
+    font-size: 1rem;
+}
+
+.muted {
+    color: var(--oag-text-secondary);
 }
 
 .confidence-badge {
@@ -131,18 +174,20 @@ html, body, [class*="css"] {
 }
 
 .confidence-description {
-    font-size: 0.92rem;
-    opacity: 0.75;
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    max-width: 75ch;
+    color: var(--oag-text-secondary);
     margin-top: 0.4rem;
     margin-bottom: 1.1rem;
 }
 
 .field-label {
-    font-size: 0.75rem;
+    font-size: 0.875rem;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    opacity: 0.6;
+    color: var(--oag-text-secondary);
     margin-bottom: 0.1rem;
 }
 
@@ -152,19 +197,21 @@ html, body, [class*="css"] {
     margin-bottom: 0.9rem;
 }
 
-/* .alt-row and .sugg-row were identical (0.9rem / 0.8), so the two lists read
-   as equal weight. They are not: see the note in single_lookup. Weight is
-   carried by size and opacity only, plus a neutral rule -- no fixed colours, so
-   both Streamlit themes are unaffected. */
+/* .alt-row and .sugg-row were identical, so the two lists read as equal
+   weight. They are not: see the note in single_lookup. Weight is carried by
+   size and by the secondary text colour, plus a neutral rule. */
 .alt-row {
-    font-size: 0.85rem;
-    opacity: 0.6;
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    max-width: 75ch;
+    color: var(--oag-text-secondary);
     margin-bottom: 0.2rem;
 }
 
 .sugg-row {
-    font-size: 0.95rem;
-    opacity: 1;
+    font-size: 1rem;
+    line-height: 1.5;
+    max-width: 75ch;
     margin-bottom: 0.5rem;
     border-left: 2px solid rgba(128, 128, 128, 0.35);
     padding-left: 0.6rem;
@@ -184,15 +231,16 @@ html, body, [class*="css"] {
 
 .entered-address {
     font-size: 1.05rem;
-    opacity: 0.8;
+    line-height: 1.5;
+    color: var(--oag-text-secondary);
 }
 
 .bucket-heading {
-    font-size: 0.78rem;
+    font-size: 0.875rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    opacity: 0.65;
+    color: var(--oag-text-secondary);
 }
 
 /* --- Two-pane review layout -------------------------------------------
@@ -271,15 +319,14 @@ html, body, [class*="css"] {
 
 .rail-card--empty {
     border-style: dashed;
-    opacity: 0.7;
 }
 
 .rail-label {
-    font-size: 0.68rem;
+    font-size: 0.875rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.07em;
-    opacity: 0.55;
+    color: var(--oag-text-secondary);
     margin-bottom: 0.3rem;
 }
 
@@ -291,19 +338,19 @@ html, body, [class*="css"] {
 }
 
 .rail-address {
-    font-size: 0.85rem;
-    opacity: 0.72;
+    font-size: 0.9375rem;
+    color: var(--oag-text-secondary);
     margin-top: 0.15rem;
-    line-height: 1.35;
+    line-height: 1.5;
     word-break: break-word;
 }
 
 .rail-position {
-    font-size: 0.72rem;
+    font-size: 0.875rem;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    opacity: 0.5;
+    color: var(--oag-text-secondary);
     margin-bottom: 0.35rem;
 }
 
@@ -331,8 +378,8 @@ html, body, [class*="css"] {
 }
 
 .metric-label {
-    font-size: 0.8rem;
-    opacity: 0.62;
+    font-size: 0.9375rem;
+    color: var(--oag-text-secondary);
 }
 
 /* Header chrome is trimmed so the decision clears the fold on a 720px
@@ -551,8 +598,8 @@ def attach_residential_evidence(result_df: pd.DataFrame) -> pd.DataFrame:
         # to treat as selectable (see the comment above).
         residential_registered_businesses.append(
             "; ".join(
-                f"{candidate.party_name} [{candidate.party_role.replace('_', ' ').title()}, "
-                f"{candidate.source}]"
+                f"{candidate.party_name} [{plain_role(candidate.party_role)}, "
+                f"{plain_source(candidate.source)}]"
                 for candidate in address_leads
             )
             if reclassified
@@ -676,6 +723,48 @@ def _plain(value) -> str:
     if value is None or (isinstance(value, float) and pd.isna(value)):
         return ""
     return str(value).strip()
+
+
+_ROLE_LABELS = {
+    "property_owner": "property owner",
+    "property_manager": "property manager",
+    "registered_agent": "registered agent",
+    "housing_licensee": "housing business licensee",
+    "owner": "owner of record",
+    "unit_owner": "condominium unit owner",
+}
+
+# Source tags that reach the reviewer as stored in the contact reference
+# (data/reference/dc_businesses_contacts.csv). The residential tags are glossed
+# by llm_review.SOURCE_GLOSS, so the app and the AI prompt name them alike.
+_CONTACT_SOURCE_LABELS = {
+    "BBL": "DC business licence record",
+    "DSLBD": "DC Department of Small and Local Business Development record",
+}
+
+
+def plain_role(role, capitalize: bool = False) -> str:
+    """A housing party's role in words: "property_owner" reads "property owner".
+
+    Roles outside the known set fall back to the stored tag with underscores
+    read as spaces, so a new role still reads as words rather than as a code.
+    """
+    text = _plain(role)
+    label = _ROLE_LABELS.get(text, text.replace("_", " "))
+    return label[:1].upper() + label[1:] if capitalize else label
+
+
+def plain_source(source) -> str:
+    """The record source in words: "dc_otr_itspe" reads "DC Office of Tax and
+    Revenue owner of record". An unknown tag is shown as stored."""
+    text = _plain(source)
+    return llm_review.SOURCE_GLOSS.get(text) or _CONTACT_SOURCE_LABELS.get(text, text)
+
+
+def plain_evidence(tier) -> str:
+    """An evidence tier as a phrase: "strong" reads "strong evidence"."""
+    text = _plain(tier).lower()
+    return f"{text} evidence" if text else ""
 
 
 def render_confidence_badge(confidence: str):
@@ -907,7 +996,7 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
 
                 def residential_label(option):
                     candidate = residential_by_option[option]
-                    role = candidate.party_role.replace("_", " ").title()
+                    role = plain_role(candidate.party_role)
                     return f"{candidate.party_name} — {role}"
 
                 def residential_caption(option):
@@ -922,7 +1011,7 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
                         else ""
                     )
                     return (
-                        f"{candidate.source}; record {candidate.source_record_id}; "
+                        f"{plain_source(candidate.source)}; record {candidate.source_record_id}; "
                         f"valid {validity}{score}"
                     )
 
@@ -1113,7 +1202,7 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
         # the same job with room to render the address as well.
         if selected_id:
             role_line = (
-                f'<div class="rail-address">{_safe(selected_role.replace("_", " ").title())}</div>'
+                f'<div class="rail-address">{_safe(plain_role(selected_role, capitalize=True))}</div>'
                 if selected_role
                 else ""
             )
@@ -1712,13 +1801,16 @@ def render_residential_address_leads(latest: dict):
             "address is on file there. Confirm before use."
         )
     for candidate in candidates:
-        role = candidate.party_role.replace("_", " ").title()
+        role = plain_role(candidate.party_role, capitalize=True)
         st.markdown(
             f'<div class="sugg-row">{_safe(candidate.party_name)} — {_safe(role)}'
             f'<br>{_safe(candidate.premise_address)}</div>',
             unsafe_allow_html=True,
         )
-        st.caption(f"{candidate.source} · record {candidate.source_record_id} · {candidate.evidence_tier}")
+        st.caption(
+            f"{plain_source(candidate.source)} · record {candidate.source_record_id} · "
+            f"{plain_evidence(candidate.evidence_tier)}"
+        )
 
 
 _CONTACT_FIELD_LABELS = [
@@ -1761,7 +1853,7 @@ def render_contact_info(entity_id: str, contact_df):
             f'<div class="sugg-row">{_safe(label)}: {_safe(value)}</div>',
             unsafe_allow_html=True,
         )
-    st.caption(f"{record['source']} · record for entity {entity_id}")
+    st.caption(f"{plain_source(record['source'])} · record for entity {entity_id}")
 
 
 def residential_empty_reason(row) -> str:
@@ -1820,7 +1912,7 @@ def render_residential_records(latest: dict):
         st.caption(residential_empty_reason(latest))
         return
     for candidate in candidates:
-        role = candidate.party_role.replace("_", " ").title()
+        role = plain_role(candidate.party_role, capitalize=True)
         score = (
             f" · entered-name score {candidate.name_score:.0f}"
             if candidate.name_score is not None
@@ -1832,8 +1924,8 @@ def render_residential_records(latest: dict):
             unsafe_allow_html=True,
         )
         st.caption(
-            f"{candidate.source} · record {candidate.source_record_id} · "
-            f"{candidate.evidence_tier}{score}"
+            f"{plain_source(candidate.source)} · record {candidate.source_record_id} · "
+            f"{plain_evidence(candidate.evidence_tier)}{score}"
         )
 
 

@@ -16,6 +16,26 @@ textColor = "#1C2024"
 # warning about the action rather than as the ordinary way forward.
 primaryColor = "#1F6FB2"
 
+# Type size, pinned at Streamlit's own default so a later change to the app
+# cannot shrink the reading text unnoticed.
+baseFontSize = 16
+
+# Alert text and tint. Streamlit's light-theme defaults put st.success text at
+# 4.39:1 and st.warning at 4.48:1 against their own tints -- both under the
+# 4.5:1 that WCAG 1.4.3 asks for. These are darker text colours on the same
+# pale tints, written as solid colours (the tint of each alert colour at 10%
+# over the page) so they read the same in the sidebar. The same keys colour
+# links (blue) and inline code (green).
+# tests/test_app_legibility.py holds every pair to 4.5:1.
+greenTextColor = "#0F6A2C"
+greenBackgroundColor = "#E6F6EA"
+blueTextColor = "#0054A3"
+blueBackgroundColor = "#E6F0F8"
+yellowTextColor = "#6B4F00"
+yellowBackgroundColor = "#FCF7E6"
+redTextColor = "#A8353A"
+redBackgroundColor = "#FCEAE9"
+
 # Telemetry, off explicitly rather than by assumption.
 #
 # Streamlit's usage statistics are ON by default, and this file used to set only
