@@ -717,3 +717,96 @@ def test_cli_flag_with_a_key_adds_only_llm_columns(reference_df, monkeypatch, tm
     # run_id is a fresh uuid on every pipeline run, so it is the one column that may differ.
     same = [c for c in plain.columns if c != "run_id"]
     pd.testing.assert_frame_equal(shadowed[same], plain[same])
+
+
+# --- reviewer-requested suggestion ------------------------------------------
+
+
+def test_suggest_for_row_maps_the_pick(reference_df, monkeypatch):
+    monkeypatch.setattr(lr, "_http_post", Http(reply("A", "likely_accept")))
+    record = lr.suggest_for_row(storefront_row(), reference_df, api_key="test-key")
+    assert record["llm_status"] == lr.STATUS_OK
+    assert record["llm_choice_entity_id"] == "B001"
+
+
+def test_suggest_for_row_never_asks_about_a_high_row(reference_df, monkeypatch):
+    http = Http(reply())
+    monkeypatch.setattr(lr, "_http_post", http)
+    record = lr.suggest_for_row(storefront_row(confidence="HIGH", entity_id="B001"), reference_df, api_key="k")
+    assert record["llm_status"] == lr.STATUS_NOT_SENT
+    assert http.calls == []
+
+
+def test_suggest_for_row_gives_a_medium_row_the_neutral_shortlist(reference_df, monkeypatch):
+    http = Http(reply("none", "needs_research"))
+    monkeypatch.setattr(lr, "_http_post", http)
+    row = storefront_row(confidence="MEDIUM", entity_id="B001", suggested_entity_id=None)
+    lr.suggest_for_row(row, reference_df, api_key="k")
+    user = http.calls[0]["body"]["messages"][1]["content"]
+    assert lr.NEUTRAL_CONTROL_EXPLANATION in user
+    assert "matched" not in user.split("Candidates:")[1]
+
+
+def test_suggest_for_row_serves_the_cache_without_a_key(reference_df, monkeypatch):
+    monkeypatch.setattr(lr, "_http_post", Http(reply("A", "likely_accept")))
+    lr.suggest_for_row(storefront_row(), reference_df, api_key="k", snapshot="snap")
+    silent = Http(reply())
+    monkeypatch.setattr(lr, "_http_post", silent)
+    record = lr.suggest_for_row(storefront_row(), reference_df, api_key=None, snapshot="snap")
+    assert record["llm_status"] == lr.STATUS_OK and silent.calls == []
+
+
+def test_suggest_for_row_does_not_modify_the_row(reference_df, monkeypatch):
+    monkeypatch.setattr(lr, "_http_post", Http(reply("A", "likely_accept")))
+    row = storefront_row()
+    before = dict(row)
+    lr.suggest_for_row(row, reference_df, api_key="k")
+    assert row == before
+
+
+def _record(**values):
+    record = {column: "" for column in lr.OUTPUT_COLUMNS}
+    record.update(llm_status=lr.STATUS_OK, llm_evidence_for="Fits.", llm_evidence_against="Far.", llm_settle="Call.")
+    record.update(values)
+    return record
+
+
+def test_display_likely_accept_pick_suggests():
+    shown = lr.suggestion_display(_record(llm_triage="likely_accept", llm_choice_name="COMPASS COFFEE"))
+    assert shown["kind"] == "suggests"
+    assert shown["headline"] == "AI suggests: COMPASS COFFEE"
+    assert shown["details"] == ["For: Fits.", "Against: Far.", "What would settle it: Call."]
+
+
+def test_display_ambiguous_pick_leans():
+    shown = lr.suggestion_display(_record(llm_triage="ambiguous_branch", llm_choice_name="COMPASS COFFEE"))
+    assert shown["kind"] == "leans"
+    assert shown["headline"].startswith("AI leans toward: COMPASS COFFEE.")
+
+
+def test_display_housing_pick_names_the_role():
+    shown = lr.suggestion_display(
+        _record(llm_triage="likely_accept", llm_choice_name="ACME LLC", llm_choice_party_role="property_manager")
+    )
+    assert shown["headline"] == "AI suggests: ACME LLC (property manager)"
+
+
+def test_display_no_pick_reports_the_triage():
+    shown = lr.suggestion_display(_record(llm_triage="wrong_property"))
+    assert shown["kind"] == "none"
+    assert "wrong property" in shown["headline"]
+
+
+@pytest.mark.parametrize("status", [lr.STATUS_HTTP_ERROR, lr.STATUS_INVALID, lr.STATUS_RATE_LIMITED,
+                                    lr.STATUS_NO_CANDIDATES, lr.STATUS_NOT_SENT, lr.STATUS_SKIPPED_QUOTA])
+def test_display_without_an_answer_is_unavailable(status):
+    shown = lr.suggestion_display(_record(llm_status=status, llm_choice_name="X", llm_triage="likely_accept"))
+    assert shown["kind"] == "unavailable" and shown["details"] == []
+
+
+def test_snapshot_id_changes_with_the_registry_file(tmp_path):
+    path = tmp_path / "ref.csv"
+    path.write_text("a\n")
+    first = lr.snapshot_id(str(path))
+    path.write_text("a,b\n")
+    assert lr.snapshot_id(str(path)) != first

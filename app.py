@@ -53,6 +53,7 @@ from src.expired_lane import (
     load_expired_reference,
     search_expired,
 )
+from src import llm_review
 from src.residential_sources import RESIDENTIAL_SOURCE_PATHS
 from src.residential_sources import build_index as build_residential_index
 from src.residential_sources import sources_version as residential_sources_version
@@ -839,6 +840,8 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
         for lead in text_leads(row):
             st.caption(lead)
 
+        render_ai_suggestion(row, reference_df, key=f"queue-{key}")
+
         NONE_LABEL = "None of these — let me search"
         options = [c.entity_id for c in candidates] + ["__none__"]
         by_id = {c.entity_id: c for c in candidates}
@@ -1611,6 +1614,64 @@ def render_expired_lane(latest: dict, key: str = "single"):
         )
 
 
+def render_ai_suggestion(row, reference_df, key: str):
+    """Offer a reviewer-requested AI suggestion for one row.
+
+    A button, like the expired-licence search: nothing leaves the machine
+    unless the reviewer asks, the answer never selects a candidate, and nothing
+    is recorded from it (ARCHITECTURE.md D9). Shown only when an OpenRouter key
+    is configured and the row is not HIGH. A pick the model is unsure of reads
+    as "leans toward" rather than being hidden: on the shadow run's rows with a
+    known answer, every such pick was correct (docs/llm_shadow/FINDINGS.md).
+    """
+    if not llm_review.api_key_configured():
+        return
+    if str(row.get("confidence", "")).upper() == "HIGH":
+        return
+
+    # Stored with the entry it was asked for, so an answer never leaks onto
+    # the next row or the next lookup.
+    state_key = f"ai_suggestion_{key}"
+    entry = (str(row.get("entered_business_name", "")), str(row.get("entered_address", "")))
+    st.markdown('<div class="field-label">AI suggestion</div>', unsafe_allow_html=True)
+    if st.button("Ask AI for a suggestion", key=f"ai-btn-{key}"):
+        with st.spinner("Asking the AI…"):
+            record = llm_review.suggest_for_row(
+                row,
+                reference_df,
+                context=review_context(REFERENCE_PATH),
+                snapshot=llm_review.snapshot_id(REFERENCE_PATH),
+            )
+        st.session_state[state_key] = (entry, record)
+
+    stored = st.session_state.get(state_key)
+    record = stored[1] if stored is not None and stored[0] == entry else None
+    if record is None:
+        st.caption(
+            "Sends the entered business name and address, and the candidates "
+            "shown here, to an outside AI model. Private individuals' names "
+            "are withheld. Not sent unless you ask."
+        )
+        return
+
+    shown = llm_review.suggestion_display(record)
+    if shown["kind"] == "suggests":
+        st.success(shown["headline"])
+    elif shown["kind"] == "leans":
+        st.warning(shown["headline"])
+    elif shown["kind"] == "none":
+        st.info(shown["headline"])
+    else:
+        st.caption(shown["headline"])
+        return
+    for line in shown["details"]:
+        st.caption(line)
+    st.caption(
+        f"A suggestion from {record.get('llm_model', 'the AI')}. It selects "
+        "nothing; check it against the evidence before you decide."
+    )
+
+
 def render_residential_address_leads(latest: dict):
     """Show residential-source parties at this address for a storefront miss.
 
@@ -1849,6 +1910,7 @@ def single_lookup(reference_df):
         render_alternates(latest)
         render_expired_lane(latest)
         render_residential_address_leads(latest)
+    render_ai_suggestion(latest, reference_df, key="single")
 
     if latest["entity_id"]:
         matched_row = reference_df[reference_df["entity_id"] == latest["entity_id"]]

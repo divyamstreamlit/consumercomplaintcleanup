@@ -191,14 +191,23 @@ Open `output/cleaned.csv` in Excel. The new columns are
 `suggested_name`, `suggested_address`, and `confidence`. Sort by `confidence`
 to review the `REVIEW` and `NO_MATCH` rows first.
 
-### The LLM shortlist picker (shadow)
+### The LLM shortlist picker
 
-A free model on OpenRouter reads each `REVIEW` and `NO_MATCH` row's shortlist.
-It picks one candidate or answers "none", and it triages the row. A human still
-decides. The pass is a shadow: it writes new `llm_*` columns and changes no
-other column. The reviewer app does not read them.
+A free model on OpenRouter reads a held row's shortlist. It picks one
+candidate or answers "none", and it triages the row. A human still decides.
 
-The key goes in the environment, never in a file the repo tracks:
+In the reviewer app, a row that is not HIGH shows an **Ask AI for a
+suggestion** button when `OPENROUTER_API_KEY` is set. Nothing is sent until
+the reviewer presses it. The answer reads "AI suggests" when the model is
+confident and "AI leans toward" when it cannot confirm the branch or party,
+with its evidence for and against. It selects no candidate and records
+nothing. `docs/llm_shadow/FINDINGS.md` holds the measurements behind it.
+
+The batch pass and the report script below write `llm_*` columns and change
+no other column.
+
+The key goes in the environment, never in a file the repo tracks. The app's
+launcher, `.claude/run_reviewer.py`, loads it from `.env`:
 
 ```
 export OPENROUTER_API_KEY=...               # required
@@ -240,10 +249,11 @@ This version is built and tested **only on synthetic sample data** in
 | Default | **None.** All matching is local. |
 | `--use-embeddings` | **None.** The model runs locally; weights are downloaded once at install. |
 | `--use-foursquare` | The *business name and address only* — never full complaint records — for rows the tool could not resolve on its own. |
-| `--use-llm-review` | The entered business name and address, the reason the row was held, and each candidate's registry name, address and source. Nothing else: not the complainant, not the complaint ID. A housing party that looks like a person is sent as "Individual (name withheld)". |
+| `--use-llm-review`, or **Ask AI for a suggestion** in the app | The entered business name and address, the reason the row was held, and each candidate's registry name, address and source. Nothing else: not the complainant, not the complaint ID. A housing party that looks like a person is sent as "Individual (name withheld)". |
 
-So the only modes that transmit anything are `--use-foursquare` and
-`--use-llm-review`, and only for unresolved rows. Before this tool touches live records, the office should
+So the only modes that transmit anything are `--use-foursquare`,
+`--use-llm-review` and the app's AI button, and only for rows a person or the
+batch flag sends. Before this tool touches live records, the office should
 confirm: where cleaned files are stored, who may run it, whether outbound
 lookups to a third-party API are permissible for complaint-derived fields, and
 that the Foursquare and OpenRouter keys are office-approved accounts.

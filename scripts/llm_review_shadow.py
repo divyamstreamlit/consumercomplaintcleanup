@@ -59,7 +59,7 @@ sys.path.insert(0, ".")
 from src import llm_review as lr  # noqa: E402
 from src.pipeline import process_complaints  # noqa: E402
 from src.residential import is_residential_complaint  # noqa: E402
-from src.residential_sources import build_index, sources_version  # noqa: E402
+from src.residential_sources import build_index  # noqa: E402
 from src.review import ReviewContext  # noqa: E402
 
 REFERENCE_PATH = "data/reference/dc_businesses.csv"
@@ -363,8 +363,7 @@ def main() -> int:
     index = build_index()
     if index is None:
         print("No residential source files found; the housing lane and address leads are empty.")
-    stat = os.stat(REFERENCE_PATH)
-    snapshot_id = f"{REFERENCE_PATH}:{stat.st_size}:{stat.st_mtime_ns}|{sources_version()}"
+    snapshot_id = lr.snapshot_id(REFERENCE_PATH)
 
     send, meta, notes = build_inputs(args, reference, index)
     context = ReviewContext.build(reference)

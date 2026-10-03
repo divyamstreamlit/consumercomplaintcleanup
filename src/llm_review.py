@@ -808,3 +808,97 @@ def review_shortlists(
     return pd.DataFrame.from_dict(records, orient="index", columns=OUTPUT_COLUMNS).reindex(
         [i for i in result_df.index if i in records]
     )
+
+
+# --------------------------------------------------------------------------
+# Reviewer-requested suggestion (the reviewer app)
+# --------------------------------------------------------------------------
+
+
+def snapshot_id(reference_path: str) -> str:
+    """Names the registry file and housing sources a shortlist was built from,
+    for the cache key. The app and the shadow script share it, so an answer
+    either one paid for is served free to the other."""
+    from src.residential_sources import sources_version
+
+    stat = os.stat(reference_path)
+    return f"{reference_path}:{stat.st_size}:{stat.st_mtime_ns}|{sources_version()}"
+
+
+def api_key_configured() -> bool:
+    return bool(os.environ.get("OPENROUTER_API_KEY"))
+
+
+def suggest_for_row(row, reference_df, context=None, api_key=None, model=None, snapshot="") -> dict:
+    """One suggestion for the row a reviewer is looking at, or a record whose
+    `llm_status` says why there is none.
+
+    A HIGH row is never asked about. A REVIEW/NO_MATCH row gets the shortlist
+    the reviewer sees; a MEDIUM row gets the neutralised shortlist the shadow
+    run measured, so the model gives a second opinion instead of reading the
+    tool's own answer back. Writes nothing to the row.
+    """
+    model = model or os.environ.get("OAG_LLM_MODEL") or DEFAULT_MODEL
+    if _text(row.get("confidence")).upper() == "HIGH":
+        return _blank_record(LANE_STOREFRONT, model, STATUS_NOT_SENT)
+    frame = pd.DataFrame([dict(row)])
+    result = review_shortlists(
+        frame, reference_df, api_key=api_key, model=model, max_calls=1,
+        context=context, snapshot_id=snapshot, include_resolved=True,
+    )
+    if result.empty:
+        return _blank_record(LANE_STOREFRONT, model, STATUS_NOT_SENT)
+    return result.iloc[0].to_dict()
+
+
+def suggestion_display(record: dict) -> dict:
+    """What the reviewer reads, from one `llm_*` record.
+
+    A pick triaged likely_accept reads as "suggests". Any other pick reads as
+    "leans toward": on the 124 shadow rows with a known answer, all 24 picks
+    triaged ambiguous_branch were correct, so the hesitation marks a branch
+    the model cannot confirm, not a wrong answer. No pick reads as the triage.
+    Returns {"kind": "suggests" | "leans" | "none" | "unavailable",
+    "headline": str, "details": [str]}.
+    """
+    status = _text(record.get("llm_status"))
+    if status != STATUS_OK:
+        reasons = {
+            STATUS_NO_CANDIDATES: "There is no shortlist for the AI to choose from.",
+            STATUS_INVALID: "The AI's reply could not be read. Decide without it.",
+            STATUS_HTTP_ERROR: "The AI service did not answer. Try again later.",
+            STATUS_RATE_LIMITED: "The AI service's request limit is reached. Try again later.",
+            STATUS_SKIPPED_QUOTA: "The AI service's request limit is reached. Try again later.",
+            STATUS_NOT_SENT: "The AI is not asked about this row.",
+        }
+        return {"kind": "unavailable", "headline": reasons.get(status, "No AI suggestion."), "details": []}
+
+    triage = _text(record.get("llm_triage"))
+    name = _text(record.get("llm_choice_name"))
+    role = _role_text(record.get("llm_choice_party_role"))
+    target = f"{name} ({role})" if name and role else name
+    triage_words = {
+        "likely_accept": "One candidate fits",
+        "ambiguous_branch": "The business fits but the branch is unclear",
+        "ambiguous_party": "Several parties could be the respondent",
+        "wrong_property": "The address may point at the wrong property",
+        "needs_research": "The shortlist does not settle it",
+        "not_a_dc_business": "This may not be a DC registered business",
+        "not_housing": "This may not be about rental housing",
+    }
+    if name and triage == "likely_accept":
+        kind, headline = "suggests", f"AI suggests: {target}"
+    elif name:
+        kind, headline = "leans", f"AI leans toward: {target}. {triage_words.get(triage, triage)}."
+    else:
+        kind, headline = "none", f"AI makes no pick. {triage_words.get(triage, triage)}."
+    details = []
+    for label, column in (
+        ("For", "llm_evidence_for"),
+        ("Against", "llm_evidence_against"),
+        ("What would settle it", "llm_settle"),
+    ):
+        text = _text(record.get(column))
+        if text:
+            details.append(f"{label}: {text}")
+    return {"kind": kind, "headline": headline, "details": details}
