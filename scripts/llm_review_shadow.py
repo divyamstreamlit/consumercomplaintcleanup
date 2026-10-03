@@ -30,10 +30,11 @@ Measurements, kept apart and never blended:
   decisions (--decisions PAIRS.csv ...) pairs from scripts/export_labelled_pairs.py:
             agreement of the model's pick with the reviewer's choice.
 
-Housing candidates need app.py's residential columns. `attach_housing_evidence`
-below reproduces app.py's routing (attach_residential_evidence, without its
-MEDIUM promotion) because app.py cannot be imported without Streamlit. It
-duplicates that routing; the open app.py split should replace the copy.
+Housing candidates need the reviewer app's residential columns.
+`attach_housing_evidence` below calls the app's own routing step,
+src.residential_evidence.attach_residential_routing, and skips the app's MEDIUM
+promotion (promote_residential_matches): the shadow run measures the model
+against the pipeline's decisions, so no row's confidence moves.
 
 Privacy: housing parties that look like natural persons are withheld from the
 request (src.residential.is_individual_party) and shown as "[REDACTED
@@ -58,7 +59,7 @@ import pandas as pd
 sys.path.insert(0, ".")
 from src import llm_review as lr  # noqa: E402
 from src.pipeline import process_complaints  # noqa: E402
-from src.residential import is_residential_complaint  # noqa: E402
+from src.residential_evidence import attach_residential_routing  # noqa: E402
 from src.residential_sources import build_index  # noqa: E402
 from src.review import ReviewContext  # noqa: E402
 
@@ -81,42 +82,17 @@ def _read(path: str) -> pd.DataFrame:
     return frame.rename(columns={"case_id": "complaint_id", "entered_name": "entered_business_name"})
 
 
-def _has_entity(value) -> bool:
-    return value is not None and pd.notna(value) and str(value).strip() != ""
-
-
 def attach_housing_evidence(result: pd.DataFrame, index) -> pd.DataFrame:
-    """Add app.py's residential_* columns to pipeline output.
+    """Add the app's residential_* routing columns to pipeline output.
 
-    Same routing as app.py::attach_residential_evidence: a residential
+    The routing is the app's (src.residential_evidence): a residential
     complaint with no resolved entity gets the property's parties (and the
     other-quadrant forms of its address when it has none); a held storefront
-    row gets the parties on file at its address as leads. Unlike app.py this
-    never promotes a row's confidence.
+    row gets the parties on file at its address as leads. Unlike the app this
+    never promotes a row's confidence, and it omits the party count, which
+    nothing here reads.
     """
-    from src.residential import candidates_to_json
-
-    out = result.copy()
-    routed, candidates_json, alternatives, leads_json = [], [], [], []
-    for _, row in out.iterrows():
-        resolved = _has_entity(row.get("entity_id"))
-        is_residential = is_residential_complaint(row) and not resolved
-        candidates = index.lookup_complaint(row) if is_residential and index is not None else []
-        quadrants = ()
-        if is_residential and index is not None and not candidates:
-            quadrants = index.quadrant_alternatives(row.get("entered_address", row.get("premise_address", "")))
-        leads = []
-        if not is_residential and not resolved and str(row.get("confidence", "")) in HELD and index is not None:
-            leads = index.lookup_complaint(row)
-        routed.append(is_residential)
-        candidates_json.append(candidates_to_json(candidates))
-        alternatives.append("; ".join(quadrants))
-        leads_json.append(candidates_to_json(leads))
-    out["residential_routed"] = routed
-    out["residential_candidates"] = candidates_json
-    out["residential_quadrant_alternatives"] = alternatives
-    out["residential_address_leads"] = leads_json
-    return out
+    return attach_residential_routing(result, index).drop(columns=["residential_candidate_count"])
 
 
 def _run_pipeline(frame: pd.DataFrame, reference: pd.DataFrame, index) -> pd.DataFrame:

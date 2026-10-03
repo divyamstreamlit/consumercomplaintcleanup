@@ -18,8 +18,9 @@ Two lanes share this module:
   options.
 * housing -- the row is routed residential (`residential_routed`); candidates
   are the `ResidentialCandidate` parties in `residential_candidates`, decoded
-  with `candidates_from_json`. The columns come from app.py's
-  `attach_residential_evidence`; the pipeline itself does not write them.
+  with `candidates_from_json`. The columns come from the app's
+  `src.residential_evidence.attach_residential_evidence`; the pipeline itself
+  does not write them.
 
 DATA ALLOWLIST. A request carries only: the entered business name, the entered
 address, the held-reason text, and per candidate its registry name, address,

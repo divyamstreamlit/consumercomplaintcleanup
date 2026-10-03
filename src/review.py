@@ -909,3 +909,14 @@ def progress(
         return (0, 0)
     decided = sum(1 for key in queue["row_key"] if store.get(key) is not None)
     return (decided, len(queue))
+
+
+def split_auto_review(result_df: pd.DataFrame):
+    """Split a processed batch into the auto-cleaned rows and the review queue.
+
+    Only BUCKET_AUTO needed no human judgment call. Everything else -- verify,
+    review, and even discard rows -- goes to the queue, same as "Review a
+    batch"'s queue_frame(): "cleaned" means "nobody needs to look at this."
+    """
+    is_auto = result_df["review_bucket"] == BUCKET_AUTO
+    return result_df[is_auto], result_df[~is_auto]

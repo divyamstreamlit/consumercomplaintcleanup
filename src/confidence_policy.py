@@ -226,7 +226,7 @@ RULES: tuple[Rule, ...] = (
          "api_resolve.py enhance_with_api"),
     Rule("R20", "residential_address_match", _t("REVIEW"),
          "App pass: property-linked records identify parties for a reviewer.",
-         "app.py residential pass"),
+         "residential_evidence.py promote_residential_matches"),
 )
 
 

@@ -55,7 +55,7 @@ from src.review import BUCKET_AUTO, ReviewContext, add_review_columns
 DEFAULT_OUTDIR = "outputs/"
 DEFAULT_CHUNK_SIZE = 1000
 DEFAULT_REFERENCE = "data/reference/dc_businesses.csv"
-# Same sources app.py's attach_residential_evidence() reads (BBL, then the
+# Same sources the reviewer app reads (ui/data.py; BBL, then the
 # RentRegistry adapter). Not a CLI flag -- these are fixed companion
 # references, not something a reviewer picks per run. Kept only for
 # back-compat with a pre-existing test fixture that patches this name; it is
@@ -136,12 +136,12 @@ def load_residential_index(paths: tuple[str, ...] = RESIDENTIAL_SOURCE_PATHS):
 
 
 def attach_residential_evidence(result_df: pd.DataFrame, residential_idx) -> pd.DataFrame:
-    """Attach reviewer-only property leads. Mirrors app.py's attach_residential_evidence().
+    """Attach reviewer-only property leads: the routing flag, the count and the candidates.
 
-    Reimplemented here instead of imported from app.py so this script never
-    pulls in Streamlit -- the logic is a thin loop over src/residential.py,
-    which both callers already share, so duplicating it is cheap and keeps
-    this CLI independent of the reviewer UI module.
+    A narrower cut than src/residential_evidence.attach_residential_routing,
+    which the reviewer app uses: this writes no quadrant alternatives or
+    address leads and promotes no row, so the CLI's output columns are fixed
+    by this function.
     """
     out = result_df.copy()
     routed, candidate_counts, candidate_payloads = [], [], []

@@ -317,7 +317,7 @@ def _drop_unsafe_quadrantless_keys(
     reviewer-facing message then blames the source for a decision this
     function made -- see ``ResidentialIndex.quadrant_alternatives``, which
     answers the reviewer's question from the surviving map rather than from
-    this record, and ``app.py::residential_empty_reason``, which words it.
+    this record, and ``ui/components.py::residential_empty_reason``, which words it.
 
     Some properties in the source data carry two premise-address rows for the
     same building, one with the quadrant and one without -- a source data
@@ -638,7 +638,7 @@ class ResidentialIndex:
         "manual research item" the UI used to report for all three. This
         method separates them by the one question whose answer a reviewer can
         act on -- is there a quadrant to add? -- and both empty-state messages
-        in ``app.py`` branch on it.
+        in ``ui/components.py`` branch on it.
 
         MEASURED 2026-09-24 over the three residential sources: 116,579
         quadrant-less forms have at least one quadrant-bearing key here. 148
@@ -730,7 +730,7 @@ class ResidentialIndex:
                 #
                 # None rather than 0.0, deliberately. None is already what this
                 # field carries when no name was typed, and
-                # app.py::render_residential_records reads it as "no score to
+                # ui/components.py::render_residential_records reads it as "no score to
                 # show" and omits the suffix. A 0.0 would render as a measured
                 # worst-possible match against a party whose name cannot be
                 # compared at all -- a claim about the party rather than about
