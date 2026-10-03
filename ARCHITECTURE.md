@@ -107,6 +107,21 @@ no house number. `has_house_number` in `src/clean_addresses.py` decides, and
 `src/pipeline.py` caps such rows at MEDIUM in both the row-level and the
 clustered paths. EVAL row 100 records the cap and the six labels it moved.
 
+**D11. An AI model suggests a candidate; it never decides.** On any row
+that is not HIGH, the reviewer may press "Ask AI for a suggestion". A free
+OpenRouter model then picks from the shortlist the reviewer already sees, or
+answers "none". Nothing leaves the machine until the reviewer asks. The
+request carries the entered name and address, the reason the row was held,
+and the candidates, and it withholds every housing party that looks like a
+natural person. The answer selects no candidate and records no decision, so
+D9 holds unchanged. A reviewer's verdict on the answer goes to `ai_feedback`.
+`src/llm_review.py` holds the request and the display rules, and
+`docs/llm_shadow/FINDINGS.md` holds the measurements that justified moving
+it out of shadow, including why the model was chosen. *Reopen if* reviewer
+feedback shows the model wrong often enough to mislead, if the office forbids
+sending complaint-derived fields to an outside model, or if anyone proposes
+an automatic use such as pre-selecting the AI's pick.
+
 ## Confidence policy
 
 **Status: draft for owner approval.** Only C1 is signed (D10). The code is
@@ -291,7 +306,7 @@ the next piece of work.
 The work order now lives in `docs/09_24_26CompleteAssessment.md` §8, which
 supersedes this section. That document names the eight steps, their goals,
 current code state, deliverables, acceptance tests, and model recommendations.
-This file preserves the settled decisions (D1–D10); read the assessment for
+This file preserves the settled decisions (D1–D11); read the assessment for
 what is being built and in what sequence.
 
 ## Open: owner decisions

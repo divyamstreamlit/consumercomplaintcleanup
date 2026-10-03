@@ -13,6 +13,22 @@ the model triages `likely_accept` reads as "suggests". A pick it triages
 the branch". The model never decides, and nothing exports on its word (D9).
 Moving it out of shadow is an owner decision.
 
+## Model choice
+
+Three free OpenRouter models answered the same 15 rows: 8 housing rows and 7
+held storefront rows.
+
+| Model | Usable replies | Failures |
+|---|---|---|
+| `nvidia/nemotron-3-super-120b-a12b:free` | 15 of 15 | none |
+| `nvidia/nemotron-3-ultra-550b-a55b:free` | 10 of 15 | 3 overloaded (HTTP 503), 2 invalid JSON |
+| `thinkingmachines/inkling:free` | 0 | HTTP 403: the free endpoint serves agentic harnesses only |
+
+Where both Nemotron models answered, they agreed on 9 of 10 rows. On the
+tenth, T007, Ultra picked a housing licensee where Super answered
+`ambiguous_party`; the same company holds both roles there, so Super's answer
+is the safer one. Super is therefore the default, and it is also the fastest.
+
 ## Rows with a known answer
 
 The positive control sent 124 Tier A rows that expect HIGH or MEDIUM with a
