@@ -202,7 +202,7 @@ The key goes in the environment, never in a file the repo tracks:
 
 ```
 export OPENROUTER_API_KEY=...               # required
-export OAG_LLM_MODEL=thinkingmachines/inkling:free   # optional; this is the default
+export OAG_LLM_MODEL=nvidia/nemotron-3-super-120b-a12b:free   # optional; this is the default
 
 # the batch pipeline, storefront rows only
 PYTHONPATH=. python -m src.pipeline --input ... --output ... --use-llm-review

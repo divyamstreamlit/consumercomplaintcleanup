@@ -55,7 +55,10 @@ from src.residential import candidates_from_json, is_individual_party
 from src.review import NOTE_EXPLANATIONS, ReviewContext, candidates_for_row, explain_row
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
-DEFAULT_MODEL = "thinkingmachines/inkling:free"
+# Chosen by a 15-row bake-off (2026-10-03): 15 of 15 usable replies, against
+# 10 of 15 for nemotron-3-ultra (overloaded, invalid JSON). The inkling:free
+# endpoint answers 403: it serves only agentic harnesses, not plain API calls.
+DEFAULT_MODEL = "nvidia/nemotron-3-super-120b-a12b:free"
 PROMPT_VERSION = "v1"
 CACHE_PATH = "data/cache/llm_review_cache.json"
 LOG_PATH = "output/llm_review_log.csv"
@@ -780,7 +783,8 @@ def review_shortlists(
             announce(
                 f"LLM review: {shown} from OpenRouter for model {model}: "
                 f"{message or 'no error text returned'}"
-                + (" Stopping; check the key." if code in (401, 403) else "")
+                + (" Stopping; check the key." if code == 401 else "")
+                + (" Stopping; the key was accepted but this model refused the request." if code == 403 else "")
             )
             record = _blank_record(lane, model, STATUS_HTTP_ERROR)
         else:
