@@ -59,8 +59,13 @@ DEFAULT_MODEL = "thinkingmachines/inkling:free"
 PROMPT_VERSION = "v1"
 CACHE_PATH = "data/cache/llm_review_cache.json"
 LOG_PATH = "output/llm_review_log.csv"
-REQUEST_TIMEOUT_SECONDS = 90
-MAX_REPLY_TOKENS = 800
+# Most free models reason before answering, and OpenRouter counts reasoning
+# against max_tokens; a small budget comes back as finish_reason "length" with
+# empty content, which still spends one of the day's requests. Free tokens cost
+# nothing and requests are the scarce resource, so the budget is generous. The
+# timeout covers it at the slowest free throughput listed (about 24 tokens/s).
+REQUEST_TIMEOUT_SECONDS = 300
+MAX_REPLY_TOKENS = 8000
 MIN_SPACING_SECONDS = 3.1
 DEFAULT_MAX_CALLS = 50
 
