@@ -32,6 +32,7 @@ from src.review import (
     duplicate_complaint_ids,
     row_key,
 )
+from src.llm_review import STATUS_OK
 from src.store import Store
 
 DEFAULT_STORE_PATH = "output/oag.sqlite"
@@ -241,6 +242,40 @@ class Service:
 
     def undo(self, batch_id: str, row_key: str) -> None:
         self.decisions(batch_id).clear(row_key)
+
+    # -- AI feedback ---------------------------------------------------------
+
+    def record_ai_feedback(self, batch_id: str, row_key: str, verdict: str, record: dict,
+                           reviewer: str = "") -> dict:
+        """Keep a reviewer's verdict ("helpful" or "wrong") on the AI
+        suggestion `record` (an `llm_*` record from llm_review.suggest_for_row)
+        for one complaint of the batch. The verdict replaces that reviewer's
+        earlier one for the complaint and is audited. It is evidence about the
+        AI only: no decision, export or final_* column reads it (D9). Raises
+        KeyError for an unknown batch or row, and ValueError for a verdict
+        that is not helpful/wrong or a record that holds no answer."""
+        batch = self.store.get_batch(batch_id)
+        if batch is None:
+            raise KeyError(f"unknown batch {batch_id}")
+        if not self.store.has_complaint(batch_id, row_key):
+            raise KeyError(f"unknown row {row_key} in batch {batch_id}")
+        if record.get("llm_status") != STATUS_OK:
+            raise ValueError("feedback needs an answered AI suggestion")
+        return self.store.record_ai_feedback(
+            batch["dataset"], row_key, verdict, reviewer, batch_id,
+            model=str(record.get("llm_model") or ""),
+            prompt_version=str(record.get("llm_prompt_version") or ""),
+            llm_lane=str(record.get("llm_lane") or ""),
+            llm_choice_id=str(record.get("llm_choice_entity_id") or record.get("llm_choice_party_id") or ""),
+            llm_triage=str(record.get("llm_triage") or ""),
+        )
+
+    def ai_feedback(self, batch_id: str, row_key: str, reviewer: str = "") -> Optional[dict]:
+        """The reviewer's current verdict on the complaint's AI suggestion, or None."""
+        batch = self.store.get_batch(batch_id)
+        if batch is None:
+            raise KeyError(f"unknown batch {batch_id}")
+        return self.store.get_ai_feedback(batch["dataset"], row_key, reviewer)
 
     # -- export --------------------------------------------------------------
 

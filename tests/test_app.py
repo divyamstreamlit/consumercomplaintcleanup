@@ -247,6 +247,117 @@ def test_verify_bucket_row_has_no_suggestion_section(batch_app):
     assert heading_hits == []
 
 
+def _document_order(block, out=None):
+    """(element type, label or text) for every element under `block`, in the
+    order the page draws them."""
+    from streamlit.testing.v1.element_tree import Block
+
+    out = [] if out is None else out
+    for child in block.children.values():
+        if isinstance(child, Block):
+            _document_order(child, out)
+        else:
+            out.append((child.type, getattr(child, "label", None) or str(getattr(child, "value", ""))))
+    return out
+
+
+def _canned_ai_answer(row, reference_df, **_):
+    from src import llm_review as lr
+
+    record = {column: "" for column in lr.OUTPUT_COLUMNS}
+    record.update(
+        llm_status=lr.STATUS_OK, llm_lane=lr.LANE_STOREFRONT, llm_model=lr.DEFAULT_MODEL,
+        llm_prompt_version=lr.PROMPT_VERSION, llm_triage="ambiguous_branch",
+        llm_choice_name="TATTE BAKERY", llm_choice_entity_id="BL1",
+        llm_evidence_for="The name fits.", llm_evidence_against="The branch is unclear.",
+        llm_settle="A phone call.",
+    )
+    return record
+
+
+def test_ai_box_follows_the_pickers_and_its_feedback_is_stored_without_a_decision(monkeypatch):
+    """The AI box reads after the evidence and the options. For, Against and
+    What-would-settle-it are one list. Helpful / Wrong store a verdict that the
+    second press replaces, and no decision appears."""
+    if AppTest is None:
+        pytest.skip("streamlit.testing.v1.AppTest is not available")
+    import os
+
+    from src import llm_review as lr
+    from src.store import Store
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setattr(lr, "suggest_for_row", _canned_ai_answer)
+    at = AppTest.from_file("app.py", default_timeout=180)
+    at.run()
+    at.sidebar.radio[0].set_value("Review a batch")
+    at.run()
+    at.sidebar.file_uploader[0].set_value(("fixture.csv", _FIXTURE_CSV, "text/csv"))
+    at.run()
+    batch_id = at.session_state["batch_id"]
+    assert [b.label for b in at.button if b.label in ("Helpful", "Wrong")] == []
+
+    next(b for b in at.button if b.label == "Ask AI for a suggestion").click().run()
+    assert not at.exception, [str(e) for e in at.exception]
+    page = _document_order(at.main)
+    position = {item: i for i, item in enumerate(page)}
+    ai_box = next(i for i, (kind, text) in enumerate(page) if "AI suggestion" in text and kind == "markdown")
+    assert position[("radio", "Name match")] < ai_box
+    assert position[("radio", "Address-aware suggestion")] < ai_box
+
+    kinds_from_box = [kind for kind, _ in page[ai_box:]]
+    assert kinds_from_box[:3] == ["markdown", "button", "warning"]  # label, ask button, "leans toward" headline
+    track = [text for kind, text in page if kind == "caption" and text.startswith("On ")]
+    assert track == [lr.track_record_text(lr.load_shadow_summary(), lr.DEFAULT_MODEL, lr.PROMPT_VERSION)]
+    lists = [text for kind, text in page if kind == "markdown" and "settle it" in text]
+    assert len(lists) == 1
+    assert lists[0].replace("\\", "").splitlines() == [
+        "- For: The name fits.", "- Against: The branch is unclear.", "- What would settle it: A phone call.",
+    ]
+    assert not [1 for kind, text in page if kind == "caption" and text.startswith(("For", "Against"))]
+    assert {"Helpful", "Wrong"} <= {text for kind, text in page if kind == "button"}
+
+    store = Store(os.environ["OAG_STORE_PATH"])
+    next(b for b in at.button if b.label == "Helpful").click().run()
+    assert not at.exception, [str(e) for e in at.exception]
+    assert store.get_ai_feedback("fixture", "C1", "")["verdict"] == "helpful"
+    assert any(c.value == "Recorded: you marked this suggestion Helpful." for c in at.caption)
+
+    next(b for b in at.button if b.label == "Wrong").click().run()
+    row = store.get_ai_feedback("fixture", "C1", "")
+    assert row["verdict"] == "wrong" and row["batch_id"] == batch_id and row["model"] == lr.DEFAULT_MODEL
+    assert [r["verdict"] for r in store.ai_feedback("fixture") if r["row_key"] == "C1"] == ["wrong"]
+    assert any(c.value == "Recorded: you marked this suggestion Wrong." for c in at.caption)
+    assert store.get_decision("fixture", "C1") is None
+
+
+def test_markdown_text_escapes_what_markdown_acts_on():
+    assert app._markdown_text("costs $5 and $10\n*bold* [x](y) :tada:") == (
+        "costs \\$5 and \\$10 \\*bold\\* \\[x\\](y) \\:tada\\:"
+    )
+
+
+def test_single_lookup_shows_the_ai_suggestion_without_feedback_buttons(monkeypatch):
+    """A single lookup has no batch in the store, so nothing could hold a verdict."""
+    if AppTest is None:
+        pytest.skip("streamlit.testing.v1.AppTest is not available")
+    from src import llm_review as lr
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setattr(lr, "suggest_for_row", _canned_ai_answer)
+    at = AppTest.from_file("app.py", default_timeout=180)
+    at.run()
+    at.sidebar.radio[0].set_value("Look up one business")
+    at.run()
+    next(t for t in at.text_input if t.label == "Entered business name").set_value("Tatte Vaker")
+    next(t for t in at.text_input if t.label == "Entered address").set_value("Wisconsin Ave SE")
+    next(b for b in at.button if b.label == "Resolve").click().run()
+    next(b for b in at.button if b.label == "Ask AI for a suggestion").click().run()
+    assert not at.exception, [str(e) for e in at.exception]
+    assert [w.value for w in at.warning if w.value.startswith("AI leans toward")]
+    assert [b.label for b in at.button if b.label in ("Helpful", "Wrong")] == []
+
+
 def test_single_lookup_shows_legacy_alternates_and_suggestions_in_order():
     """Test 18: single_lookup must show BOTH lists, address-aware first.
 
