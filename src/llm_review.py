@@ -817,8 +817,10 @@ def review_shortlists(
 
 def snapshot_id(reference_path: str) -> str:
     """Names the registry file and housing sources a shortlist was built from,
-    for the cache key. The app and the shadow script share it, so an answer
-    either one paid for is served free to the other."""
+    for the cache key. The app and the shadow script share it, so a request
+    either one already sent is served from the cache. The two rarely send the
+    same request: a row's shortlist and held reason differ between the app's
+    lookup and the shadow script's Tier A run."""
     from src.residential_sources import sources_version
 
     stat = os.stat(reference_path)
