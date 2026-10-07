@@ -201,6 +201,12 @@ NOTE_EXPLANATIONS = {
         "business's registered name, so confirm it names the business the "
         "consumer meant before using it."
     ),
+    "office_nickname_housing": (
+        "The name typed matches a nickname the office keeps for one housing "
+        "property, and the property's address agrees with the complaint's. "
+        "The suggestion is a party on record for that property, not a "
+        "registered business; confirm it is who the consumer meant."
+    ),
     "residential_address_match": (
         "No business registry match, but the address is on file in the "
         "DC rental registry under a party name that closely matches what "

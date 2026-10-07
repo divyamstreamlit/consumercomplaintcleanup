@@ -85,11 +85,19 @@ crosswalk by `scripts/rekey_to_licence_ids.py`; no label changed its meaning.
 On today's live feed, Tier A rises from 182 to 195 of 200, and all 50
 approved-mapping rows resolve.
 
-**D7. Housing stays property-first and separate from the storefront
-registry.** The root is the MAR address ID, then the SSL parcel, then a safe
-address key. Owners, managers, licensees, and agents are dated relationships
-to a property, never merged by shared address, agent, or similar name. This
-was already true; it is recorded here so it survives the documentation reset.
+**D7. Housing stays property-first, beside the storefront registry and never
+merged into it.** The root is the MAR address ID, then the SSL parcel, then a
+safe address key. Owners, managers, licensees, and agents are dated
+relationships to a property, never merged by shared address, agent, or
+similar name. The owner ruled on 2026-10-07: "housing and storefronts can be
+shown side by side but not merged." Unified search (`src/unified_search.py`)
+lists both lanes in one candidate list and links a storefront and a property
+that share a MAR ID or SSL; a housing candidate never sets `entity_id`.
+
+Office nicknames follow three rulings from the same day. A nickname match
+never earns HIGH. A nickname that reaches a housing property or party raises
+an unresolved row to MEDIUM, with the party as the suggestion. The intake
+paralegal maintains the office name list (`data/reference/office_names.csv`).
 
 **D8. Expired licences stay in their own index.** EVAL row 96 measured that
 merging them into the active index costs 11 regressions and doubles query

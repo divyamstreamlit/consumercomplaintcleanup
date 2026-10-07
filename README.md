@@ -208,13 +208,18 @@ Off by default. Setting `OAG_UNIFIED_SEARCH=1` makes `process_complaints` add
 a ranked candidate list that spans the storefront registry and the housing
 index, in the `unified_*` columns. Every candidate passes the same address
 vetoes whichever lane it came from, and a storefront business and a housing
-party in the same building are shown side by side, never merged. The pass
-changes a decision in one case only: an unresolved row whose entered name
-holds a nickname from the office name list, pointing at one storefront
-business that clears the vetoes, becomes MEDIUM with the note
-`office_nickname`. A nickname-only candidate never goes above MEDIUM.
+party in the same building are shown side by side, never merged.
 
-The office name list is `data/reference/office_names.csv`, with the columns
+The pass changes a decision in one case only. An unresolved row can name a
+nickname from the office name list, and that nickname can point at one
+target that clears the vetoes. The row then becomes MEDIUM, never HIGH:
+
+- A storefront business sets `entity_id`, with the note `office_nickname`.
+- A housing property or party sets only `suggested_name` and
+  `suggested_address`, with the note `office_nickname_housing`.
+
+The intake paralegal maintains the office name list. It lives at
+`data/reference/office_names.csv`, with the columns
 `nickname, target_type, target_id, target_label, note`. `target_type` is
 `entity` (a registry `entity_id`), `property` (a housing key such as
 `MAR:1234`) or `party` (a housing `party_id`). A missing file is an empty

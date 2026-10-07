@@ -59,13 +59,18 @@ pipeline decided, whatever `decided` says. Routing and scores never count.
 What can change a decision
 --------------------------
 Only a row with no entity and a confidence of REVIEW or NO_MATCH can change,
-and only when its top candidate is a storefront business reached through an
-office nickname alone. That row becomes MEDIUM with `office_nickname` as its
-note, with the same safeguards the embedding pass uses: positive address
-corroboration, exactly one such candidate, and no REVIEW-level ceiling (C3,
-C4) on the address. MEDIUM is the cap, so an unreviewed row exports as
-pending (D9). Housing candidates never change `entity_id` or `confidence`;
-the app's own residential pass keeps that job.
+and only when its top candidate was reached through an office nickname alone.
+The safeguards are the embedding pass's: positive address corroboration,
+exactly one nickname target that clears them, and no REVIEW-level ceiling
+(C3, C4) on the address. One housing property counts as one target, however
+many owners and managers it brings. MEDIUM is the cap, so an unreviewed row
+exports as pending (D9).
+
+- A storefront target sets `entity_id`; the note is `office_nickname`.
+- A housing target sets only `suggested_name` and `suggested_address`, as
+  the app's residential promotion does, and never `entity_id` (D7); the note
+  is `office_nickname_housing`. Housing reached any other way never changes
+  `confidence`.
 
 The office name list
 --------------------
@@ -123,8 +128,8 @@ VIA_NAME = "name"
 VIA_ADDRESS = "address"
 VIA_NICKNAME = "nickname"
 
-# The most a candidate reached only through an office nickname may claim. The
-# owner has not ruled on whether a nickname can earn HIGH.
+# The most a candidate reached only through an office nickname may claim.
+# Owner ruling 2026-10-07: a nickname match never earns HIGH.
 NICKNAME_CAP = "MEDIUM"
 # Housing never resolves on its own (D7): its best tier is a lead worth a look.
 HOUSING_CAP = "MEDIUM"
@@ -712,7 +717,7 @@ def search_row(row, ctx, reference_df, *, index, office_names, locations) -> dic
 
 
 def _promotion(row, found: dict) -> Optional[UnifiedCandidate]:
-    """The nickname-only storefront candidate that may lift an unresolved row, or None."""
+    """The nickname-only candidate that may lift an unresolved row, or None."""
     if _cell(row, "entity_id") or _cell(row, "confidence") not in ("REVIEW", "NO_MATCH"):
         return None
     if _cell(row, "resolution_notes") in NO_NICKNAME_PROMOTION_NOTES:
@@ -723,14 +728,17 @@ def _promotion(row, found: dict) -> Optional[UnifiedCandidate]:
     if not ranked:
         return None
     top = ranked[0]
-    nickname_storefront = [
-        c for c in ranked
-        if c.lane == LANE_STOREFRONT and c.nickname_only and c.eligible and c.tier == NICKNAME_CAP
-    ]
-    if top.lane == LANE_STOREFRONT and top.nickname_only and top.eligible and top.tier == NICKNAME_CAP \
-            and len(nickname_storefront) == 1:
+    promotable = [c for c in ranked if c.nickname_only and c.eligible and c.tier == NICKNAME_CAP]
+    if top in promotable and len({_target(c) for c in promotable}) == 1:
         return top
     return None
+
+
+def _target(c: UnifiedCandidate) -> tuple:
+    """What a reviewer would record: a business, or a housing property whatever party it lists."""
+    if c.lane == LANE_HOUSING:
+        return (c.lane, c.candidate_id.split("|")[0])
+    return (c.lane, c.candidate_id)
 
 
 def apply_unified_search(result_df: pd.DataFrame, reference_df: pd.DataFrame, ctx, *,
@@ -767,11 +775,16 @@ def apply_unified_search(result_df: pd.DataFrame, reference_df: pd.DataFrame, ct
                        "confidence", "resolution_notes"):
             out[column] = out[column].astype(object)
     for idx, winner in promotions.items():
+        out.at[idx, "suggested_entity_id"] = None
+        out.at[idx, "confidence"] = NICKNAME_CAP
+        if winner.lane == LANE_HOUSING:
+            out.at[idx, "suggested_name"] = winner.name
+            out.at[idx, "suggested_address"] = winner.address
+            out.at[idx, "resolution_notes"] = "office_nickname_housing"
+            continue
         ref = ctx.reference_by_id[winner.candidate_id]
         out.at[idx, "entity_id"] = winner.candidate_id
-        out.at[idx, "suggested_entity_id"] = None
         out.at[idx, "suggested_name"] = str(ref.registered_name)
         out.at[idx, "suggested_address"] = str(ref.address_line1)
-        out.at[idx, "confidence"] = NICKNAME_CAP
         out.at[idx, "resolution_notes"] = "office_nickname"
     return out

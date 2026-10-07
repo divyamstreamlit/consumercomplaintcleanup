@@ -231,6 +231,11 @@ RULES: tuple[Rule, ...] = (
          "Opt-in unified search: an office nickname found in the entered name points "
          "to one storefront business that clears the address vetoes. Capped at MEDIUM.",
          "unified_search.py apply_unified_search"),
+    Rule("R22", "office_nickname_housing", _t("MEDIUM"),
+         "Opt-in unified search: an office nickname points to one housing property "
+         "that clears the address vetoes. Suggests the party; never sets an entity. "
+         "Capped at MEDIUM.",
+         "unified_search.py apply_unified_search"),
 )
 
 

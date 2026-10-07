@@ -575,3 +575,47 @@ def test_the_eval_script_refuses_to_record_a_trial_run(monkeypatch):
     monkeypatch.setattr("sys.argv", ["eval_row.py", "--unified-search", "--update-baseline"])
     with pytest.raises(SystemExit):
         eval_row.main()
+
+
+# ---------------------------------------------------------------------------
+# A nickname to housing (owner ruling 2026-10-07: raise to MEDIUM, never HIGH)
+# ---------------------------------------------------------------------------
+
+
+def test_a_nickname_to_a_housing_property_lifts_the_row_to_medium_without_an_entity(ctx, registry, index):
+    names = _names(("XY Realty", "property", "MAR:900"))
+    out = _apply([_row("XY Realty", "100 Pearl St NW")], ctx, registry, index, names).iloc[0]
+    assert pd.isna(out.entity_id) and out.suggested_entity_id is None
+    assert (out.confidence, out.resolution_notes) == ("MEDIUM", "office_nickname_housing")
+    assert out.suggested_name in {"Delta Pearl Apartments LP", "Quill Management LLC"}
+    assert out.suggested_address == "100 PEARL ST NW"
+
+
+def test_a_nickname_to_a_housing_party_lifts_the_row_at_that_partys_building(ctx, registry, index):
+    names = _names(("Pearl Pete", "party", "P-DELTA"))
+    out = _apply([_row("Pearl Pete", "200 Pearl St NW")], ctx, registry, index, names).iloc[0]
+    assert pd.isna(out.entity_id)
+    assert (out.confidence, out.resolution_notes) == ("MEDIUM", "office_nickname_housing")
+    assert (out.suggested_name, out.suggested_address) == ("Delta Pearl Apartments LP", "200 PEARL ST NW")
+
+
+@pytest.mark.parametrize("address", ["100 Pearl St SW", "900 Other Ave NW", ""])
+def test_a_housing_nickname_at_an_address_that_does_not_agree_is_listed_not_promoted(ctx, registry, index, address):
+    names = _names(("XY Realty", "property", "MAR:900"))
+    out = _apply([_row("XY Realty", address)], ctx, registry, index, names).iloc[0]
+    assert pd.isna(out.entity_id) and out.confidence == "NO_MATCH"
+
+
+def test_one_nickname_reaching_a_business_and_a_property_is_listed_not_chosen(ctx, registry, index):
+    names = _names(("XY Realty", "property", "MAR:900"), ("XY Realty", "entity", "BLFIX2"))
+    out = _apply([_row("XY Realty", "100 Pearl St NW")], ctx, registry, index, names).iloc[0]
+    assert pd.isna(out.entity_id) and out.confidence == "NO_MATCH"
+    lanes = {c["lane"] for c in json.loads(out.unified_candidates) if "nickname" in c["via"]}
+    assert lanes == {LANE_STOREFRONT, unified.LANE_HOUSING}
+
+
+def test_a_housing_nickname_never_touches_a_row_that_has_an_entity(ctx, registry, index):
+    names = _names(("XY Realty", "property", "MAR:900"))
+    held = _row("XY Realty", "100 Pearl St NW", "BLFIX1", "MEDIUM", "house_number_mismatch")
+    out = _apply([held], ctx, registry, index, names).iloc[0]
+    assert (out.entity_id, out.confidence, out.resolution_notes) == ("BLFIX1", "MEDIUM", "house_number_mismatch")
