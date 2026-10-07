@@ -127,10 +127,10 @@ GENERIC_TOKEN_MIN_ROWS = 15
 # STALE JUSTIFICATION (corrected 2026-07-26; figures re-derived 2026-09-07,
 # and again 2026-09-16 against the refreshed registry). The original comment
 # read: "'Georgetown' appears in only ~4 reference rows ... so it clears no
-# reasonable frequency floor." On the 19,053-row registry the distinct-name
+# reasonable frequency floor." On the 19,036-row registry the distinct-name
 # counts are:
 # [df-claims]
-#   GEORGETOWN 94 · DUPONT 40 · WASHINGTON 301 · CAPITOL 128
+#   GEORGETOWN 94 · DUPONT 40 · WASHINGTON 300 · CAPITOL 128
 #   SHAW 11 · PETWORTH 4
 # [/df-claims]
 # The first four are already generic by frequency alone, so the list is mostly
@@ -184,7 +184,7 @@ DC_NEIGHBORHOOD_WORDS = {
 # claimed "~9 rows for STREET in the real registry, comfortably under
 # GENERIC_TOKEN_MIN_ROWS". Measured document frequency for this whole list:
 # [df-claims]
-#   STREET 193 · HOME 138 · HOUSE 109 · AVENUE 52 · WORKS 37 · PLACE 37
+#   STREET 191 · HOME 139 · HOUSE 109 · AVENUE 52 · WORKS 36 · PLACE 37
 #   WORK 12
 # [/df-claims]
 #   -> the first six are already generic by frequency; the list adds nothing
@@ -207,6 +207,10 @@ DC_NEIGHBORHOOD_WORDS = {
 # 138 / 109 / 52 / 37 / 37 / 12. Every entry moved this time, WORK included,
 # and still no entry changes side: WORK goes 11 -> 12 and remains under the
 # floor of 15, so the one entry that earns its place on frequency continues to.
+#
+# REFRESH DRIFT 2026-10-06, superseded figures left readable. The live DSLBD
+# list (19,036 rows) moves STREET 193 -> 191, HOME 138 -> 139, WORKS 37 -> 36
+# and, in the neighborhood block, WASHINGTON 301 -> 300. No entry changes side.
 COMMON_NONBRAND_WORDS = {
     "STREET", "AVENUE", "PLACE", "WORK", "WORKS", "HOME", "HOUSE",
 }

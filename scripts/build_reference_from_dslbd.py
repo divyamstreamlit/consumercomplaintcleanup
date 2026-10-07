@@ -155,10 +155,11 @@ def main():
     for key, value in stats.items():
         print(f"  {key}: {value}")
 
+    # Read before writing: the lapsed rows come from the registry being replaced.
+    current = pd.read_csv(REFERENCE_PATH, dtype=str, keep_default_na=False)
     out_path = REFERENCE_PATH if args.write else PROPOSED_PATH
     merged.to_csv(out_path, index=False)
     report.to_csv(REPORT_PATH if args.write else PROPOSED_REPORT_PATH, index=False)
-    current = pd.read_csv(REFERENCE_PATH, dtype=str, keep_default_na=False)
     lapsed = update_lapsed(current, report, merged["entity_id"])
     lapsed.to_csv(LAPSED_PATH if args.write else PROPOSED_LAPSED_PATH, index=False)
     print(f"Lapsed DSLBD rows for the expired lane: {len(lapsed)}")

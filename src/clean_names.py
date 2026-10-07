@@ -395,11 +395,57 @@ def token_document_frequency(reference_df) -> dict[str, int]:
     distinct_names = {
         _strip_numeric_tokens(normalize_name(name)) for name in reference_df["registered_name"]
     }
-    counts: dict[str, int] = {}
+    counts = DocFreq()
     for name in distinct_names:
         for token in set(name.split()):
             counts[token] = counts.get(token, 0) + 1
+    counts.names_hash = names_hash(distinct_names)
+    counts.pinned = load_generic_pin(counts.names_hash)
     return counts
+
+
+GENERIC_PIN_PATH = "data/reference/generic_tokens.json"
+
+
+class DocFreq(dict):
+    """Token -> distinct-name count, plus the registry's pinned generic words.
+
+    ``pinned`` is None unless data/reference/generic_tokens.json was written
+    for exactly these names (scripts/pin_generic_tokens.py). When present it
+    decides is_generic_token for every word it knows, so a refresh that moves
+    a word across GENERIC_TOKEN_MIN_ROWS changes nothing until the pin is
+    re-adopted. C030 flipped on one unrelated "TAX" licence without it.
+    """
+
+    names_hash: str = ""
+    pinned = None
+
+
+def names_hash(distinct_names) -> str:
+    """Digest of the distinct normalized names, the only input word counts read."""
+    import hashlib
+
+    return hashlib.sha256("\n".join(sorted(distinct_names)).encode("utf-8")).hexdigest()[:16]
+
+
+_PIN_CACHE: dict = {}
+
+
+def load_generic_pin(digest: str, path: str = GENERIC_PIN_PATH):
+    """{"known": frozenset, "generic": frozenset} for the registry `digest`, or None."""
+    import json
+    import os
+
+    try:
+        stamp = os.stat(path).st_mtime_ns
+    except FileNotFoundError:
+        return None
+    if _PIN_CACHE.get("key") != (path, stamp):
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        _PIN_CACHE.update(key=(path, stamp), data=data,
+                          pin={"known": frozenset(data["counts"]), "generic": frozenset(data["generic"])})
+    return _PIN_CACHE["pin"] if _PIN_CACHE["data"].get("names_hash") == digest else None
 
 
 def token_name_index(reference_df) -> dict[str, frozenset[str]]:
@@ -545,6 +591,9 @@ def is_generic_token(token: str, doc_freq: dict[str, int]) -> bool:
     """
     if token in DC_NEIGHBORHOOD_WORDS or token in COMMON_NONBRAND_WORDS or token in STATE_NAMES:
         return True
+    pinned = getattr(doc_freq, "pinned", None)
+    if pinned is not None and token in pinned["known"]:
+        return token in pinned["generic"]
     return doc_freq.get(token, 0) >= GENERIC_TOKEN_MIN_ROWS
 
 

@@ -1,0 +1,73 @@
+"""Pin which registry words count as generic, so a refresh cannot flip one silently.
+
+    # report what a candidate registry would change; writes nothing
+    PYTHONPATH=. .venv/bin/python scripts/pin_generic_tokens.py --reference data/reference/dc_businesses_proposed.csv
+
+    # adopt: write data/reference/generic_tokens.json for that registry
+    PYTHONPATH=. .venv/bin/python scripts/pin_generic_tokens.py --reference <registry> --write [--accept TAX,LEE]
+
+A word the previous pin knew keeps its status. A word whose count now
+crosses GENERIC_TOKEN_MIN_ROWS is listed, and changes status only when named
+in --accept. A word new to the registry takes the count rule. Install the pin
+together with the registry it was written for: a pin for other names is
+ignored and the count rule applies.
+"""
+import argparse
+import json
+import sys
+
+import pandas as pd
+
+sys.path.insert(0, ".")
+from src.clean_names import GENERIC_PIN_PATH, token_document_frequency  # noqa: E402
+from src.config import GENERIC_TOKEN_MIN_ROWS  # noqa: E402
+
+
+def build_pin(doc_freq: dict, previous: dict | None, accept=()) -> tuple[dict, list]:
+    old_generic = set(previous["generic"]) if previous else None
+    old_counts = previous["counts"] if previous else {}
+    generic, crossings = set(), []
+    for token, count in doc_freq.items():
+        by_count = count >= GENERIC_TOKEN_MIN_ROWS
+        if old_generic is None or token not in old_counts:
+            status = by_count
+        else:
+            status = token in old_generic
+            if status != by_count:
+                crossings.append((token, old_counts[token], count, by_count))
+                if token in accept:
+                    status = by_count
+        if status:
+            generic.add(token)
+    pin = {"names_hash": doc_freq.names_hash, "floor": GENERIC_TOKEN_MIN_ROWS,
+           "generic": sorted(generic), "counts": dict(sorted(doc_freq.items()))}
+    return pin, sorted(crossings)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--reference", default="data/reference/dc_businesses.csv")
+    parser.add_argument("--write", action="store_true")
+    parser.add_argument("--accept", default="", help="comma-separated words whose crossing to adopt")
+    args = parser.parse_args()
+    doc_freq = token_document_frequency(pd.read_csv(args.reference, dtype=str, keep_default_na=False))
+    try:
+        with open(GENERIC_PIN_PATH, encoding="utf-8") as handle:
+            previous = json.load(handle)
+    except FileNotFoundError:
+        previous = None
+    accept = {w.strip().upper() for w in args.accept.split(",") if w.strip()}
+    pin, crossings = build_pin(doc_freq, previous, accept)
+    print(f"{len(pin['generic'])} generic words of {len(pin['counts'])}")
+    for token, before, after, by_count in crossings:
+        verdict = "ADOPTED" if token in accept else "held at pinned status"
+        print(f"  {token}: {before} -> {after} rows, count rule says {'generic' if by_count else 'brand'}; {verdict}")
+    if args.write:
+        with open(GENERIC_PIN_PATH, "w", encoding="utf-8") as handle:
+            json.dump(pin, handle, indent=0, sort_keys=True)
+        print(f"wrote {GENERIC_PIN_PATH}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
