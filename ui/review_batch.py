@@ -18,7 +18,7 @@ from src.review import (
     queue_metrics,
 )
 from src.uploads import read_uploaded_csv
-from ui.components import _safe, render_column_mapping_ui
+from ui.components import UPLOAD_TYPES, _safe, render_column_mapping_ui
 from ui.data import (
     SAMPLE_GLOB,
     residential_reference_version,
@@ -31,7 +31,7 @@ from ui.decision_controls import decision_controls
 
 def pick_source():
     """Let the reviewer upload a complaints file or pick a bundled one."""
-    uploaded = st.sidebar.file_uploader("Complaints file (CSV)", type=["csv"])
+    uploaded = st.sidebar.file_uploader("Complaints file (CSV, Excel or JSON)", type=UPLOAD_TYPES)
     if uploaded is not None:
         return uploaded.getvalue(), uploaded.name
 

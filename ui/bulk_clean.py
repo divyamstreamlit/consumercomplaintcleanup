@@ -14,7 +14,7 @@ from column_mapping import missing_required_columns
 from src.pipeline import process_complaints
 from src.review import add_review_columns, split_auto_review
 from src.uploads import read_uploaded_csv
-from ui.components import render_column_mapping_ui
+from ui.components import UPLOAD_TYPES, render_column_mapping_ui
 from ui.data import REFERENCE_PATH, attach_residential_evidence, review_context
 
 
@@ -48,7 +48,7 @@ def bulk_clean(reference_df):
         "needs to look at."
     )
 
-    uploaded = st.file_uploader("Complaints file (CSV)", type=["csv"], key="bulk_upload")
+    uploaded = st.file_uploader("Complaints file (CSV, Excel or JSON)", type=UPLOAD_TYPES, key="bulk_upload")
     if uploaded is None:
         st.info(
             "Upload a complaints CSV to begin. It needs an "

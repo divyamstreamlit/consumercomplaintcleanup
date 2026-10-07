@@ -11,7 +11,7 @@ from html import escape
 import pandas as pd
 import streamlit as st
 
-from column_mapping import apply_mapping, missing_required_columns
+from src import intake as intake_mod
 from src import llm_review
 from src.aliases import install_reviewer_aliases
 from src.expired_lane import EXPIRED_MISS_CONFIDENCE, search_expired
@@ -19,7 +19,6 @@ from src.pipeline import NUM_ALTERNATES
 from src.plain_labels import plain_evidence, plain_role, plain_source
 from src.residential import candidates_from_json
 from src.review import branch_suggestions
-from src.uploads import read_uploaded_csv
 from ui.data import (
     REFERENCE_PATH,
     llm_shadow_summary,
@@ -69,74 +68,120 @@ def render_entered(row):
     )
 
 
-def render_column_mapping_ui(payload: bytes, source_name: str, key_prefix: str):
-    """Let the reviewer map a file's own columns to entered_business_name /
-    entered_address instead of renaming them in Excel first.
+#: File types the upload boxes accept; src/intake.py reads all of them.
+UPLOAD_TYPES = ["csv", "tsv", "txt", "xlsx", "xlsm", "xls", "xlsb", "ods", "json"]
 
-    Mirrors the adapter contract's business-name and business-address
-    fields (docs/tasks/PRE_ROADMAP_SALESFORCE_INTEGRATION.md §3) -- it does
-    not invent a mapping shape of its own. `column_mapping.apply_mapping()`
-    does the actual (lossless) rename/compose; this function is presentation
-    only, same division as the rest of this file.
+_FIELD_LABELS = {intake_mod.NAME: "Business name", intake_mod.ADDRESS: "Address",
+                 intake_mod.ID: "Complaint ID"}
 
-    Returns the file's bytes unchanged when the required columns are
-    already present. Otherwise returns the remapped CSV bytes once the
-    reviewer confirms a mapping, or None while the mapping form is still
-    being filled in -- callers should stop rendering for this upload until
-    they get bytes back.
-    """
-    columns = list(read_uploaded_csv(payload, source_name, nrows=0).columns)
-    if not missing_required_columns(columns):
-        return payload
 
-    cache_key = (source_name, hash(payload))
-    mapped_key = f"{key_prefix}_mapped_bytes"
-    mapped_key_id = f"{key_prefix}_mapped_key"
-    if st.session_state.get(mapped_key_id) == cache_key:
-        return st.session_state[mapped_key]
+def _describe_mapping(mapping: dict) -> str:
+    parts = []
+    for key in (intake_mod.NAME, intake_mod.ADDRESS, intake_mod.ID):
+        source = mapping.get(key)
+        if source:
+            cols = source if isinstance(source, list) else [source]
+            parts.append(f"**{_FIELD_LABELS[key]}** ← " + " + ".join(f"“{_safe(c)}”" for c in cols))
+    return " · ".join(parts)
 
-    st.warning(
-        f"**{source_name}** doesn't have the columns this tool expects "
-        "(**entered_business_name** and **entered_address**). Map its own "
-        "columns below instead of renaming them in a spreadsheet first."
-    )
-    name_col = st.selectbox(
-        "Which column holds the business name?",
-        columns,
-        key=f"{key_prefix}_name_col",
-    )
-    compose = st.checkbox(
-        "The address is split across more than one column",
-        key=f"{key_prefix}_compose",
-    )
+
+def _mapping_form(found, columns: list, key_prefix: str):
+    """The reviewer's own mapping, pre-filled with what the headers suggested.
+    Returns a mapping once confirmed, else None."""
+    current = found.mapping
+
+    def index_of(value, options):
+        return options.index(value) if value in options else 0
+
+    name_col = st.selectbox("Which column holds the business name?", columns,
+                            index=index_of(current.get(intake_mod.NAME), columns),
+                            key=f"{key_prefix}_name_col")
+    suggested_address = current.get(intake_mod.ADDRESS) or []
+    compose = st.checkbox("The address is split across more than one column",
+                          value=len(suggested_address) > 1, key=f"{key_prefix}_compose")
     if compose:
-        address_cols = st.multiselect(
-            "Which columns make up the address, in the order they should "
-            "be joined?",
-            columns,
-            key=f"{key_prefix}_address_cols_multi",
-        )
+        address_cols = st.multiselect("Which columns make up the address, in the order they should be joined?",
+                                      columns, default=[c for c in suggested_address if c in columns],
+                                      key=f"{key_prefix}_address_cols_multi")
     else:
-        single = st.selectbox(
-            "Which column holds the address?",
-            columns,
-            key=f"{key_prefix}_address_col_single",
-        )
+        single = st.selectbox("Which column holds the address?", columns,
+                              index=index_of(suggested_address[0] if suggested_address else None, columns),
+                              key=f"{key_prefix}_address_col_single")
         address_cols = [single] if single else []
-
+    id_options = ["(none)"] + columns
+    id_col = st.selectbox("Which column holds the complaint ID? (optional)", id_options,
+                          index=index_of(current.get(intake_mod.ID), id_options),
+                          key=f"{key_prefix}_id_col")
     if not st.button("Use this mapping", key=f"{key_prefix}_apply"):
         return None
     if not address_cols:
         st.error("Pick at least one address column.")
         return None
+    mapping = {intake_mod.NAME: name_col, intake_mod.ADDRESS: list(address_cols)}
+    if id_col != "(none)":
+        mapping[intake_mod.ID] = id_col
+    return mapping
 
-    mapped_df = apply_mapping(
-        read_uploaded_csv(payload, source_name), name_col, tuple(address_cols)
-    )
-    mapped_bytes = mapped_df.to_csv(index=False).encode("utf-8")
-    st.session_state[mapped_key] = mapped_bytes
-    st.session_state[mapped_key_id] = cache_key
-    return mapped_bytes
+
+def render_column_mapping_ui(payload: bytes, source_name: str, key_prefix: str):
+    """Read any upload through src/intake.py and return the complaints as CSV
+    bytes, or None while the reviewer still has to say which column is which.
+
+    A file whose headers name its columns, or whose headers match a mapping
+    confirmed before, goes straight through with a one-line summary and a way
+    to change it. Otherwise the reviewer maps the columns, pre-filled with
+    whatever the headers suggested, and the mapping is remembered for the next
+    file with the same headers. Presentation only; src/intake.py decides.
+    Raises ValueError (IntakeError) with a reviewer-facing message for a file
+    that cannot be read.
+    """
+    profiles = intake_mod.MappingProfiles(review_service().store)
+    sheet_key = f"{key_prefix}_sheet"
+    found = intake_mod.read_upload(payload, source_name, profiles, sheet=st.session_state.get(sheet_key))
+    if found.sheet not in found.sheets:
+        found = intake_mod.read_upload(payload, source_name, profiles)
+    if len(found.sheets) > 1:
+        st.selectbox("Sheet", found.sheets, index=found.sheets.index(found.sheet), key=sheet_key)
+
+    confirmed_key = f"{key_prefix}_confirmed_mapping"
+    upload_id = (source_name, hash(payload), found.sheet)
+    confirmed = st.session_state.get(confirmed_key)
+    mapping = confirmed[1] if confirmed and confirmed[0] == upload_id else None
+
+    if mapping is None and found.complete:
+        mapping = found.mapping
+        origin = "a mapping you confirmed before" if found.mapping_source == "profile" else "the file's headers"
+        st.caption(f"Columns read from {origin}: {_describe_mapping(mapping)}"
+                   + (f" · header on row {found.header_row + 1}" if found.header_row else ""))
+        with st.expander("Change the column mapping"):
+            changed = _mapping_form(found, found.columns, key_prefix)
+        if changed:
+            mapping = changed
+    elif mapping is None:
+        st.warning(
+            f"**{_safe(source_name)}** doesn't name its business-name and address columns in a way "
+            "this tool recognizes. Say which column is which below; the choice is remembered for the "
+            "next file with the same headers."
+        )
+        mapping = _mapping_form(found, found.columns, key_prefix)
+        if mapping is None:
+            return None
+
+    if mapping is not found.mapping or found.mapping_source != "profile":
+        profiles.save(found.columns, mapping)
+    st.session_state[confirmed_key] = (upload_id, mapping)
+    frame, report = intake_mod.apply_mapping(found, mapping)
+    notes = []
+    if report["rows_dropped_blank"]:
+        notes.append(f"{report['rows_dropped_blank']} row(s) with no name or address skipped")
+    if report["placeholders_cleared"]:
+        notes.append(f"{report['placeholders_cleared']} placeholder value(s) such as “N/A” read as blank")
+    if report["duplicate_ids"]:
+        notes.append(f"{len(report['duplicate_ids'])} complaint ID(s) used more than once")
+    st.caption(f"{report['rows_kept']} complaint(s) read" + ("; " + "; ".join(notes) if notes else "") + ".")
+    if frame.empty:
+        raise intake_mod.IntakeError(f"{source_name} has no rows with a business name or an address.")
+    return intake_mod.to_csv_bytes(frame)
 
 
 def render_taught_nicknames_sidebar() -> None:

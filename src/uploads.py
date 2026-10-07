@@ -10,7 +10,12 @@ def read_uploaded_csv(payload: bytes, source_name: str, **kwargs) -> pd.DataFram
     Windows (curly quotes, accented Latin-1 characters) that plain utf-8
     can't decode. Raises a ValueError naming the file instead of letting a
     UnicodeDecodeError reach the Streamlit page.
+
+    Every cell is text and a blank cell is "", so complaint ID 00123 stays
+    00123 rather than becoming the number 123.
     """
+    kwargs.setdefault("dtype", str)
+    kwargs.setdefault("keep_default_na", False)
     try:
         return pd.read_csv(BytesIO(payload), encoding="utf-8", **kwargs)
     except UnicodeDecodeError:

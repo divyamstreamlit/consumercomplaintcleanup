@@ -524,10 +524,27 @@ C2,CVS Pharmacy,1403 14th St NW
 """
 
 
-def test_column_mapping_ui_lets_a_renamed_file_reach_review_a_batch():
+@pytest.fixture
+def own_store(monkeypatch, tmp_path):
+    """A store for this test alone. review_service is st.cache_resource, so it
+    is cleared on the way in and out: otherwise one test's store, and the
+    mappings remembered in it, would carry into the next."""
+    from ui.data import review_service
+
+    monkeypatch.setenv("OAG_STORE_PATH", str(tmp_path / "oag.sqlite"))
+    review_service.clear()
+    yield
+    review_service.clear()
+
+
+def test_column_mapping_ui_lets_a_renamed_file_reach_review_a_batch(own_store):
     """Ablation companion: scripts/clean_batch.py still rejects this same
     renamed file outright (require_columns() is untouched -- see the CHECK
-    section's step 3). Only the app-layer mapping UI lets it through."""
+    section's step 3). Only the app-layer mapping UI lets it through.
+
+    Each of these two tests opens its own store: a mapping confirmed in one
+    is remembered for the same headers (src/intake.py MappingProfiles), which
+    would skip the other's warning."""
     if AppTest is None:
         pytest.skip("streamlit.testing.v1.AppTest is not available")
     at = AppTest.from_file("app.py", default_timeout=180)
@@ -546,7 +563,7 @@ def test_column_mapping_ui_lets_a_renamed_file_reach_review_a_batch():
     assert not at.exception, [str(e) for e in at.exception]
 
 
-def test_column_mapping_ui_lets_a_renamed_file_reach_clean_a_large_file():
+def test_column_mapping_ui_lets_a_renamed_file_reach_clean_a_large_file(own_store):
     if AppTest is None:
         pytest.skip("streamlit.testing.v1.AppTest is not available")
     at = AppTest.from_file("app.py", default_timeout=180)
@@ -1022,3 +1039,29 @@ def test_expired_result_never_carries_over_to_the_next_lookup():
     _single_lookup(at, "Zzqx Widgetry", "12 Nowhere Pl NE")
     shown = [m.value for m in at.markdown if "expired licence" in m.value]
     assert shown == [], shown
+
+
+def test_a_messy_excel_workbook_reaches_the_review_queue_without_mapping(own_store):
+    """Title rows, a cover sheet, a split address and office-style headers:
+    src/intake.py reads all of it, so the reviewer clicks nothing to map."""
+    if AppTest is None:
+        pytest.skip("streamlit.testing.v1.AppTest is not available")
+    from tests.test_intake import _xlsx
+
+    workbook = _xlsx({
+        "Read me": [["Exported from the complaint system"]],
+        "Complaints": [["OAG consumer complaints"], [], ["Case #", "Name of Business", "Street", "City", "Zip"],
+                       ["00123", "Ben’s Chili Bowl", "1213 U St NW", "Washington", "20009"],
+                       ["00124", "CVS Pharmacy", "N/A", "", ""], [], ["Total: 2", "", "", "", ""]],
+    })
+    at = AppTest.from_file("app.py", default_timeout=180)
+    at.run()
+    at.sidebar.radio[0].set_value("Review a batch")
+    at.run()
+    at.sidebar.file_uploader[0].set_value(("complaints.xlsx", workbook,
+                                           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+    at.run()
+    assert not at.exception, [str(e) for e in at.exception]
+    assert not at.warning or all("doesn't name" not in w.value for w in at.warning)
+    captions = " ".join(c.value for c in at.caption)
+    assert "2 complaint(s) read" in captions and "placeholder" in captions

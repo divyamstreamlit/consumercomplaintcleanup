@@ -144,7 +144,7 @@ PYTHONPATH=. streamlit run app.py
 Opens in a browser. The tool matches what it can automatically and leaves the
 rest for a person, so the app is built around working that review queue:
 
-- **Review a batch** — upload a complaints CSV, then work through the rows
+- **Review a batch** — upload a complaints file, then work through the rows
   needing a decision. They are ordered cheapest-first, so the rows where the
   tool already has a candidate and just needs a yes/no come before the ones
   you have to research. Every held-back match is explained in plain English.
@@ -160,6 +160,17 @@ For a residentially routed, unresolved case with a built local residential
 source, the review queue instead shows property-scoped party records. The
 reviewer explicitly selects a party; the export preserves the selected party
 role and source provenance beside the normal final fields.
+
+**What files it reads.** CSV (comma, semicolon, tab or pipe separated),
+Excel (.xlsx, .xlsm, .xls, .xlsb, .ods) and JSON. The reader
+(`src/intake.py`) finds the header row even below a title, picks the sheet
+that holds complaints, and recognizes common headers ("Name of Business",
+"Respondent", "Case #", "Street", "Zip" and so on), joining an address split
+across columns. Every cell is read as text, so a case number like 00123
+keeps its zeros. Placeholders such as "N/A" or "unknown" count as blank, and
+rows with neither a name nor an address are skipped; the page says how many.
+When it cannot tell which column is which, it asks once, and it remembers
+the answer for the next file with the same headers.
 
 Your decisions are added to the cleaned file as `final_name`, `final_address`,
 `final_entity_id` and `review_status`. The tool's own columns are left

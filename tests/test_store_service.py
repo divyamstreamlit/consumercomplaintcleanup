@@ -340,3 +340,20 @@ def test_feedback_never_changes_a_decision_or_the_export(tmp_path, registry_df, 
     reopened = Service(Store(str(tmp_path / "fb.sqlite")), registry_df, "snap-test",
                        matcher=lambda frame: pytest.fail("reload must not re-run the pipeline"))
     assert reopened.export(batch).to_csv(index=False) == before_export
+
+
+def test_stored_batch_keeps_complaint_ids_and_blanks_as_submitted(tmp_path):
+    """A case number like 00123 is the Salesforce upsert key; reading the
+    stored batch back must not turn it into 123, nor a blank into NaN."""
+    import pandas as pd
+
+    from src.service import Service
+    from src.store import Store
+
+    service = Service(Store(str(tmp_path / "s.sqlite")), pd.DataFrame(), snapshot_id="t",
+                      matcher=lambda frame: frame.assign(confidence="REVIEW"))
+    submitted = pd.DataFrame({"complaint_id": ["00123", "00124"], "entered_business_name": ["CVS", "Giant"],
+                              "entered_address": ["1403 14th St NW", ""]})
+    back = service.complaints(service.intake(submitted, "ids.csv"))
+    assert list(back["complaint_id"]) == ["00123", "00124"]
+    assert list(back["entered_address"]) == ["1403 14th St NW", ""]

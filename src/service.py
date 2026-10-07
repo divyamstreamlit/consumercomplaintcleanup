@@ -197,7 +197,7 @@ class Service:
         text = self.store.get_meta(f"input:{batch_id}")
         if text is None:
             raise KeyError(f"unknown batch {batch_id}")
-        return pd.read_csv(io.StringIO(text))
+        return pd.read_csv(io.StringIO(text), dtype=str, keep_default_na=False)
 
     # -- match ---------------------------------------------------------------
 
