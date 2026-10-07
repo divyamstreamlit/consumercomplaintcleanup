@@ -1,7 +1,8 @@
 """Build D##### reference rows from DC's DSLBD Certified Business Enterprise export.
 
 Usage:
-    .venv/bin/python scripts/build_reference_from_dslbd.py --input data/raw/DC_Certified_Business_Enterprise_-_DSLBD.csv
+    PYTHONPATH=. .venv/bin/python scripts/build_reference_from_dslbd.py
+        (reads the adopted DSLBD snapshot; --input names any other CBE CSV)
         (dry run: prints a summary and writes the proposed registry to
         data/reference/dc_businesses_proposed.csv for review)
 
@@ -23,6 +24,9 @@ What this does (see data/reference/SOURCE.md for the full narrative):
 - Uses BUSINESSNAME as registered_name (DSLBD doesn't have a separate
   trade-name field the way BBL does).
 - Drops rows with a name, address, or unparseable ADDRESS.
+- Keeps each business's previous D id across refreshes (src/id_carryforward.py),
+  matched against the crosswalk the last --write left in CROSSWALK_PATH. Every
+  build writes a per-row report saying how each id was found or retired.
 """
 
 import argparse
@@ -31,12 +35,17 @@ import sys
 
 import pandas as pd
 
-from src.entity_ids import assign_entity_ids
-
 sys.path.insert(0, ".")
+from src.entity_ids import assign_entity_ids  # noqa: E402
+from src.id_carryforward import CROSSWALK_COLUMNS, carry_forward  # noqa: E402
+from src.registry_snapshot import DEFAULT_SNAPSHOT_ROOT, current_snapshot, raw_path  # noqa: E402
 
 REFERENCE_PATH = "data/reference/dc_businesses.csv"
 PROPOSED_PATH = "data/reference/dc_businesses_proposed.csv"
+CROSSWALK_PATH = "data/reference/dslbd_id_crosswalk.csv"
+REPORT_PATH = "data/reference/dslbd_id_report.csv"
+PROPOSED_REPORT_PATH = "data/reference/dslbd_id_report_proposed.csv"
+REGISTRY_COLUMNS = ["registered_name", "address_line1", "city", "state", "zip", "business_type"]
 
 _ADDRESS_RE = re.compile(r"^(.*?),?\s+(?:Washington|WASHINGTON)\s+DC\s+(\d{5})\s*$")
 
@@ -55,7 +64,7 @@ def parse_dslbd_address(raw: str):
 
 
 def load_dslbd_rows(path: str) -> pd.DataFrame:
-    df = pd.read_csv(path, low_memory=False)
+    df = pd.read_csv(path, dtype=str, low_memory=False)
     df = df[df["BUSINESSNAME"].notna() & df["ADDRESS"].notna()].copy()
 
     parsed = df["ADDRESS"].apply(parse_dslbd_address)
@@ -72,10 +81,20 @@ def load_dslbd_rows(path: str) -> pd.DataFrame:
     df["_dedupe_key"] = df["registered_name"] + "|" + df["address_line1"]
     df = df.drop_duplicates(subset="_dedupe_key")
 
-    return df[["registered_name", "address_line1", "city", "state", "zip", "business_type"]]
+    df["certification"] = df["CERTIFICATIONNUMBER"].fillna("").str.strip()
+    df["mar_id"] = df["MAR_ID"].fillna("") if "MAR_ID" in df else ""
+    return df[REGISTRY_COLUMNS + ["certification", "mar_id"]]
 
 
-def build_reference(dslbd_path: str) -> tuple[pd.DataFrame, dict]:
+def default_input(root: str = DEFAULT_SNAPSHOT_ROOT) -> str:
+    snapshot_id = current_snapshot(root, "dslbd")
+    if snapshot_id is None:
+        raise SystemExit("no adopted DSLBD snapshot; run scripts/fetch_layer_snapshot.py dslbd or pass --input")
+    return raw_path(root, "dslbd", snapshot_id)
+
+
+def build_reference(dslbd_path: str, crosswalk_path: str = CROSSWALK_PATH):
+    """The merged registry, build stats, the new crosswalk and the per-row id report."""
     current = pd.read_csv(REFERENCE_PATH, dtype={"zip": str})
     dslbd = load_dslbd_rows(dslbd_path)
 
@@ -86,22 +105,34 @@ def build_reference(dslbd_path: str) -> tuple[pd.DataFrame, dict]:
     }
 
     dslbd = dslbd.reset_index(drop=True)
-    # Content-derived, not positional — see src/entity_ids.py for why.
-    dslbd.insert(0, "entity_id", assign_entity_ids(dslbd, "D"))
+    try:
+        previous = pd.read_csv(crosswalk_path, dtype=str, keep_default_na=False)
+    except FileNotFoundError:
+        previous = None
+    if previous is None:
+        # First build: content-derived ids, the scheme the crosswalk starts from.
+        ids = assign_entity_ids(dslbd, "D")
+        report = dslbd.assign(entity_id=ids, method="new", previous_entity_id="")
+    else:
+        ids, report = carry_forward(previous, dslbd, "D")
+    dslbd.insert(0, "entity_id", ids)
     stats["new_d_rows"] = len(dslbd)
+    for method, count in report["method"].value_counts().sort_index().items():
+        stats[f"ids_{method}"] = int(count)
 
-    merged = pd.concat([kept, dslbd], ignore_index=True)
+    # DSLBD rows first, as the shipped registry orders them.
+    merged = pd.concat([dslbd[["entity_id"] + REGISTRY_COLUMNS], kept], ignore_index=True)
     stats["final_row_count"] = len(merged)
-    return merged, stats
+    return merged, stats, dslbd[list(CROSSWALK_COLUMNS)], report
 
 
 def main():
     parser = argparse.ArgumentParser(description="Build D##### reference rows from DC's DSLBD CBE export.")
-    parser.add_argument("--input", required=True, help="Path to the DSLBD CSV")
+    parser.add_argument("--input", help="A DSLBD CBE CSV (default: the adopted snapshot)")
     parser.add_argument("--write", action="store_true", help="Overwrite the live reference file")
     args = parser.parse_args()
 
-    merged, stats = build_reference(args.input)
+    merged, stats, crosswalk, report = build_reference(args.input or default_input())
 
     print("Build summary:")
     for key, value in stats.items():
@@ -109,6 +140,9 @@ def main():
 
     out_path = REFERENCE_PATH if args.write else PROPOSED_PATH
     merged.to_csv(out_path, index=False)
+    report.to_csv(REPORT_PATH if args.write else PROPOSED_REPORT_PATH, index=False)
+    if args.write:
+        crosswalk.to_csv(CROSSWALK_PATH, index=False)
     print(f"\nWrote {len(merged)} rows to {out_path}")
     if not args.write:
         print("Dry run — re-run with --write to overwrite the live reference file.")
