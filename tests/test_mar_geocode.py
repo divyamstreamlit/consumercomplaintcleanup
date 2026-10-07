@@ -191,3 +191,19 @@ def test_a_repeated_licence_is_told_apart_by_premise_and_owner():
     two = pd.Series({**base, "BUSINESSOWNERFIRSTNAME": "", "BUSINESSOWNERLASTNAME": ""})
     ids = {_source_record_id(r, 1, frozenset({"L1"})) for r in (one, two)}
     assert len(ids) == 2 and all(i.startswith("bbl:L1:") for i in ids)
+
+
+def test_dslbd_snapshot_feeds_the_dslbd_builder(tmp_path):
+    """The CBE layer's snapshot is a drop-in for the portal CSV the builder reads."""
+    from scripts.build_reference_from_dslbd import load_dslbd_rows
+
+    names = ("OBJECTID", "CERTIFICATIONNUMBER", "BUSINESSNAME", "ADDRESS", "EXPIRATIONDATE", "MAR_ID")
+    fields = [{"name": n, "type": "esriFieldTypeString"} for n in names]
+    layer = FakeLayer([{"OBJECTID": 1, "CERTIFICATIONNUMBER": "LSZ12345", "BUSINESSNAME": "ACME LLC",
+                        "ADDRESS": "2235 NEWTON STREET NE Washington DC 20018", "EXPIRATIONDATE": "",
+                        "MAR_ID": "1"}], fields=fields)
+    source = dataclasses.replace(rs.DSLBD_CBE, layer_url=LAYER)
+    snapshot_id, manifest = rs.fetch_layer_candidate(_client(layer), source, str(tmp_path))
+    assert manifest["validation"]["passed"]
+    rows = load_dslbd_rows(rs.raw_path(str(tmp_path), "dslbd", snapshot_id))
+    assert list(rows.address_line1) == ["2235 NEWTON STREET NE"] and list(rows.zip) == ["20018"]

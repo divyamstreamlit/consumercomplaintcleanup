@@ -1,6 +1,6 @@
-"""Snapshot a DC GIS layer (MAR address points, OTR ITSPE, CONDORELATE) and adopt it if it validates.
+"""Snapshot a DC GIS layer (MAR address points, OTR ITSPE, CONDORELATE, DSLBD CBE) and adopt it if it validates.
 
-    PYTHONPATH=. .venv/bin/python scripts/fetch_layer_snapshot.py {mar,itspe,condorelate} [--root ...] [--no-adopt]
+    PYTHONPATH=. .venv/bin/python scripts/fetch_layer_snapshot.py {dslbd,mar,itspe,condorelate} [--root ...] [--no-adopt]
 """
 
 import argparse
@@ -10,11 +10,11 @@ import requests
 
 sys.path.insert(0, ".")
 from src.registry_snapshot import (  # noqa: E402
-    DEFAULT_SNAPSHOT_ROOT, MAR_ADDRESS_POINTS, OTR_CONDO_RELATE, OTR_ITSPE, ArcGISClient, adopt,
+    DEFAULT_SNAPSHOT_ROOT, DSLBD_CBE, MAR_ADDRESS_POINTS, OTR_CONDO_RELATE, OTR_ITSPE, ArcGISClient, adopt,
     fetch_layer_candidate,
 )
 
-SOURCES = {s.name: s for s in (MAR_ADDRESS_POINTS, OTR_ITSPE, OTR_CONDO_RELATE)}
+SOURCES = {s.name: s for s in (MAR_ADDRESS_POINTS, OTR_ITSPE, OTR_CONDO_RELATE, DSLBD_CBE)}
 
 
 def main() -> int:

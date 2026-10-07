@@ -523,6 +523,20 @@ OTR_CONDO_RELATE = LayerSource(
 )
 
 
+# DSLBD's Certified Business Enterprise list: the same columns as the portal's
+# CSV export, so scripts/build_reference_from_dslbd.py reads either one.
+DSLBD_CBE = LayerSource(
+    name="dslbd",
+    layer_url=("https://maps2.dcgis.dc.gov/dcgis/rest/services/DCGIS_DATA/"
+               "Business_Licensing_and_Grants_WebMercator/MapServer/33"),
+    expected_fields=("OBJECTID", "CERTIFICATIONNUMBER", "BUSINESSNAME", "ADDRESS",
+                     "EXPIRATIONDATE", "MAR_ID"),
+    key="CERTIFICATIONNUMBER",
+    agency="DC Department of Small and Local Business Development",
+    dataset="Certified Business Enterprise",
+)
+
+
 def validate_layer(frame: pd.DataFrame, source: LayerSource, *, expected_count: int,
                    field_names: list[str]) -> dict:
     """Blocking: missing expected fields, a count mismatch, an empty frame."""
