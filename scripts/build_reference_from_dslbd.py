@@ -37,6 +37,7 @@ import pandas as pd
 
 sys.path.insert(0, ".")
 from src.entity_ids import assign_entity_ids  # noqa: E402
+from src.registry_dedup import drop_bbl_duplicates_of_dslbd  # noqa: E402
 from src.id_carryforward import CROSSWALK_COLUMNS, carry_forward  # noqa: E402
 from src.registry_snapshot import DEFAULT_SNAPSHOT_ROOT, current_snapshot, raw_path  # noqa: E402
 
@@ -139,6 +140,11 @@ def build_reference(dslbd_path: str, crosswalk_path: str = CROSSWALK_PATH):
 
     # DSLBD rows first, as the shipped registry orders them.
     merged = pd.concat([dslbd[["entity_id"] + REGISTRY_COLUMNS], kept], ignore_index=True)
+    merged, dropped = drop_bbl_duplicates_of_dslbd(merged)
+    stats["bbl_duplicates_dropped"] = len(dropped)
+    for row in dropped.itertuples():
+        print(f"  dropped {row.dropped_entity_id} {row.registered_name!r} {row.address_line1!r}"
+              f" (duplicate of {row.survivor_entity_id})")
     stats["final_row_count"] = len(merged)
     return merged, stats, dslbd[list(CROSSWALK_COLUMNS)], report
 

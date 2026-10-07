@@ -73,10 +73,10 @@ REGISTRY_PATH = "data/reference/dc_businesses.csv"
 # The registry size every figure in src/config.py was last measured against.
 # Raise it ONLY in the same commit that re-derives those figures, never to get
 # a rebuild past this guard -- that is the drift the guard exists to catch.
-# Measured at 19,036 rows on 2026-10-06, after the live DSLBD list replaced
-# September's (104 new, 74 lapsed); all twenty marked figures were re-derived
-# against that file.
-REGISTRY_ROWS = 19_036
+# Measured at 18,965 rows on 2026-10-07, after 71 BBL rows that duplicate a
+# DSLBD row were dropped (src/registry_dedup.py); all twenty marked figures
+# were re-derived against that file.
+REGISTRY_ROWS = 18_965
 
 # How many TOKEN/count pairs src/config.py is expected to mark. Asserted rather
 # than derived so that deleting a marked claim fails here instead of silently

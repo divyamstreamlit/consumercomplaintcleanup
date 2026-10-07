@@ -434,8 +434,8 @@ def test_non_business_name_predicate_has_zero_registry_false_positives():
     ]
     # Pins the registry this sweep was measured against, so a rebuild cannot
     # quietly shrink the population the zero below is claimed over. Re-run at
-    # 19,036 rows on 2026-10-06; the sweep still finds zero.
-    assert len(reference_df) == 19_036
+    # 18,965 rows on 2026-10-07; the sweep still finds zero.
+    assert len(reference_df) == 18_965
     assert flagged.empty, flagged[["entity_id", "registered_name"]].to_dict("records")
 
 

@@ -90,6 +90,7 @@ from src.clean_addresses import (
 )
 from src.clean_names import is_generic_token, normalize_name, token_document_frequency
 from src.entity_ids import licence_entity_ids
+from src.registry_dedup import _address_dedup_key, _name_dedup_key  # noqa: F401
 from scripts.bbl_activity import DEFAULT_STATUSES, active_business_lanes
 
 REFERENCE_PATH = "data/reference/dc_businesses.csv"
@@ -150,46 +151,6 @@ _ZIP_RE = re.compile(r"^(\d{5})(?:-\d{4})?[\s.,-]*$")
 # all non-DC and already dropped by the `state != "DC"` check below.  See
 # docs/tasks/TASK_PARSE1_premise_address_divergence.md.
 _PLACEHOLDER_PARTS = {"", "*", "-", "N/A", "NA", "NONE", "NULL", "NAN"}
-
-# Stripped when building a dedup key so "Annie's Hardware, LLC" (DSLBD) and
-# "ANNIE'S HARDWARE" (BBL) are recognized as the same business — these are
-# near-universal legal-entity suffixes, not part of a business's identity.
-_LEGAL_SUFFIX_TOKENS = {"LLC", "INC", "CORP", "CORPORATION", "CO", "LTD", "PLLC", "LP", "LLP", "THE"}
-
-
-def _name_dedup_key(name: str) -> str:
-    tokens = [t for t in normalize_name(name).split() if t not in _LEGAL_SUFFIX_TOKENS]
-    return " ".join(tokens)
-
-
-def _address_dedup_key(address_line1: str) -> str:
-    """Canonicalized (number, street name, street type, directional) tuple.
-
-    Reuses the same address-normalization functions applied at match time
-    (src.clean_addresses) so "3405 8TH STREET NE" and "3405 8TH ST NE"
-    dedup-match, while genuinely different addresses (different quadrant,
-    different number) don't get incorrectly merged.
-
-    The key is upper-cased: DC publishes "1919 11th ST NW" and "1919 11TH
-    STREET NW" for one storefront, and a case-kept key let the BBL copy of a
-    DSLBD row escape the near-duplicate check. MEASURED 2026-09-24: this
-    drops 47 more BBL rows as DSLBD duplicates. 21 of them are source rows in
-    approved_entity_group_mapping.csv, where reviewers had merged by hand what
-    the case-kept key missed; the mapping loader skips such an entry on its
-    own rather than disabling the table (src/entity_group_mapping.py).
-    """
-    parsed = parse_address(address_line1)
-    if "StreetName" not in parsed:
-        return normalize_name(address_line1)
-    return " ".join(
-        [
-            parsed.get("AddressNumber", ""),
-            canonicalize_street_name(parsed.get("StreetName", "")),
-            abbreviate_street_type(parsed.get("StreetNamePostType", "")),
-            abbreviate_directional(parsed.get("StreetNamePostDirectional", "")),
-        ]
-    ).strip().upper()
-
 
 def print_merge_control_report(merged: pd.DataFrame) -> None:
     """Validate the merge-control table against this build, entry by entry.
