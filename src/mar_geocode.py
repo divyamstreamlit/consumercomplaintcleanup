@@ -102,6 +102,12 @@ class MarGeocoder:
     def __len__(self) -> int:
         return sum(len(v) for v in self._exact.values())
 
+    def point(self, mar_id) -> Optional[MarPoint]:
+        """The MAR point with this id, or None."""
+        if not hasattr(self, "_by_id"):
+            self._by_id = {p.mar_id: p for points in self._exact.values() for p in reversed(points)}
+        return self._by_id.get(_number(mar_id))
+
     @staticmethod
     def _one(points: list[MarPoint]) -> Optional[MarPoint]:
         distinct = {p.mar_id: p for p in points}
