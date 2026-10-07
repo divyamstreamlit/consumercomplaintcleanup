@@ -704,7 +704,53 @@ class ResidentialIndex:
                 property_ids = self.property_ids(mar_id=point.mar_id)
         if not property_ids:
             return []
+        return self._candidates_at(property_ids, name, as_of_text, as_of_date)
 
+    def relationships_at(self, property_id: Any) -> tuple[_Relationship, ...]:
+        """Every relationship on file at one property key, or none."""
+        return self._by_property.get(_id_key(property_id), ())
+
+    def party_properties(self, party_id: Any) -> frozenset[str]:
+        """The property keys where one party holds a relationship.
+
+        Built on first use. A reviewer-curated link may start from a party, and
+        this answers where that party appears. It selects nothing by itself: a
+        party reached this way is a candidate beside others, never a merge of
+        the properties it appears at.
+        """
+        if not hasattr(self, "_by_party"):
+            by_party: dict[str, set[str]] = {}
+            for property_key, relationships in self._by_property.items():
+                for relationship in relationships:
+                    by_party.setdefault(_id_key(relationship.values["party_id"]), set()).add(property_key)
+            self._by_party = {key: frozenset(value) for key, value in by_party.items()}
+        return self._by_party.get(_id_key(party_id), frozenset())
+
+    def lookup_properties(
+        self,
+        property_ids: Any,
+        *,
+        name: Any = None,
+        party_id: Any = None,
+        as_of: Any = None,
+    ) -> list[ResidentialCandidate]:
+        """Candidates at properties already chosen by key, ordered as `lookup` orders them.
+
+        With `party_id`, only that party's relationships. Unknown keys add
+        nothing. This is `lookup` without the locator step, for a caller that
+        was handed the property rather than an address.
+        """
+        as_of_text = _as_of_text(as_of)
+        keys = frozenset(_id_key(p) for p in property_ids) & self._by_property.keys()
+        found = self._candidates_at(keys, name, as_of_text, _date_value(as_of_text))
+        if _text(party_id):
+            found = [c for c in found if _id_key(c.party_id) == _id_key(party_id)]
+        return found
+
+    def _candidates_at(
+        self, property_ids: Any, name: Any, as_of_text: str | None, as_of_date: date | None
+    ) -> list[ResidentialCandidate]:
+        """Score and order the relationships at the given property keys."""
         normalized_name = normalize_name(_text(name))
         candidates: list[ResidentialCandidate] = []
         for property_id in sorted(property_ids):

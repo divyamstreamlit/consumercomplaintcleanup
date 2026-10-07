@@ -1,0 +1,5 @@
+nickname,target_type,target_id,target_label,note
+XY Realty,property,MAR:900,Delta Pearl Apartments,fixture: the company that runs the building
+XY Realty,entity,BLFIX2,Pearl Street Leasing Office,fixture: same nickname reaches a storefront
+Pearl Pete,party,P-DELTA,Delta Pearl Apartments LP,fixture: a party target
+Realty,entity,BLFIX2,Pearl Street Leasing Office,fixture: generic word alone; must never match

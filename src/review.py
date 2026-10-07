@@ -194,6 +194,13 @@ NOTE_EXPLANATIONS = {
         "Identified by meaning rather than spelling, then confirmed against "
         "the registry address."
     ),
+    "office_nickname": (
+        "The name typed matches a nickname the office keeps for one "
+        "registered business, and that business's address agrees with the "
+        "complaint's. A nickname is the office's shorthand, not the "
+        "business's registered name, so confirm it names the business the "
+        "consumer meant before using it."
+    ),
     "residential_address_match": (
         "No business registry match, but the address is on file in the "
         "DC rental registry under a party name that closely matches what "

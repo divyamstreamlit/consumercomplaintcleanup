@@ -157,7 +157,15 @@ def process_complaints(
     overlap_index: Optional[dict] = None,
     approved_mapping: Optional[dict] = None,
     exact_token_entity_index: Optional[dict] = None,
+    unified_search: Optional[bool] = None,
 ) -> pd.DataFrame:
+    """Resolve each complaint against the storefront registry.
+
+    `unified_search` switches on the opt-in unified pass (src/unified_search.py)
+    after every row is decided. None reads the OAG_UNIFIED_SEARCH environment
+    variable, which is unset by default; with it off, nothing in that module
+    runs and the output is unchanged.
+    """
     entity_ids = []
     suggested_entity_ids = []
     suggested_names = []
@@ -427,7 +435,25 @@ def process_complaints(
         result[col] = values
     for col, values in sugg_columns.items():
         result[col] = values
+    if _unified_search_on(unified_search):
+        result = _apply_unified_search(result, reference_df, decision_context)
     return result
+
+
+def _unified_search_on(requested: Optional[bool]) -> bool:
+    """The unified pass runs when asked for, or when the environment asks and nobody said no."""
+    if requested is not None:
+        return requested
+    from src.unified_search import unified_search_enabled
+
+    return unified_search_enabled()
+
+
+def _apply_unified_search(result: pd.DataFrame, reference_df: pd.DataFrame, context: Context) -> pd.DataFrame:
+    """Add the unified candidate list to a decided result (src/unified_search.py)."""
+    from src.unified_search import apply_unified_search, get_housing_index
+
+    return apply_unified_search(result, reference_df, context, index=get_housing_index())
 
 
 def _resolution_cols(rep_res_columns, complaints_columns) -> list[str]:
@@ -542,6 +568,7 @@ def process_complaints_clustered(
         overlap_index=overlap_index,
         approved_mapping=approved_mapping,
         exact_token_entity_index=exact_token_entity_index,
+        unified_search=False,
     )
     rep_res_map = {rep_keys[i]: rep_res_df.iloc[i].to_dict() for i in range(len(rep_keys))}
 
@@ -590,6 +617,7 @@ def process_complaints_clustered(
             overlap_index=overlap_index,
             approved_mapping=approved_mapping,
             exact_token_entity_index=exact_token_entity_index,
+            unified_search=False,
         )
         # Positional, not index-based: sample_row_to_key is a plain list built
         # in the same order sample_rows_data was appended, so it must be
@@ -690,6 +718,24 @@ def process_complaints_clustered(
         [resolved_rows[idx] for idx in complaints_df.index],
         index=complaints_df.index,
     )
+    # The representatives were resolved with the pass off; it runs once here,
+    # on every member's own name and address.
+    if _unified_search_on(None):
+        result_df = _apply_unified_search(
+            result_df,
+            reference_df,
+            Context(
+                reference_by_id=reference_by_id,
+                doc_freq=doc_freq,
+                name_index=name_index,
+                address_index=address_index,
+                suffix_index=suffix_index,
+                name_choices=name_choices,
+                registry_tokens=registry_tokens,
+                overlap_index=overlap_index,
+                exact_token_entity_index=exact_token_entity_index,
+            ),
+        )
     return result_df
 
 

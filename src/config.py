@@ -55,6 +55,13 @@ MEDIUM_SCORE_THRESHOLD = 80
 # (e.g., multi-location franchise matches) rather than a confident pick.
 TIE_SCORE_GAP = 3
 
+# Opt-in trial of one ranked candidate list across storefronts and housing
+# (src/unified_search.py). Set this environment variable to 1 to switch it on;
+# unset, the pipeline's output is byte-identical to the storefront-only path.
+# An environment variable, so the eval scripts, which a caller may not edit,
+# can run with it on.
+UNIFIED_SEARCH_ENV = "OAG_UNIFIED_SEARCH"
+
 DEFAULT_STATE = "DC"
 DEFAULT_CITY = "Washington"
 

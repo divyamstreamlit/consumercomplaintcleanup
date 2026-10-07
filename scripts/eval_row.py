@@ -33,6 +33,7 @@ import pandas as pd
 
 sys.path.insert(0, ".")
 from scripts.eval_against_labels import evaluate  # noqa: E402
+from src.config import UNIFIED_SEARCH_ENV  # noqa: E402
 
 TARGETS = "eval/targets.json"
 BASELINE = "eval/tier_a_baseline.csv"
@@ -151,7 +152,14 @@ def main() -> int:
     parser.add_argument("--decision", default="", help="owner decision quoted in the row, if any")
     parser.add_argument("--update-baseline", action="store_true")
     parser.add_argument("--reference", default=REFERENCE)
+    parser.add_argument("--unified-search", action="store_true",
+                        help="run with OAG_UNIFIED_SEARCH=1 (the opt-in trial); read-only, so it cannot be "
+                             "combined with --append or --update-baseline")
     args = parser.parse_args()
+    if args.unified_search:
+        if args.append or args.update_baseline:
+            parser.error("--unified-search measures the trial; the scoreboard and baseline record the default path")
+        os.environ[UNIFIED_SEARCH_ENV] = "1"
 
     targets = load_targets()
     rows = run_tier_a(targets, args.reference)
