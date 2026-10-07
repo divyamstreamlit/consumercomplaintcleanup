@@ -592,3 +592,80 @@ def fetch_layer_candidate(client: ArcGISClient, source: LayerSource, root: str =
     }
     snapshot_id = write_snapshot(root, source.name, frame, manifest)
     return snapshot_id, read_manifest(root, source.name, snapshot_id)
+
+
+# --------------------------------------------------------------------------
+# RentRegistry: daily CSV exports listed by the portal's ListExports endpoint
+# --------------------------------------------------------------------------
+
+# The endpoint rentregistry.dc.gov/data-exports/ calls to list its files. It
+# returns, per dataset, the newest export's name, blob URL, size and time.
+RENTREGISTRY_LIST_URL = (
+    "https://rccd-rentregistry-export-prod-c4c8bndgambyfxg8.eastus-01.azurewebsites.net/api/ListExports"
+)
+RENTREGISTRY_DATASETS = ("registrations", "registered_accommodations", "housing_accommodation_units")
+
+# A new export this much smaller than the adopted one is held back as suspect.
+RENTREGISTRY_MAX_SHRINK = 0.10
+
+
+def latest_rentregistry_export(session, dataset: str, timeout: int = 60) -> dict:
+    response = session.get(RENTREGISTRY_LIST_URL, timeout=timeout)
+    response.raise_for_status()
+    entries = response.json().get(dataset) or []
+    if not entries:
+        raise SnapshotError(f"ListExports lists no {dataset} export")
+    return max(entries, key=lambda e: e.get("lastModified", ""))
+
+
+def fetch_rentregistry_candidate(session, root: str = DEFAULT_SNAPSHOT_ROOT, *,
+                                 dataset: str = "registrations", required_columns=(),
+                                 key: str = "ID", timeout: int = 300) -> Optional[tuple[str, dict]]:
+    """Snapshot the newest export of `dataset`, or return None when CURRENT
+    already holds that file. Validation blocks missing required columns, an
+    empty file, and a shrink of more than RENTREGISTRY_MAX_SHRINK against
+    CURRENT; the caller adopts."""
+    source = f"rentregistry_{dataset}"
+    entry = latest_rentregistry_export(session, dataset)
+    current = current_snapshot(root, source)
+    previous = read_manifest(root, source, current) if current else None
+    if previous and previous.get("source_file") == entry["name"]:
+        return None
+
+    started = dt.datetime.now(dt.timezone.utc)
+    response = session.get(entry["url"], timeout=timeout)
+    response.raise_for_status()
+    frame = pd.read_csv(io.BytesIO(response.content), dtype=str, keep_default_na=False, low_memory=False)
+
+    blocking, warnings = [], []
+    missing = [c for c in required_columns if c not in frame.columns]
+    if missing:
+        blocking.append(f"schema drift: missing fields {missing}")
+    if frame.empty:
+        blocking.append("candidate is empty")
+    if previous:
+        before = int(previous["validation"]["row_count"])
+        if before and len(frame) < before * (1 - RENTREGISTRY_MAX_SHRINK):
+            blocking.append(f"row count fell {before} -> {len(frame)}")
+    if key in frame:
+        dupes = int(frame[key][frame[key] != ""].duplicated().sum())
+        if dupes:
+            warnings.append(f"{dupes} duplicate {key} values")
+
+    manifest = {
+        "agency": "DC Department of Housing and Community Development (RentRegistry)",
+        "dataset": dataset,
+        "endpoint": RENTREGISTRY_LIST_URL,
+        "source_file": entry["name"],
+        "source_url": entry["url"],
+        "source_last_modified": entry.get("lastModified"),
+        "source_size": entry.get("size"),
+        "connector_version": CONNECTOR_VERSION,
+        "retrieval_started": started.isoformat(timespec="seconds"),
+        "retrieval_finished": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "layer_fields": list(frame.columns),
+        "validation": {"passed": not blocking, "blocking": blocking, "warnings": warnings,
+                       "row_count": int(len(frame))},
+    }
+    snapshot_id = write_snapshot(root, source, frame, manifest)
+    return snapshot_id, read_manifest(root, source, snapshot_id)
