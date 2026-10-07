@@ -50,3 +50,12 @@ def test_missing_column_or_sharp_shrink_blocks_adoption(tmp_path):
         _Session("r2.csv", _csv(10)), str(tmp_path), required_columns=("ID", "BBL MAR ID"))
     blocking = " ".join(manifest["validation"]["blocking"])
     assert "BBL MAR ID" in blocking and "20 -> 10" in blocking
+
+
+def test_builder_dates_a_snapshot_from_its_manifest(tmp_path):
+    from scripts.build_rentregistry_reference import _retrieved_at
+
+    sid, _ = rs.fetch_rentregistry_candidate(_Session("registrations_2026-10-06T18-00-00-607Z.csv", _csv(3)),
+                                             str(tmp_path))
+    assert _retrieved_at(rs.raw_path(str(tmp_path), "rentregistry_registrations", sid)) == "2026-10-06"
+    assert _retrieved_at("data/reference/registrations_2026-09-01T18-00-00-473Z.csv") == "2026-09-01"

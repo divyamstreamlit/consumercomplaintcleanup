@@ -39,20 +39,31 @@ EXPIRED_CAP = "MEDIUM"
 
 EXPIRED_REFERENCE_PATH = "data/reference/dc_businesses_expired.csv"
 
+#: DSLBD businesses whose certification lapsed, kept by build_reference_from_dslbd.py.
+#: A file of its own, because the BBL builder regenerates the expired file.
+LAPSED_DSLBD_PATH = "data/reference/dc_dslbd_lapsed.csv"
+
 #: How many colocated expired businesses to show before summarising the rest.
 MAX_EXPIRED_ADDRESS_LEADS = 5
 
 
-def load_expired_reference(path: str = EXPIRED_REFERENCE_PATH) -> Optional[pd.DataFrame]:
-    """Return the expired registry, or None when it has not been built.
+def load_expired_reference(path: str = EXPIRED_REFERENCE_PATH,
+                           lapsed_path: str = LAPSED_DSLBD_PATH) -> Optional[pd.DataFrame]:
+    """Return the expired registry plus any lapsed DSLBD rows, or None when
+    the expired registry has not been built.
 
     A missing file disables the lane rather than failing a lookup: the active
     lane is the product, and this one is an addition to it.
     """
     try:
-        return pd.read_csv(path, dtype={"zip": str})
+        expired = pd.read_csv(path, dtype={"zip": str})
     except FileNotFoundError:
         return None
+    try:
+        lapsed = pd.read_csv(lapsed_path, dtype={"zip": str})
+    except FileNotFoundError:
+        return expired
+    return pd.concat([expired, lapsed], ignore_index=True)
 
 
 def _cap(confidence: str) -> str:

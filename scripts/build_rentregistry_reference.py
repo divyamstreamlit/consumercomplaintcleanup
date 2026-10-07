@@ -12,11 +12,12 @@ the "Populate Owner in Property Manager" / "Populate Owner in Agent" flags
 are ignored entirely).
 
 Usage:
-    .venv/bin/python scripts/build_rentregistry_reference.py \
-        --input data/reference/registrations_2026-09-01T18-00-00-473Z.csv
+    PYTHONPATH=. .venv/bin/python scripts/build_rentregistry_reference.py
+        (reads the snapshot scripts/fetch_rentregistry.py adopted; --input names any other export)
 """
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -28,6 +29,7 @@ sys.path.insert(0, ".")
 from scripts.build_residential_reference import _distinct_aliases, _stable_id, _text
 from src.mar_geocode import MarGeocoder, fill_property_ids
 from src.mar_geocode import load_current as load_mar_geocoder
+from src.registry_snapshot import DEFAULT_SNAPSHOT_ROOT, current_snapshot, raw_path
 from src.residential import RELATIONSHIP_COLUMNS
 
 
@@ -72,8 +74,13 @@ def _retrieved_at(input_path: str) -> str:
     The public portal names each export ``registrations_<ISO-timestamp>.csv``.
     Parsing the filename (rather than calling datetime.now()) keeps two runs
     of this builder byte-identical regardless of when they happen to run.
+    A snapshot's file is ``raw.csv.gz``; its manifest keeps the portal's name.
     """
-    match = _RETRIEVED_AT_RE.search(Path(input_path).name)
+    name = Path(input_path).name
+    manifest = Path(input_path).parent / "manifest.json"
+    if not _RETRIEVED_AT_RE.search(name) and manifest.exists():
+        name = json.loads(manifest.read_text()).get("source_file", "")
+    match = _RETRIEVED_AT_RE.search(name)
     return match.group(1) if match else ""
 
 
@@ -242,11 +249,16 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Build a DC RentRegistry relationship reference."
     )
-    parser.add_argument("--input", required=True, help="Path to the downloaded RentRegistry CSV")
+    parser.add_argument("--input", help="A RentRegistry registrations CSV (default: the adopted snapshot)")
     parser.add_argument("--output", default=DEFAULT_OUTPUT, help=f"Output CSV (default: {DEFAULT_OUTPUT})")
     parser.add_argument("--no-mar", action="store_true", help="Skip filling missing MAR_IDs from the adopted MAR snapshot")
     args = parser.parse_args()
 
+    if args.input is None:
+        snapshot_id = current_snapshot(DEFAULT_SNAPSHOT_ROOT, "rentregistry_registrations")
+        if snapshot_id is None:
+            raise SystemExit("no adopted RentRegistry snapshot; run scripts/fetch_rentregistry.py or pass --input")
+        args.input = raw_path(DEFAULT_SNAPSHOT_ROOT, "rentregistry_registrations", snapshot_id)
     reference, stats = build_rentregistry_reference(args.input, None if args.no_mar else load_mar_geocoder())
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)

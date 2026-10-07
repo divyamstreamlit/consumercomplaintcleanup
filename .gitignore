@@ -35,3 +35,4 @@ data/reference/registrations_*.csv
 data/reference/registered_accommodations_*.csv
 data/reference/housing_accommodation*.csv
 data/reference/dslbd_id_report_proposed.csv
+data/reference/dc_dslbd_lapsed_proposed.csv

@@ -45,6 +45,9 @@ PROPOSED_PATH = "data/reference/dc_businesses_proposed.csv"
 CROSSWALK_PATH = "data/reference/dslbd_id_crosswalk.csv"
 REPORT_PATH = "data/reference/dslbd_id_report.csv"
 PROPOSED_REPORT_PATH = "data/reference/dslbd_id_report_proposed.csv"
+LAPSED_PATH = "data/reference/dc_dslbd_lapsed.csv"
+PROPOSED_LAPSED_PATH = "data/reference/dc_dslbd_lapsed_proposed.csv"
+LAPSED_TYPE = "Certified Business Enterprise (DSLBD), certification lapsed"
 REGISTRY_COLUMNS = ["registered_name", "address_line1", "city", "state", "zip", "business_type"]
 
 _ADDRESS_RE = re.compile(r"^(.*?),?\s+(?:Washington|WASHINGTON)\s+DC\s+(\d{5})\s*$")
@@ -84,6 +87,20 @@ def load_dslbd_rows(path: str) -> pd.DataFrame:
     df["certification"] = df["CERTIFICATIONNUMBER"].fillna("").str.strip()
     df["mar_id"] = df["MAR_ID"].fillna("") if "MAR_ID" in df else ""
     return df[REGISTRY_COLUMNS + ["certification", "mar_id"]]
+
+
+def update_lapsed(current: pd.DataFrame, report: pd.DataFrame, active_ids, lapsed_path: str = LAPSED_PATH):
+    """The lapsed-certification file after this build: earlier lapsed rows,
+    minus any business active again, plus the rows this build retired, taken
+    whole from the registry being replaced."""
+    try:
+        lapsed = pd.read_csv(lapsed_path, dtype=str, keep_default_na=False)
+    except FileNotFoundError:
+        lapsed = pd.DataFrame(columns=["entity_id"] + REGISTRY_COLUMNS)
+    retired = set(report.loc[report["method"] == "retired", "entity_id"])
+    newly = current[current["entity_id"].isin(retired)].assign(business_type=LAPSED_TYPE)
+    out = pd.concat([lapsed, newly], ignore_index=True).drop_duplicates("entity_id", keep="last")
+    return out[~out["entity_id"].isin(set(active_ids))].reset_index(drop=True)
 
 
 def default_input(root: str = DEFAULT_SNAPSHOT_ROOT) -> str:
@@ -141,6 +158,10 @@ def main():
     out_path = REFERENCE_PATH if args.write else PROPOSED_PATH
     merged.to_csv(out_path, index=False)
     report.to_csv(REPORT_PATH if args.write else PROPOSED_REPORT_PATH, index=False)
+    current = pd.read_csv(REFERENCE_PATH, dtype=str, keep_default_na=False)
+    lapsed = update_lapsed(current, report, merged["entity_id"])
+    lapsed.to_csv(LAPSED_PATH if args.write else PROPOSED_LAPSED_PATH, index=False)
+    print(f"Lapsed DSLBD rows for the expired lane: {len(lapsed)}")
     if args.write:
         crosswalk.to_csv(CROSSWALK_PATH, index=False)
     print(f"\nWrote {len(merged)} rows to {out_path}")

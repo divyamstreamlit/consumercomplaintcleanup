@@ -52,3 +52,27 @@ def test_every_previous_id_is_used_at_most_once():
     current = _cur(("LS1", "", "Acme LLC", "1 A ST NW"), ("LS2", "", "Acme LLC", "1 A ST NW"))
     ids, _ = carry_forward(previous, current, "D")
     assert ids[0] == "D1" and ids[1] != "D1" and len(set(ids)) == 2
+
+
+def test_retired_dslbd_rows_move_to_the_lapsed_file_and_leave_when_active_again(tmp_path):
+    from scripts.build_reference_from_dslbd import LAPSED_TYPE, update_lapsed
+
+    cols = ["entity_id", "registered_name", "address_line1", "city", "state", "zip", "business_type"]
+    current = pd.DataFrame([["D1", "Gone LLC", "1 A ST NW", "Washington", "DC", "20001", "CBE"],
+                            ["D2", "Kept LLC", "2 B ST NW", "Washington", "DC", "20001", "CBE"]], columns=cols)
+    report = pd.DataFrame({"entity_id": ["D1", "D2"], "method": ["retired", "certification"]})
+    path = tmp_path / "lapsed.csv"
+    pd.DataFrame([["D9", "Back LLC", "9 C ST NW", "Washington", "DC", "20001", LAPSED_TYPE]], columns=cols).to_csv(path, index=False)
+    lapsed = update_lapsed(current, report, active_ids=["D2", "D9"], lapsed_path=str(path))
+    assert list(lapsed.entity_id) == ["D1"] and lapsed.business_type.iloc[0] == LAPSED_TYPE
+
+
+def test_expired_lane_reads_lapsed_dslbd_rows(tmp_path):
+    from src.expired_lane import load_expired_reference
+
+    cols = "entity_id,registered_name,address_line1,city,state,zip,business_type\n"
+    (tmp_path / "e.csv").write_text(cols + "BL1,OLD BBL,1 A ST NW,WASHINGTON,DC,20001,General Business\n")
+    (tmp_path / "l.csv").write_text(cols + "D1,Gone LLC,2 B ST NW,Washington,DC,20001,lapsed\n")
+    frame = load_expired_reference(str(tmp_path / "e.csv"), str(tmp_path / "l.csv"))
+    assert list(frame.entity_id) == ["BL1", "D1"]
+    assert list(load_expired_reference(str(tmp_path / "e.csv"), str(tmp_path / "x.csv")).entity_id) == ["BL1"]

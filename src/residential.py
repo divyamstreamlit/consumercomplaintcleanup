@@ -339,12 +339,12 @@ def _drop_unsafe_quadrantless_keys(
 
     A quadrant-less key with neither relationship stays searchable.
 
-    MEASURED 2026-09-24 over the three residential sources (BBL licensees,
-    Rent Registry, OTR owners of record): 121,882 address keys go in and
-    121,730 come out. **152 keys are withheld** and no key is kept with a
+    MEASURED 2026-10-06 over the three residential sources (BBL licensees,
+    Rent Registry, OTR owners of record): 121,890 address keys go in and
+    121,738 come out. **152 keys are withheld** and no key is kept with a
     reduced property set, because the stem test runs before the
-    same-property test and absorbs every case the second would catch. 138 of
-    the 152 name exactly one quadrant-bearing form, 8 name two and 2 name
+    same-property test and absorbs every case the second would catch. 139 of
+    the 152 name exactly one quadrant-bearing form, 7 name two and 2 name
     three, so the guidance a reviewer gets is usually specific. **148 of the
     152 are nameable**; the other 4 (``1713 TRINIDAD``, ``4281 6TH`` and two
     whose every property also carries a quadrant-bearing key) share a stem
@@ -353,7 +353,7 @@ def _drop_unsafe_quadrantless_keys(
     The withheld keys are the deliberate recall cost: the index has no
     evidence that can safely select those parties from an incomplete address.
     ``tests/test_residential.py::test_the_measured_suppression_figures_still_reproduce``
-    recomputes these key counts -- 121,882 in, 121,730 out, 152 withheld, 148
+    recomputes these key counts -- 121,890 in, 121,738 out, 152 withheld, 148
     nameable -- from a live index, so the next divergence fails a test
     instead of surviving as prose.
     """
@@ -640,13 +640,13 @@ class ResidentialIndex:
         act on -- is there a quadrant to add? -- and both empty-state messages
         in ``ui/components.py`` branch on it.
 
-        MEASURED 2026-09-24 over the three residential sources: 116,579
+        MEASURED 2026-10-06 over the three residential sources: 116,585
         quadrant-less forms have at least one quadrant-bearing key here. 148
         of them were withheld by ``_drop_unsafe_quadrantless_keys`` and the
-        other 116,431 were never keys at all -- so the withheld map alone
+        other 116,437 were never keys at all -- so the withheld map alone
         would explain 0.13% of the empty results this method explains, which
         is why it is not the thing being consulted. The 4 other withheld keys
-        share a stem with nothing and correctly get no suggestion. 5064 stems
+        share a stem with nothing and correctly get no suggestion. 5066 stems
         carry more than one quadrant, so a caller must handle a plural answer;
         ``1010 MASSACHUSETTS AVE`` resolves to both ``NE`` and ``NW``.
 
