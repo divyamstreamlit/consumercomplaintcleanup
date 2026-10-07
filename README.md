@@ -202,6 +202,30 @@ Open `output/cleaned.csv` in Excel. The new columns are
 `suggested_name`, `suggested_address`, and `confidence`. Sort by `confidence`
 to review the `REVIEW` and `NO_MATCH` rows first.
 
+### Unified search (opt-in trial)
+
+Off by default. Setting `OAG_UNIFIED_SEARCH=1` makes `process_complaints` add
+a ranked candidate list that spans the storefront registry and the housing
+index, in the `unified_*` columns. Every candidate passes the same address
+vetoes whichever lane it came from, and a storefront business and a housing
+party in the same building are shown side by side, never merged. The pass
+changes a decision in one case only: an unresolved row whose entered name
+holds a nickname from the office name list, pointing at one storefront
+business that clears the vetoes, becomes MEDIUM with the note
+`office_nickname`. A nickname-only candidate never goes above MEDIUM.
+
+The office name list is `data/reference/office_names.csv`, with the columns
+`nickname, target_type, target_id, target_label, note`. `target_type` is
+`entity` (a registry `entity_id`), `property` (a housing key such as
+`MAR:1234`) or `party` (a housing `party_id`). A missing file is an empty
+list. `tests/fixtures/office_names_example.csv` shows the shape.
+
+```
+OAG_UNIFIED_SEARCH=1 PYTHONPATH=. .venv/bin/python -m src.pipeline --input ... --output ...
+PYTHONPATH=. .venv/bin/python scripts/eval_row.py --tier-b --unified-search   # read-only
+PYTHONPATH=. .venv/bin/python scripts/measure_unified_search.py [--tier-b]    # off against on
+```
+
 ### The LLM shortlist picker
 
 A free model on OpenRouter reads a held row's shortlist. It picks one
