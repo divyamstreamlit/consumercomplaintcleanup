@@ -224,8 +224,8 @@ RULES: tuple[Rule, ...] = (
     Rule("R19", "foursquare", _t("MEDIUM"),
          "Optional Foursquare pass, hard-capped at MEDIUM.",
          "api_resolve.py enhance_with_api"),
-    Rule("R20", "residential_address_match", _t("REVIEW"),
-         "App pass: property-linked records identify parties for a reviewer.",
+    Rule("R20", "residential_address_match", _t("MEDIUM"),
+         "App pass: a REVIEW row whose name the rental registry confirms rises to MEDIUM.",
          "residential_evidence.py promote_residential_matches"),
     Rule("R21", "office_nickname", _t("MEDIUM"),
          "Opt-in unified search: an office nickname found in the entered name points "
