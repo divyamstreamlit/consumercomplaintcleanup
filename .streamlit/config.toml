@@ -48,3 +48,10 @@ redBackgroundColor = "#FCEAE9"
 # true; `tests/test_data_flow_claims.py` is what keeps the two agreeing.
 [browser]
 gatherUsageStats = false
+
+# Listen on this machine only. Streamlit's server.address is unset by default,
+# which accepts connections on every network interface; with no login in front
+# of the app, anyone on the same network could open the review queue and the
+# complaints in it.
+[server]
+address = "127.0.0.1"

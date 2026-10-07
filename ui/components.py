@@ -343,15 +343,15 @@ def render_ai_suggestion(row, reference_df, key: str, batch_id=None, reviewer=""
     A button, like the expired-licence search: nothing leaves the machine
     unless the reviewer asks, the answer never selects a candidate, and nothing
     is recorded from it (ARCHITECTURE.md D9). Shown only when an OpenRouter key
-    is configured and the row is not HIGH. A pick the model is unsure of reads
-    as "leans toward" rather than being hidden: on the shadow run's rows with a
-    known answer, every such pick was correct (docs/llm_shadow/FINDINGS.md).
+    is configured, OAG_ALLOW_EXTERNAL_AI=1 allows sending, and the row is not
+    HIGH. A pick the model is unsure of reads as "leans toward" rather than
+    being hidden: on the shadow run's rows with a known answer, every such pick was correct (docs/llm_shadow/FINDINGS.md).
 
     Given a `batch_id` (batch review; a single lookup has none), an answered
     suggestion carries Helpful / Wrong buttons whose verdict the service
     stores. The verdict is evidence about the AI and changes no decision.
     """
-    if not llm_review.api_key_configured():
+    if not llm_review.ai_button_enabled():
         return
     if str(row.get("confidence", "")).upper() == "HIGH":
         return

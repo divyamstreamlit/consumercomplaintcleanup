@@ -316,6 +316,7 @@ def test_ai_box_follows_the_pickers_and_its_feedback_is_stored_without_a_decisio
     from src.store import Store
 
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setenv("OAG_ALLOW_EXTERNAL_AI", "1")
     monkeypatch.setattr(lr, "suggest_for_row", _canned_ai_answer)
     at = AppTest.from_file("app.py", default_timeout=180)
     at.run()
@@ -373,6 +374,7 @@ def test_single_lookup_shows_the_ai_suggestion_without_feedback_buttons(monkeypa
     from src import llm_review as lr
 
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setenv("OAG_ALLOW_EXTERNAL_AI", "1")
     monkeypatch.setattr(lr, "suggest_for_row", _canned_ai_answer)
     at = AppTest.from_file("app.py", default_timeout=180)
     at.run()

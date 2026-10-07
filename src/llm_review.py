@@ -834,6 +834,21 @@ def api_key_configured() -> bool:
     return bool(os.environ.get("OPENROUTER_API_KEY"))
 
 
+#: The app offers the AI button only when this is "1". A key in .env alone is
+#: not consent to send complaint-derived fields to an outside model: the
+#: launcher loads .env on every start, so real data would reach OpenRouter the
+#: first time anyone pressed the button. Set it once the office approves (D11).
+ALLOW_EXTERNAL_AI_ENV = "OAG_ALLOW_EXTERNAL_AI"
+
+
+def external_ai_allowed() -> bool:
+    return os.environ.get(ALLOW_EXTERNAL_AI_ENV, "").strip() == "1"
+
+
+def ai_button_enabled() -> bool:
+    return api_key_configured() and external_ai_allowed()
+
+
 def suggest_for_row(row, reference_df, context=None, api_key=None, model=None, snapshot="") -> dict:
     """One suggestion for the row a reviewer is looking at, or a record whose
     `llm_status` says why there is none.

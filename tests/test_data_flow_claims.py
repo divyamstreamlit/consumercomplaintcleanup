@@ -180,3 +180,10 @@ def test_the_tenant_limitation_is_quoted_consistently_across_the_documents():
         assert _quoted_tenant_limitation(path) == expected, (
             f"{path} and {FLUENCY_PATH} disagree about September housing exclusion"
         )
+
+
+def test_the_app_listens_on_this_machine_only(streamlit_config):
+    """Streamlit's server.address is unset by default, which listens on every
+    interface; the app has no login, so the review queue must not be reachable
+    from the network."""
+    assert streamlit_config.get("server", {}).get("address") == "127.0.0.1"

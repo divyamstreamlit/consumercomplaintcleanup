@@ -885,3 +885,15 @@ def test_display_details_keep_for_against_and_settle_in_that_order_and_wording()
     assert [line.split(":")[0] for line in shown["details"]] == ["For", "Against", "What would settle it"]
     blank = lr.suggestion_display(_record(llm_triage="likely_accept", llm_choice_name="X", llm_evidence_against=""))
     assert [line.split(":")[0] for line in blank["details"]] == ["For", "What would settle it"]
+
+
+def test_a_key_alone_does_not_enable_the_ai_button(monkeypatch):
+    """The launcher loads .env on every start, so the key's presence is not
+    the office's consent to send complaint fields to OpenRouter."""
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    monkeypatch.delenv("OAG_ALLOW_EXTERNAL_AI", raising=False)
+    assert not lr.ai_button_enabled()
+    monkeypatch.setenv("OAG_ALLOW_EXTERNAL_AI", "1")
+    assert lr.ai_button_enabled()
+    monkeypatch.delenv("OPENROUTER_API_KEY")
+    assert not lr.ai_button_enabled()

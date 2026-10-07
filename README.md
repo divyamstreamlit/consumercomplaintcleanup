@@ -197,7 +197,10 @@ A free model on OpenRouter reads a held row's shortlist. It picks one
 candidate or answers "none", and it triages the row. A human still decides.
 
 In the reviewer app, a row that is not HIGH shows an **Ask AI for a
-suggestion** button when `OPENROUTER_API_KEY` is set. Nothing is sent until
+suggestion** button when `OPENROUTER_API_KEY` is set and
+`OAG_ALLOW_EXTERNAL_AI=1`. The key alone is not enough, because the launcher
+loads `.env` on every start; set the switch only once the office approves
+sending complaint-derived fields to an outside model. Nothing is sent until
 the reviewer presses it. The answer reads "AI suggests" when the model is
 confident and "AI leans toward" when it cannot confirm the branch or party,
 with its evidence for and against. It selects no candidate and records
@@ -211,6 +214,7 @@ launcher, `.claude/run_reviewer.py`, loads it from `.env`:
 
 ```
 export OPENROUTER_API_KEY=...               # required
+export OAG_ALLOW_EXTERNAL_AI=1              # required for the app's button
 export OAG_LLM_MODEL=nvidia/nemotron-3-super-120b-a12b:free   # optional; this is the default
 
 # the batch pipeline, storefront rows only
