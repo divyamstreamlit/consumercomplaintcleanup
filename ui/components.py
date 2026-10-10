@@ -353,7 +353,9 @@ def render_expired_lane(latest: dict, key: str = "single"):
     )
     if st.button("Search expired licences", key=f"expired-btn-{key}"):
         with st.spinner("Searching expired licences…"):
-            st.session_state[state_key] = (entry, search_expired(*entry, expired_df))
+            # No DataFrame passed: search_expired reuses its file-keyed index
+            # cache, which a passed DataFrame would bypass.
+            st.session_state[state_key] = (entry, search_expired(*entry))
 
     stored = st.session_state.get(state_key)
     found = stored[1] if stored is not None and stored[0] == entry else None

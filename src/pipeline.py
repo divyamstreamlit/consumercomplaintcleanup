@@ -118,6 +118,34 @@ def reference_version(reference_df: pd.DataFrame) -> str:
     return hashlib.sha256(row_hashes.tobytes()).hexdigest()[:12]
 
 
+def build_reference_indexes(reference_df: pd.DataFrame,
+                            mapping_path: str = DEFAULT_MAPPING_PATH) -> dict:
+    """Build every once-per-run index `process_complaints` would build for `reference_df`.
+
+    Returns the keyword arguments that function accepts, so a caller that runs
+    many lookups against one unchanged registry (src/expired_lane.py) builds
+    them once and passes them to each call. Each builder is a pure function of
+    its inputs, so the output matches a run that builds its own indexes.
+    """
+    reference_by_id = {row.entity_id: row for row in reference_df.itertuples(index=False)}
+    doc_freq = token_document_frequency(reference_df)
+    name_index = token_name_index(reference_df)
+    registry_tokens = build_registry_token_index(reference_df)
+    return {
+        "reference_by_id": reference_by_id,
+        "doc_freq": doc_freq,
+        "name_index": name_index,
+        "address_index": build_address_index(reference_df),
+        "suffix_index": build_street_suffix_index(reference_df),
+        "name_choices": build_name_choices(reference_df),
+        "registry_tokens": registry_tokens,
+        "phrase_index": build_phrase_index(name_index),
+        "overlap_index": build_overlap_index(reference_df, doc_freq, registry_tokens),
+        "exact_token_entity_index": build_exact_token_entity_index(registry_tokens),
+        "approved_mapping": load_approved_mapping(mapping_path, reference_df),
+    }
+
+
 def _empty_suggestion_columns() -> dict[str, list]:
     return {
         f"sugg_{n}_{field}": []
