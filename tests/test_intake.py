@@ -103,9 +103,9 @@ def test_semicolon_file_with_title_rows_above_the_header():
 
 
 def test_semicolon_footer_after_the_header_is_dropped():
-    """A footer whose name and address cells are empty is dropped. A footer with
-    text in the name column ("Total;2 complaints") is not dropped; that gap is
-    the same in comma files and is not covered here."""
+    """A footer whose name and address cells are empty is dropped. A summary
+    footer with text in the name column ("Total;2 complaints") is dropped by the
+    summary-footer rule; see test_summary_footer_is_dropped_for_every_delimiter."""
     text = ("OAG Complaints Export\n\n"
             "Case #;Name of Business;Business Address\n"
             "00123;Joe's Pizza;1234 Main St NW\n"
@@ -114,6 +114,57 @@ def test_semicolon_footer_after_the_header_is_dropped():
     frame, report = apply_mapping(read_upload(text.encode(), "export.csv"))
     assert list(frame[ID]) == ["00123"]
     assert report["rows_kept"] == 1
+
+
+@pytest.mark.parametrize("sep", [",", ";", "\t", "|"])
+@pytest.mark.parametrize("footer", ["Total", "Total:", "Grand Total", "count", "Records: ", "ROWS"])
+def test_summary_footer_is_dropped_for_every_delimiter(sep, footer):
+    """A trailing summary line with at most two text cells is a footer, not a
+    complaint. Before the summary-footer rule, "Total;2 complaints" became a
+    complaint named "2 complaints"."""
+    header = sep.join(["Case #", "Name of Business", "Business Address"])
+    data = sep.join(["00123", "Joe's Pizza", "1234 Main St NW"])
+    text = "\n".join([header, data, sep.join([footer, "2 complaints"]), ""])
+    frame, report = _table(text.encode())
+    assert list(frame[NAME]) == ["Joe's Pizza"] and report["rows_kept"] == 1
+
+
+def test_business_named_total_is_kept_in_the_middle_and_at_the_end():
+    """"Total Wine" is a business, not a summary word: only a first cell that is
+    exactly a summary word marks a footer, so both rows below are complaints."""
+    text = ("Case #,Name of Business,Business Address\n"
+            "00123,Total Wine,1234 Main St NW\n"
+            "00124,Giant,1 A St\n"
+            "00125,Total Wine,55 K St\n")
+    frame, report = _table(text.encode())
+    assert list(frame[NAME]) == ["Total Wine", "Giant", "Total Wine"] and report["rows_kept"] == 3
+
+
+def test_summary_rule_only_drops_trailing_rows():
+    """A summary-shaped row with a real row below it is data. Only rows after the
+    last real row are footers, and a blank line between them does not stop the trim."""
+    text = ("Case #,Name of Business,Business Address\n"
+            "00123,Joe's Pizza,1234 Main St NW\n"
+            "Total,2 complaints,\n"
+            "00124,Giant,1 A St\n")
+    frame, _ = _table(text.encode())
+    assert list(frame[NAME]) == ["Joe's Pizza", "2 complaints", "Giant"]
+    text = ("Case #,Name of Business,Business Address\n"
+            "00123,Joe's Pizza,1234 Main St NW\n"
+            ",,\n"
+            "Total,2 complaints,\n"
+            ",,\n")
+    frame, report = _table(text.encode())
+    assert list(frame[NAME]) == ["Joe's Pizza"] and report["rows_kept"] == 1
+
+
+def test_summary_rule_needs_at_most_two_text_cells():
+    """"Total,2 complaints,1 K St" has three text cells, so it is a row of data."""
+    text = ("Case #,Name of Business,Business Address\n"
+            "00123,Joe's Pizza,1234 Main St NW\n"
+            "Total,2 complaints,1 K St\n")
+    frame, _ = _table(text.encode())
+    assert list(frame[ID]) == ["00123", "Total"]
 
 
 def test_split_address_is_joined_and_ids_keep_leading_zeros():
