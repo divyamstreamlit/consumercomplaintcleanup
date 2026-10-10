@@ -71,6 +71,11 @@ exports as pending (D9).
   the app's residential promotion does, and never `entity_id` (D7); the note
   is `office_nickname_housing`. Housing reached any other way never changes
   `confidence`.
+- A nickname that names a property never suggests a likely natural person
+  (`is_individual_party`). It suggests the property's first non-individual
+  party, or else the property address under the withheld label
+  "Individual (name withheld)". A nickname that names a party keeps that
+  party's name.
 
 The office name list
 --------------------
@@ -114,9 +119,11 @@ from src.disambiguate import (
     conflicts_with_entered_address,
     lacks_distinctive_name_evidence,
 )
+from src.llm_review import REDACTED_PARTY_NAME
 from src.residential import (
     ResidentialCandidate,
     ResidentialIndex,
+    is_individual_party,
     is_residential_complaint,
     property_address_key,
 )
@@ -374,6 +381,10 @@ class UnifiedCandidate:
     ssl: str = ""
     nicknames: list = field(default_factory=list)
     names: list = field(default_factory=list)
+    # A housing party that is likely a natural person (see is_individual_party).
+    individual: bool = False
+    # Reached by a nickname that names the property, not a party (D7).
+    property_targeted: bool = False
     keys: frozenset = frozenset()
     same_building_as: list = field(default_factory=list)
     explanation: str = ""
@@ -554,6 +565,7 @@ def _housing_candidate(c: ResidentialCandidate) -> UnifiedCandidate:
         lane_score=c.name_score,
         mar_id=c.mar_id,
         ssl=c.ssl,
+        individual=is_individual_party(c.entity_type, c.party_name),
         keys=_building_keys(mar_id=c.mar_id, ssl=c.ssl, address=c.premise_address, property_id=c.property_id),
     )
 
@@ -628,8 +640,8 @@ def _gather_nicknames(hits: list[OfficeNameEntry], ev: _RowEvidence, reference_b
                 property_ids[:MAX_HOUSING_NAMED], name=ev.name, party_id=party_id
             )
             for c in found[:MAX_HOUSING_NAMED]:
-                cand = _housing_candidate(c)
-                _add(pool, cand, VIA_NICKNAME, entry.nickname)
+                cand = _add(pool, _housing_candidate(c), VIA_NICKNAME, entry.nickname)
+                cand.property_targeted = cand.property_targeted or entry.target_type == TARGET_PROPERTY
 
 
 def _finish(pool: dict, ev: _RowEvidence) -> list[UnifiedCandidate]:
@@ -741,6 +753,23 @@ def _target(c: UnifiedCandidate) -> tuple:
     return (c.lane, c.candidate_id)
 
 
+def _housing_suggestion(winner: UnifiedCandidate, found: dict, index) -> tuple[str, str]:
+    """The name and address a housing promotion suggests.
+
+    A property-targeted nickname never names a likely natural person (D7).
+    Its suggestion is the property's first non-individual party, or else the
+    property address under the withheld label the LLM path uses. A nickname
+    that targets a party by id keeps the party's own name.
+    """
+    if not (winner.individual and winner.property_targeted):
+        return winner.name, winner.address
+    property_key = winner.candidate_id.split("|")[0]
+    for party in index.lookup_properties([property_key], name=found["evidence"].name):
+        if not is_individual_party(party.entity_type, party.party_name):
+            return party.party_name, party.premise_address
+    return REDACTED_PARTY_NAME, winner.address
+
+
 def apply_unified_search(result_df: pd.DataFrame, reference_df: pd.DataFrame, ctx, *,
                          index=None, office_names: Optional[OfficeNames] = None,
                          locations: Optional[dict] = None) -> pd.DataFrame:
@@ -766,7 +795,8 @@ def apply_unified_search(result_df: pd.DataFrame, reference_df: pd.DataFrame, ct
         columns["unified_nickname_hits"].append("; ".join(dict.fromkeys(h.nickname for h in found["hits"])))
         winner = _promotion(row, found)
         if winner is not None:
-            promotions[idx] = winner
+            promotions[idx] = (winner, _housing_suggestion(winner, found, index)
+                               if winner.lane == LANE_HOUSING else None)
     for column, values in columns.items():
         out[column] = values
     if promotions:
@@ -774,12 +804,12 @@ def apply_unified_search(result_df: pd.DataFrame, reference_df: pd.DataFrame, ct
         for column in ("entity_id", "suggested_entity_id", "suggested_name", "suggested_address",
                        "confidence", "resolution_notes"):
             out[column] = out[column].astype(object)
-    for idx, winner in promotions.items():
+    for idx, (winner, housing_name) in promotions.items():
         out.at[idx, "suggested_entity_id"] = None
         out.at[idx, "confidence"] = NICKNAME_CAP
         if winner.lane == LANE_HOUSING:
-            out.at[idx, "suggested_name"] = winner.name
-            out.at[idx, "suggested_address"] = winner.address
+            out.at[idx, "suggested_name"] = housing_name[0]
+            out.at[idx, "suggested_address"] = housing_name[1]
             out.at[idx, "resolution_notes"] = "office_nickname_housing"
             continue
         ref = ctx.reference_by_id[winner.candidate_id]
