@@ -619,3 +619,54 @@ def test_a_housing_nickname_never_touches_a_row_that_has_an_entity(ctx, registry
     held = _row("XY Realty", "100 Pearl St NW", "BLFIX1", "MEDIUM", "house_number_mismatch")
     out = _apply([held], ctx, registry, index, names).iloc[0]
     assert (out.entity_id, out.confidence, out.resolution_notes) == ("BLFIX1", "MEDIUM", "house_number_mismatch")
+
+
+# ---------------------------------------------------------------------------
+# A property nickname never suggests a private person (D7, the withheld label)
+# ---------------------------------------------------------------------------
+
+
+def _individual_index(*parties):
+    """One property at 300 Pearl St NW, carrying the given (party_id, name, role) parties."""
+    rows = [
+        _relationship(
+            property_id="MAR:950", mar_id="950", premise_address="300 PEARL ST NW", party_id=party_id,
+            party_name=name, party_role=role, source="dc_rentregistry", source_record_id=f"R-{party_id}",
+            evidence_tier="strong",
+        )
+        for party_id, name, role in parties
+    ]
+    return ResidentialIndex(pd.DataFrame(rows, columns=RELATIONSHIP_COLUMNS))
+
+
+def test_a_property_nickname_suggests_the_companies_name_not_the_individuals(ctx, registry):
+    # Both parties tie on evidence. Their lane score (WRatio against the typed nickname) decides,
+    # and it puts the individual first (MEASURED: 32.7 against 28.5), so the unfixed code named him.
+    index = _individual_index(
+        ("P-HECK", "HECKER, DANIEL E", "property_owner"), ("P-QUILL", "Quill Management LLC", "property_manager"),
+    )
+    names = _names(("XY Realty", "property", "MAR:950"))
+    out = _apply([_row("XY Realty", "300 Pearl St NW")], ctx, registry, index, names).iloc[0]
+    assert (out.confidence, out.resolution_notes) == ("MEDIUM", "office_nickname_housing")
+    assert pd.isna(out.entity_id)
+    assert (out.suggested_name, out.suggested_address) == ("Quill Management LLC", "300 PEARL ST NW")
+
+
+def test_a_property_with_only_individuals_is_suggested_by_address_under_the_withheld_label(ctx, registry):
+    index = _individual_index(
+        ("P-HECK", "HECKER, DANIEL E", "property_owner"), ("P-ANDR", "ANDRADE, JOSE", "property_owner"),
+    )
+    names = _names(("XY Realty", "property", "MAR:950"))
+    out = _apply([_row("XY Realty", "300 Pearl St NW")], ctx, registry, index, names).iloc[0]
+    assert (out.confidence, out.resolution_notes) == ("MEDIUM", "office_nickname_housing")
+    assert (out.suggested_name, out.suggested_address) == ("Individual (name withheld)", "300 PEARL ST NW")
+
+
+def test_a_nickname_that_names_an_individual_party_directly_keeps_that_name(ctx, registry):
+    index = _individual_index(
+        ("P-HECK", "HECKER, DANIEL E", "property_owner"), ("P-QUILL", "Quill Management LLC", "property_manager"),
+    )
+    names = _names(("Pearl Pete", "party", "P-HECK"))
+    out = _apply([_row("Pearl Pete", "300 Pearl St NW")], ctx, registry, index, names).iloc[0]
+    assert (out.confidence, out.resolution_notes) == ("MEDIUM", "office_nickname_housing")
+    assert (out.suggested_name, out.suggested_address) == ("HECKER, DANIEL E", "300 PEARL ST NW")
