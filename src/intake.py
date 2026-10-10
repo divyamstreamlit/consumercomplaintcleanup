@@ -191,6 +191,16 @@ def raw_sheets(payload: bytes, source_name: str) -> dict[str, list[list]]:
 # 2-3. Header and mapping
 # --------------------------------------------------------------------------
 
+SUMMARY_WORD = re.compile(r"(?:grand\s+total|totals?|count|records|rows)\s*:?", re.IGNORECASE)
+
+
+def _is_footer(row) -> bool:
+    """A summary line such as "Total;2 complaints;". Its first text cell is a
+    summary word, and it has at most two text cells. "Total Wine" is not one."""
+    filled = [text for text in (clean_cell(c) for c in row) if text]
+    return 0 < len(filled) <= 2 and bool(SUMMARY_WORD.fullmatch(filled[0]))
+
+
 def _header_score(row) -> int:
     fields = {_SYNONYM_TO_FIELD.get(normalize_header(c)) for c in row}
     fields.discard(None)
@@ -297,6 +307,9 @@ def read_upload(payload: bytes, source_name: str, profiles: Optional[MappingProf
     if not rows:
         raise IntakeError(f"{source_name} has no rows.")
     header, _ = find_header(rows)
+    # Blank and footer rows come off the end only, and never past the header.
+    while len(rows) > header + 1 and (not any(clean_cell(c) for c in rows[-1]) or _is_footer(rows[-1])):
+        rows.pop()
     columns = _unique_headers(rows[header])
     width = len(columns)
     body = [(list(r) + [""] * width)[:width] for r in rows[header + 1:]]
