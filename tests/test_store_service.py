@@ -357,3 +357,19 @@ def test_stored_batch_keeps_complaint_ids_and_blanks_as_submitted(tmp_path):
     back = service.complaints(service.intake(submitted, "ids.csv"))
     assert list(back["complaint_id"]) == ["00123", "00124"]
     assert list(back["entered_address"]) == ["1403 14th St NW", ""]
+
+
+def test_the_reviewer_a_decision_is_recorded_with_lands_in_the_row_and_its_audit(tmp_path, registry_df, matcher):
+    """The path the app's Confirm button takes (service.decisions(batch).record):
+    the reviewer on the Decision is kept in the decisions row and in the audit
+    log, and both survive a reload."""
+    path = tmp_path / "s.sqlite"
+    service = _service(path, registry_df, matcher)
+    batch = service.intake(COMPLAINTS, "march.csv")
+    service.decisions(batch).record(Decision(row_key="T1", action=ACTION_ACCEPT, entity_id="BL1", reviewer="Ana"))
+    service.store.close()
+
+    reloaded = Service(Store(str(path)), registry_df, "snap-test",
+                       matcher=lambda frame: pytest.fail("reload must not re-run the pipeline"))
+    assert reloaded.decisions(batch).get("T1").reviewer == "Ana"
+    assert [(e["event"], e["reviewer"]) for e in reloaded.store.audit("march")] == [("decide", "Ana")]

@@ -72,7 +72,12 @@ def main():
         "What do you want to do?",
         ["Review a batch", "Look up one business", "Clean a large file"],
     )
-    reviewer = st.sidebar.text_input("Your name", value="", placeholder="for the record")
+    # Keyed, so the name lives in st.session_state["reviewer_name"] and
+    # survives reruns. Every decision is recorded under this name, and the
+    # decision buttons stay disabled until it is non-empty (ui/components.py).
+    reviewer = st.sidebar.text_input(
+        "Reviewer name", key="reviewer_name", placeholder="required: recorded with each decision"
+    ).strip()
 
     st.sidebar.divider()
     if residential_reference_version() == "missing":
