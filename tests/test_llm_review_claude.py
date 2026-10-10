@@ -45,7 +45,7 @@ def message(text=None, stop_reason="end_turn", **extra):
         text = json.dumps({"choice": "A", "triage": "likely_accept", "evidence_for": "It fits.",
                            "evidence_against": "The branch is unclear.", "what_would_settle_it": "Call them."})
     body = {
-        "id": "msg_1", "type": "message", "role": "assistant", "model": "claude-sonnet-5-5",
+        "id": "msg_1", "type": "message", "role": "assistant", "model": "claude-haiku-5-5",
         "content": [{"type": "text", "text": text}] if text else [],
         "stop_reason": stop_reason, "stop_sequence": None,
         "usage": {"input_tokens": 10, "output_tokens": 10},
@@ -101,9 +101,10 @@ def test_provider_defaults_to_openrouter(monkeypatch):
 
 
 def test_anthropic_provider_reads_its_own_key_and_model(monkeypatch):
+    """The Claude default is claude-haiku-5-5; it was claude-sonnet-5-5 until the owner switched it."""
     monkeypatch.setenv("OAG_LLM_MODEL", "nvidia/some-openrouter-model:free")
     assert lr.api_key_env() == "ANTHROPIC_API_KEY"
-    assert lr.configured_model() == "claude-sonnet-5-5"
+    assert lr.configured_model() == "claude-haiku-5-5"
     monkeypatch.setenv("OAG_CLAUDE_MODEL", "claude-opus-5-5")
     assert lr.configured_model() == "claude-opus-5-5"
     monkeypatch.setenv("OAG_LLM_PROVIDER", "Claude")
@@ -140,6 +141,14 @@ def test_request_params_translate_the_shared_body():
     assert params["fallbacks"] == "default" and params["betas"] == [lc.FALLBACK_BETA]
 
 
+def test_haiku_requests_carry_no_fallback():
+    """Claude Haiku 5.5 has no server-side fallback, so its requests omit the parameter and the beta."""
+    body = lr.build_request_body(lr.LANE_STOREFRONT, "Compass", "1 Main St", "held", [], [], "claude-haiku-5-5")
+    params = lc.request_params(body)
+    assert params["model"] == "claude-haiku-5-5"
+    assert "fallbacks" not in params and "betas" not in params
+
+
 def test_request_reaches_the_api_with_only_allowlisted_fields(reference_df, monkeypatch):
     api = Api(message())
     rows = frame(storefront_row(**SENTINELS), housing_row([party()], **SENTINELS))
@@ -148,8 +157,8 @@ def test_request_reaches_the_api_with_only_allowlisted_fields(reference_df, monk
     assert len(api.requests) == 2
     for request in api.requests:
         assert request["headers"]["x-api-key"] == "sk-ant-test-key"
-        assert lc.FALLBACK_BETA in request["headers"]["anthropic-beta"]
-        assert request["body"]["model"] == "claude-sonnet-5-5"
+        assert lc.FALLBACK_BETA not in request["headers"].get("anthropic-beta", "")
+        assert request["body"]["model"] == "claude-haiku-5-5"
         sent = json.dumps(request["body"])
         for sentinel in list(SENTINELS.values()) + ["ZZ-AGENT-SENTINEL", "ZZ-MAILING-SENTINEL", "C-1", "T-1"]:
             assert sentinel not in sent
@@ -160,7 +169,7 @@ def test_reply_maps_back_to_the_real_candidate(reference_df, monkeypatch):
     row = out.iloc[0]
     assert row["llm_status"] == lr.STATUS_OK and row["llm_triage"] == "likely_accept"
     assert row["llm_choice_entity_id"] and row["llm_choice_name"]
-    assert row["llm_model"] == "claude-sonnet-5-5"
+    assert row["llm_model"] == "claude-haiku-5-5"
 
 
 def test_answers_are_cached_per_model(reference_df, monkeypatch):
@@ -245,7 +254,7 @@ def test_suggest_for_row_uses_claude(reference_df, monkeypatch):
     api = Api(message())
     api.install(monkeypatch)
     record = lr.suggest_for_row(storefront_row(), reference_df, api_key="sk-ant-test-key")
-    assert record["llm_status"] == lr.STATUS_OK and record["llm_model"] == "claude-sonnet-5-5"
+    assert record["llm_status"] == lr.STATUS_OK and record["llm_model"] == "claude-haiku-5-5"
     assert len(api.requests) == 1
 
 

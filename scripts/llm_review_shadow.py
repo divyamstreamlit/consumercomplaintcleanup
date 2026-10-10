@@ -44,7 +44,7 @@ checks the outputs for those names and refuses to write if one appears.
 OAG_LLM_PROVIDER picks the provider (src/llm_review.py). With the default,
 OpenRouter, the key is OPENROUTER_API_KEY; with "anthropic" it is
 ANTHROPIC_API_KEY and the model defaults to OAG_CLAUDE_MODEL, else
-claude-sonnet-5-5. Free OpenRouter accounts allow 50 requests a day, and
+claude-haiku-5-5. Free OpenRouter accounts allow 50 requests a day, and
 answers are cached in data/cache/llm_review_cache.json, so the same command
 run on several days finishes the set at no extra cost: each run spends its
 --max-calls on rows with no cached answer. `--dry-run` needs no key and makes

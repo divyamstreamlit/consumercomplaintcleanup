@@ -40,7 +40,7 @@ mock, failures collapse to a status, a JSON cache, a CSV call log, and a lazy
 PROVIDERS. OAG_LLM_PROVIDER picks where requests go. "openrouter" (the
 default) uses OPENROUTER_API_KEY and OAG_LLM_MODEL. "anthropic" sends the same
 request body through src/llm_review_claude.py and uses ANTHROPIC_API_KEY and
-OAG_CLAUDE_MODEL (default claude-sonnet-5-5). The allowlist, cache, log,
+OAG_CLAUDE_MODEL (default claude-haiku-5-5). The allowlist, cache, log,
 spacing and statuses are shared; the model id is in the cache key, so the two
 providers never serve each other's answers.
 

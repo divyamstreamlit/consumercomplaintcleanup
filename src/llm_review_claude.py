@@ -13,7 +13,7 @@ successful reply is reshaped into the chat-completions body the OpenRouter path
 reads, so `_reply_text` and the parser serve both providers.
 
 The key is ANTHROPIC_API_KEY and the model OAG_CLAUDE_MODEL, default
-claude-sonnet-5-5. OAG_LLM_MODEL names an OpenRouter model and is not read
+claude-haiku-5-5. OAG_LLM_MODEL names an OpenRouter model and is not read
 here, so switching provider never sends an OpenRouter model id to Claude.
 
 Request shape, per the Claude API for this model family:
@@ -21,10 +21,13 @@ Request shape, per the Claude API for this model family:
 * The reply is constrained by `output_config.format` to the JSON object the
   prompts already ask for, so a well-formed reply always parses. Choice and
   triage values are still checked by `validate_reply`.
-* No `temperature`: current Sonnet models reject non-default sampling values.
+* No `temperature`: current Haiku and Sonnet models reject non-default
+  sampling values.
 * Adaptive thinking is the model default; it counts against `max_tokens`.
 * `fallbacks: "default"` re-runs a request a safety classifier declines on
-  Anthropic's recommended fallback model, inside the same call.
+  Anthropic's recommended fallback model, inside the same call. Only the
+  models in FALLBACK_MODELS take it; Claude Haiku 5.5 has no server-side
+  fallback, so its requests omit the parameter and a decline stays declined.
 * A reply that still ends in `refusal` or `max_tokens` comes back with empty
   content, so `review_shortlists` reports it and does not cache it.
 
@@ -34,10 +37,11 @@ is chosen.
 
 from src.llm_review import REQUEST_TIMEOUT_SECONDS, HttpResult
 
-DEFAULT_MODEL = "claude-sonnet-5-5"
+DEFAULT_MODEL = "claude-haiku-5-5"
 API_KEY_ENV = "ANTHROPIC_API_KEY"
 MODEL_ENV = "OAG_CLAUDE_MODEL"
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
+FALLBACK_MODELS = frozenset({"claude-sonnet-5-5", "claude-opus-5-5", "claude-opus-5", "claude-fable-5-1"})
 # The SDK retries connection errors, 408, 409, 429 and 5xx with backoff. Two
 # retries is the SDK default; a 429 that survives them halts the run as before.
 MAX_RETRIES = 2
@@ -77,9 +81,10 @@ def request_params(body: dict) -> dict:
         "max_tokens": body["max_tokens"],
         "messages": messages,
         "output_config": {"format": {"type": "json_schema", "schema": REPLY_SCHEMA}},
-        "betas": [FALLBACK_BETA],
-        "fallbacks": "default",
     }
+    if body["model"] in FALLBACK_MODELS:
+        params["betas"] = [FALLBACK_BETA]
+        params["fallbacks"] = "default"
     if system:
         params["system"] = system
     return params

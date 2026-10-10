@@ -238,7 +238,7 @@ answers "none", and it triages the row. A human still decides.
 
 `OAG_LLM_PROVIDER` chooses the model's provider. The default, `openrouter`,
 sends the request to a free model on OpenRouter. The value `anthropic` sends
-the same request to the Claude API, with `claude-sonnet-5-5` as the default
+the same request to the Claude API, with `claude-haiku-5-5` as the default
 model. Both providers receive the same allowlisted fields and share one cache.
 The model id is part of each cache key, so neither provider serves the other's
 answers.
@@ -269,7 +269,7 @@ export OAG_LLM_MODEL=nvidia/nemotron-3-super-120b-a12b:free   # optional; this i
 # provider: Claude
 export OAG_LLM_PROVIDER=anthropic
 export ANTHROPIC_API_KEY=...                # required
-export OAG_CLAUDE_MODEL=claude-sonnet-5-5   # optional; this is the default
+export OAG_CLAUDE_MODEL=claude-haiku-5-5    # optional; this is the default
 
 # the batch pipeline, storefront rows only
 PYTHONPATH=. python -m src.pipeline --input ... --output ... --use-llm-review
