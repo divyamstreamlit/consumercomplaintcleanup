@@ -41,7 +41,10 @@ request (src.residential.is_individual_party) and shown as "[REDACTED
 individual]" in every output file. Before anything is written, the script
 checks the outputs for those names and refuses to write if one appears.
 
-The key is OPENROUTER_API_KEY. Free accounts allow 50 requests a day, and
+OAG_LLM_PROVIDER picks the provider (src/llm_review.py). With the default,
+OpenRouter, the key is OPENROUTER_API_KEY; with "anthropic" it is
+ANTHROPIC_API_KEY and the model defaults to OAG_CLAUDE_MODEL, else
+claude-sonnet-5-5. Free OpenRouter accounts allow 50 requests a day, and
 answers are cached in data/cache/llm_review_cache.json, so the same command
 run on several days finishes the set at no extra cost: each run spends its
 --max-calls on rows with no cached answer. `--dry-run` needs no key and makes
@@ -313,7 +316,7 @@ def main() -> int:
     parser.add_argument("--out-dir", default="docs/llm_shadow")
     parser.add_argument("--max-calls", type=int, default=lr.DEFAULT_MAX_CALLS,
                         help="Cap on uncached requests this run (free tier: 50 a day)")
-    parser.add_argument("--model", default=None, help="Default: OAG_LLM_MODEL, else " + lr.DEFAULT_MODEL)
+    parser.add_argument("--model", default=None, help="Default: the provider's model variable (OAG_LLM_MODEL or OAG_CLAUDE_MODEL), else its default")
     parser.add_argument("--include-resolved", action="store_true",
                         help="Also send rows expected HIGH/MEDIUM with an expected entity (positive control)")
     parser.add_argument("--no-housing", action="store_true", help="Skip the tenant_cases_v1 housing section")
@@ -328,11 +331,11 @@ def main() -> int:
     if unknown:
         parser.error(f"unknown section(s): {sorted(unknown)}")
 
-    api_key = os.environ.get("OPENROUTER_API_KEY")
+    api_key = lr.env_api_key()
     if not args.dry_run and not api_key:
-        print("OPENROUTER_API_KEY is not set. Export it and re-run, or use --dry-run to inspect the requests.")
+        print(f"{lr.api_key_env()} is not set. Export it and re-run, or use --dry-run to inspect the requests.")
         return 2
-    model = args.model or os.environ.get("OAG_LLM_MODEL") or lr.DEFAULT_MODEL
+    model = args.model or lr.configured_model()
 
     reference = pd.read_csv(REFERENCE_PATH)
     print("Building the residential index ...", flush=True)

@@ -119,3 +119,10 @@ def registry_indexes(registry_df):
         "exact_token_entity_index": build_exact_token_entity_index(registry_tokens),
         "approved_mapping": load_approved_mapping(DEFAULT_MAPPING_PATH, registry_df),
     }
+
+
+@pytest.fixture(autouse=True)
+def _default_llm_provider(monkeypatch):
+    """Every test starts on the default LLM provider (OpenRouter), whatever the
+    shell exports; tests of the Claude provider set OAG_LLM_PROVIDER themselves."""
+    monkeypatch.delenv("OAG_LLM_PROVIDER", raising=False)

@@ -1,7 +1,8 @@
 """AI shortlist picker for rows the pipeline leaves at REVIEW/NO_MATCH, in shadow.
 
 For each held row this module sends the reviewer UI's shortlist (src/review.py,
-`candidates_for_row`) to a free model on OpenRouter. The model picks one
+`candidates_for_row`) to an outside model: a free one on OpenRouter by
+default, or Claude (see PROVIDERS below). The model picks one
 candidate or answers "none", and triages the row. A human still decides.
 
 SUGGESTION ONLY. The output is a frame of new `llm_*` columns and nothing
@@ -36,6 +37,13 @@ The shape follows src/api_resolve.py: one HTTP seam (`_http_post`) that tests
 mock, failures collapse to a status, a JSON cache, a CSV call log, and a lazy
 `requests` import.
 
+PROVIDERS. OAG_LLM_PROVIDER picks where requests go. "openrouter" (the
+default) uses OPENROUTER_API_KEY and OAG_LLM_MODEL. "anthropic" sends the same
+request body through src/llm_review_claude.py and uses ANTHROPIC_API_KEY and
+OAG_CLAUDE_MODEL (default claude-sonnet-5-5). The allowlist, cache, log,
+spacing and statuses are shared; the model id is in the cache key, so the two
+providers never serve each other's answers.
+
 Free-tier limits: 20 requests a minute and 50 a day (1,000 a day once the
 account has bought $10 of credits). Uncached calls are spaced
 `MIN_SPACING_SECONDS` apart and capped by `max_calls`. The cache persists, so a
@@ -57,6 +65,13 @@ from src.residential import candidates_from_json, is_individual_party
 from src.review import NOTE_EXPLANATIONS, ReviewContext, candidates_for_row, explain_row
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+
+PROVIDER_ENV = "OAG_LLM_PROVIDER"
+PROVIDER_OPENROUTER = "openrouter"
+PROVIDER_ANTHROPIC = "anthropic"
+PROVIDER_LABELS = {PROVIDER_OPENROUTER: "OpenRouter", PROVIDER_ANTHROPIC: "the Claude API"}
+OPENROUTER_KEY_ENV = "OPENROUTER_API_KEY"
+OPENROUTER_MODEL_ENV = "OAG_LLM_MODEL"
 # Chosen by a 15-row bake-off (2026-10-03): 15 of 15 usable replies, against
 # 10 of 15 for nemotron-3-ultra (overloaded, invalid JSON). The inkling:free
 # endpoint answers 403: it serves only agentic harnesses, not plain API calls.
@@ -638,6 +653,53 @@ def _log_call(lane, cache_hit, status, model, chosen_id, path: str = None) -> No
 
 
 # --------------------------------------------------------------------------
+# Providers
+# --------------------------------------------------------------------------
+
+
+def active_provider(provider: str = None) -> str:
+    """`provider` if given, else OAG_LLM_PROVIDER, else OpenRouter. "claude"
+    is accepted for "anthropic"; an unknown value raises."""
+    value = _text(provider or os.environ.get(PROVIDER_ENV)).lower() or PROVIDER_OPENROUTER
+    if value == "claude":
+        value = PROVIDER_ANTHROPIC
+    if value not in PROVIDER_LABELS:
+        raise ValueError(f"{PROVIDER_ENV} must be one of {sorted(PROVIDER_LABELS)}, not {value!r}")
+    return value
+
+
+def api_key_env(provider: str = None) -> str:
+    """The environment variable that holds the active provider's key."""
+    if active_provider(provider) == PROVIDER_ANTHROPIC:
+        from src.llm_review_claude import API_KEY_ENV
+
+        return API_KEY_ENV
+    return OPENROUTER_KEY_ENV
+
+
+def env_api_key(provider: str = None):
+    return os.environ.get(api_key_env(provider))
+
+
+def configured_model(provider: str = None) -> str:
+    """The active provider's model: its env override, else its default."""
+    if active_provider(provider) == PROVIDER_ANTHROPIC:
+        from src.llm_review_claude import DEFAULT_MODEL as CLAUDE_MODEL, MODEL_ENV
+
+        return os.environ.get(MODEL_ENV) or CLAUDE_MODEL
+    return os.environ.get(OPENROUTER_MODEL_ENV) or DEFAULT_MODEL
+
+
+def _send(provider: str, api_key: str, body: dict) -> HttpResult:
+    if provider == PROVIDER_ANTHROPIC:
+        from src import llm_review_claude
+
+        return llm_review_claude.post(api_key, body)
+    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+    return _http_post(OPENROUTER_URL, headers, body)
+
+
+# --------------------------------------------------------------------------
 # The pass
 # --------------------------------------------------------------------------
 
@@ -700,6 +762,7 @@ def review_shortlists(
     sleep=time.sleep,
     include_resolved: bool = False,
     clock=time.monotonic,
+    provider: str = None,
 ) -> pd.DataFrame:
     """Ask the model to pick from each held row's shortlist; shadow only.
 
@@ -713,13 +776,16 @@ def review_shortlists(
     `max_calls` uncached calls -> `skipped_quota`; otherwise one request.
     `snapshot_id` names the registry the shortlists came from and is part of
     the cache key. Uncached calls are spaced MIN_SPACING_SECONDS apart.
+    `provider` defaults to OAG_LLM_PROVIDER; the key and model default to that
+    provider's environment variables.
     """
     if not result_df.index.is_unique:
         raise ValueError("result_df needs a unique index: results are keyed by it")
-    api_key = api_key or os.environ.get("OPENROUTER_API_KEY")
-    model = model or os.environ.get("OAG_LLM_MODEL") or DEFAULT_MODEL
+    provider = active_provider(provider)
+    service = PROVIDER_LABELS[provider]
+    api_key = api_key or env_api_key(provider)
+    model = model or configured_model(provider)
     cache = _load_cache()
-    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
     state = {"calls": 0, "last_start": None, "halt": None, "halt_message": ""}
     announced = set()
     records = {}
@@ -767,7 +833,7 @@ def review_shortlists(
                 sleep(wait)
         state["last_start"] = clock()
         state["calls"] += 1
-        result = _http_post(OPENROUTER_URL, headers, prepared.body)
+        result = _send(provider, api_key, prepared.body)
         code = _error_code(result)
         message = _redact_key(result.message, api_key)
 
@@ -775,7 +841,7 @@ def review_shortlists(
         if code == 429:
             state["halt"] = STATUS_RATE_LIMITED
             announce(
-                f"LLM review: HTTP 429 from OpenRouter ({message or 'rate limited'}). "
+                f"LLM review: HTTP 429 from {service} ({message or 'rate limited'}). "
                 "Stopping; cached answers are kept, so re-run later to continue."
             )
             record = _blank_record(lane, model, STATUS_RATE_LIMITED)
@@ -784,7 +850,7 @@ def review_shortlists(
                 state["halt"] = STATUS_HTTP_ERROR
             shown = f"HTTP {code}" if code else "no response"
             announce(
-                f"LLM review: {shown} from OpenRouter for model {model}: "
+                f"LLM review: {shown} from {service} for model {model}: "
                 f"{message or 'no error text returned'}"
                 + (" Stopping; check the key." if code == 401 else "")
                 + (" Stopping; the key was accepted but this model refused the request." if code == 403 else "")
@@ -793,7 +859,10 @@ def review_shortlists(
         else:
             text = _reply_text(result.data)
             if not text.strip():
-                announce(f"LLM review: OpenRouter returned an empty reply for model {model}.")
+                announce(
+                    f"LLM review: {service} returned an empty reply for model {model}"
+                    + (f": {message}." if message else ".")
+                )
                 record = _blank_record(lane, model, STATUS_HTTP_ERROR)
             else:
                 answer = validate_reply(parse_json_object(text), labels, triage_set)
@@ -831,12 +900,12 @@ def snapshot_id(reference_path: str) -> str:
 
 
 def api_key_configured() -> bool:
-    return bool(os.environ.get("OPENROUTER_API_KEY"))
+    return bool(env_api_key())
 
 
 #: The app offers the AI button only when this is "1". A key in .env alone is
 #: not consent to send complaint-derived fields to an outside model: the
-#: launcher loads .env on every start, so real data would reach OpenRouter the
+#: launcher loads .env on every start, so real data would reach the provider the
 #: first time anyone pressed the button. Set it once the office approves (D11).
 ALLOW_EXTERNAL_AI_ENV = "OAG_ALLOW_EXTERNAL_AI"
 
@@ -858,7 +927,7 @@ def suggest_for_row(row, reference_df, context=None, api_key=None, model=None, s
     run measured, so the model gives a second opinion instead of reading the
     tool's own answer back. Writes nothing to the row.
     """
-    model = model or os.environ.get("OAG_LLM_MODEL") or DEFAULT_MODEL
+    model = model or configured_model()
     if _text(row.get("confidence")).upper() == "HIGH":
         return _blank_record(LANE_STOREFRONT, model, STATUS_NOT_SENT)
     frame = pd.DataFrame([dict(row)])

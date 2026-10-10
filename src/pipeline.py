@@ -890,8 +890,9 @@ def main():
     parser.add_argument(
         "--use-llm-review",
         action="store_true",
-        help="Shadow pass: an OpenRouter model picks from each REVIEW/NO_MATCH shortlist and writes llm_* "
-        "columns only (requires OPENROUTER_API_KEY env var; model from OAG_LLM_MODEL)",
+        help="Shadow pass: an LLM picks from each REVIEW/NO_MATCH shortlist and writes llm_* columns only. "
+        "OAG_LLM_PROVIDER picks the provider: openrouter (default; OPENROUTER_API_KEY, model from "
+        "OAG_LLM_MODEL) or anthropic (ANTHROPIC_API_KEY, model from OAG_CLAUDE_MODEL)",
     )
     args = parser.parse_args()
 
@@ -924,9 +925,11 @@ def main():
     # Last on purpose: the shadow pass reads the final REVIEW/NO_MATCH set and
     # changes none of it.
     if args.use_llm_review:
-        llm_key = os.environ.get("OPENROUTER_API_KEY")
+        from src.llm_review import api_key_env, env_api_key
+
+        llm_key = env_api_key()
         if not llm_key:
-            print("--use-llm-review set but OPENROUTER_API_KEY is not set; skipping LLM review pass.")
+            print(f"--use-llm-review set but {api_key_env()} is not set; skipping LLM review pass.")
         else:
             stat = os.stat(args.reference)
             result = enhance_with_llm_review(

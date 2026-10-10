@@ -233,11 +233,18 @@ PYTHONPATH=. .venv/bin/python scripts/measure_unified_search.py [--tier-b]    # 
 
 ### The LLM shortlist picker
 
-A free model on OpenRouter reads a held row's shortlist. It picks one
-candidate or answers "none", and it triages the row. A human still decides.
+An outside model reads a held row's shortlist. It picks one candidate or
+answers "none", and it triages the row. A human still decides.
+
+`OAG_LLM_PROVIDER` chooses the model's provider. The default, `openrouter`,
+sends the request to a free model on OpenRouter. The value `anthropic` sends
+the same request to the Claude API, with `claude-sonnet-5-5` as the default
+model. Both providers receive the same allowlisted fields and share one cache.
+The model id is part of each cache key, so neither provider serves the other's
+answers.
 
 In the reviewer app, a row that is not HIGH shows an **Ask AI for a
-suggestion** button when `OPENROUTER_API_KEY` is set and
+suggestion** button when the provider's key is set and
 `OAG_ALLOW_EXTERNAL_AI=1`. The key alone is not enough, because the launcher
 loads `.env` on every start; set the switch only once the office approves
 sending complaint-derived fields to an outside model. Nothing is sent until
@@ -253,9 +260,16 @@ The key goes in the environment, never in a file the repo tracks. The app's
 launcher, `.claude/run_reviewer.py`, loads it from `.env`:
 
 ```
-export OPENROUTER_API_KEY=...               # required
 export OAG_ALLOW_EXTERNAL_AI=1              # required for the app's button
+
+# provider: OpenRouter (the default)
+export OPENROUTER_API_KEY=...               # required
 export OAG_LLM_MODEL=nvidia/nemotron-3-super-120b-a12b:free   # optional; this is the default
+
+# provider: Claude
+export OAG_LLM_PROVIDER=anthropic
+export ANTHROPIC_API_KEY=...                # required
+export OAG_CLAUDE_MODEL=claude-sonnet-5-5   # optional; this is the default
 
 # the batch pipeline, storefront rows only
 PYTHONPATH=. python -m src.pipeline --input ... --output ... --use-llm-review
@@ -269,7 +283,7 @@ PYTHONPATH=. .venv/bin/python scripts/llm_review_shadow.py --include-resolved
 payloads and the row counts. The report script writes `results.csv`,
 `summary.json` and `REPORT.md` to `docs/llm_shadow/`.
 
-The free tier allows 50 requests a day. The pass spends at most `--max-calls`
+OpenRouter's free tier allows 50 requests a day. The pass spends at most `--max-calls`
 (default 50) on uncached rows, waits 3.1 seconds between calls, and stops at the
 first HTTP 429. Answers are cached in `data/cache/llm_review_cache.json`, so the
 same command run on the next day continues where the last one stopped.
@@ -382,7 +396,7 @@ So the only modes that transmit anything are `--use-foursquare`,
 for rows a person or a flag sends. Before this tool touches live records, the office should
 confirm: where cleaned files are stored, who may run it, whether outbound
 lookups to a third-party API are permissible for complaint-derived fields, and
-that the Foursquare and OpenRouter keys are office-approved accounts.
+that the Foursquare, OpenRouter and Anthropic keys are office-approved accounts.
 
 ## How it works (for a technical maintainer)
 
