@@ -41,6 +41,21 @@ def _safe(value) -> str:
     return escape(str(value))
 
 
+REVIEWER_REQUIRED_MESSAGE = (
+    "Enter your name in the sidebar before recording a decision. "
+    "Every decision is saved with the reviewer's name."
+)
+
+
+def require_reviewer(reviewer: str) -> bool:
+    """True when a reviewer name is entered. When it is not, shows the reason
+    where the decision button is, so the disabled button is never unexplained."""
+    if reviewer:
+        return True
+    st.warning(REVIEWER_REQUIRED_MESSAGE)
+    return False
+
+
 def render_confidence_badge(confidence: str):
     color, description = CONFIDENCE_STYLE.get(confidence, ("#555555", ""))
     st.markdown(

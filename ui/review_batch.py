@@ -18,7 +18,7 @@ from src.review import (
     queue_metrics,
 )
 from src.uploads import read_uploaded_csv
-from ui.components import UPLOAD_TYPES, _safe, render_column_mapping_ui
+from ui.components import UPLOAD_TYPES, _safe, render_column_mapping_ui, require_reviewer
 from ui.data import (
     SAMPLE_GLOB,
     residential_reference_version,
@@ -168,7 +168,8 @@ def review_batch(reference_df, reviewer):
             st.divider()
             st.markdown(f"**Shortcut:** {len(quick)} rows are already matched and only need a glance.")
             if st.checkbox(f"I've reviewed these {len(quick)} rows and they look right"):
-                if st.button(f"Confirm all {len(quick)}"):
+                named = require_reviewer(reviewer)
+                if st.button(f"Confirm all {len(quick)}", disabled=not named):
                     for _, quick_row in quick.iterrows():
                         store.record(
                             Decision(

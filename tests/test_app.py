@@ -1003,6 +1003,46 @@ def test_teach_this_nickname_writes_the_alias_the_reviewer_typed(tmp_path, monke
     assert stored.get("Tatte Vaker").canonical
 
 
+def test_a_decision_is_blocked_until_the_reviewer_names_themselves(tmp_path, own_store):
+    """Regression. The sidebar name box started empty and nothing required it,
+    so every decision in output/oag.sqlite (40 of 40) was saved with a blank
+    reviewer. While the name is empty the decision buttons stay disabled and
+    say why; once a name is typed, Confirm records that name on the row."""
+    if AppTest is None:
+        pytest.skip("streamlit.testing.v1.AppTest is not available")
+    import sqlite3
+
+    at = AppTest.from_file("app.py", default_timeout=180)
+    at.run()
+    at.sidebar.radio[0].set_value("Review a batch")
+    at.run()
+    at.sidebar.file_uploader[0].set_value(("fixture.csv", _FIXTURE_CSV, "text/csv"))
+    at.run()
+    assert not at.exception, [str(e) for e in at.exception]
+    suggestion_radios = [r for r in at.radio if r.label == "Address-aware suggestion"]
+    assert suggestion_radios, "precondition: the REVIEW row offers a suggestion to pick"
+    suggestion_radios[0].set_value(suggestion_radios[0].options[0])
+    at.run()
+
+    name_box = next(t for t in at.sidebar.text_input if t.label == "Reviewer name")
+    assert name_box.value == "", "the name box starts empty, so nothing is pre-filled for the reviewer"
+    decision_buttons = [b for b in at.button if b.label.startswith(("Confirm", "No match", "Dismiss"))]
+    assert decision_buttons and all(b.disabled for b in decision_buttons)
+    assert any("Enter your name" in w.value for w in at.warning), "the block must say why"
+
+    name_box.set_value("Ana")
+    at.run()
+    assert not at.exception, [str(e) for e in at.exception]
+    confirm = next(b for b in at.button if b.label == "Confirm")
+    assert not confirm.disabled
+    confirm.click()
+    at.run()
+    assert not at.exception, [str(e) for e in at.exception]
+
+    rows = sqlite3.connect(tmp_path / "oag.sqlite").execute("SELECT row_key, reviewer FROM decisions").fetchall()
+    assert ("C1", "Ana") in rows
+
+
 # --------------------------------------------------------------------------
 # Expired-licence lane: the result belongs to the entry it was searched for
 # --------------------------------------------------------------------------

@@ -33,6 +33,7 @@ from ui.components import (
     render_entered,
     render_expired_lane,
     render_unified_candidates,
+    require_reviewer,
     residential_empty_reason,
 )
 from ui.data import REFERENCE_PATH, review_context, reviewer_alias_store, search_registry
@@ -391,7 +392,10 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
             placeholder="Anything the next person should know",
         )
 
-        disabled = not selected_id
+        # Every decision button needs a reviewer name, because the store writes
+        # it on the row and the audit log. require_reviewer shows why when it is blank.
+        named = require_reviewer(reviewer)
+        disabled = not selected_id or not named
         label = "Confirm" if selected_id else "Confirm (pick one first)"
         if st.button(label, type="primary", disabled=disabled, key=f"confirm-{key}", width="stretch"):
             # A branch pick is the reviewer supplying the answer on a row the
@@ -484,7 +488,7 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
             none_label = "No responsible party found"
         else:
             none_label = "Dismiss — not a business" if none_action == ACTION_DISCARD else "No match in registry"
-        if st.button(none_label, key=f"nomatch-{key}", width="stretch"):
+        if st.button(none_label, key=f"nomatch-{key}", disabled=not named, width="stretch"):
             store.record(
                 Decision(row_key=key, action=none_action, note=note, reviewer=reviewer)
             )
