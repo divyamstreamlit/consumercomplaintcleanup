@@ -221,3 +221,22 @@ def test_clustering_determinism():
     run1 = cluster_records(records)
     run2 = cluster_records(records)
     assert run1 == run2
+
+
+def test_admission_guard_passes_split_word_variants_and_blocks_distinct_stems():
+    """STUBHUB / STUB HUB share no token but join to the same word, so they merge.
+
+    KDX ENTERPRISES / JK ENTERPRISES share only a structure marker and their
+    distinctive tokens are far apart, so the guard keeps them apart.
+    """
+    split = cluster_records([
+        {"row_id": "1", "entered_name": "stubhub", "entered_address": ""},
+        {"row_id": "2", "entered_name": "Stub Hub Inc", "entered_address": ""},
+    ])
+    assert split[0]["brand_cluster"] == split[1]["brand_cluster"]
+
+    apart = cluster_records([
+        {"row_id": "1", "entered_name": "KDX Enterprises", "entered_address": ""},
+        {"row_id": "2", "entered_name": "JK Enterprises", "entered_address": ""},
+    ])
+    assert apart[0]["brand_cluster"] != apart[1]["brand_cluster"]

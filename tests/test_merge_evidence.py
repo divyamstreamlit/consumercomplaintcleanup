@@ -50,12 +50,15 @@ def _find_pair(merge_log: list[dict], a: str, b: str) -> dict:
 def test_acme_holdings_collapses_at_site_1_not_site_2():
     """The parent/operating-entity merge that scores nothing at all.
 
-    "ACME HOLDINGS" and "ACME" produce the same stem, so they are one key in
-    stem_counts before the candidate loop ever runs. There is no site 2 record
-    to find because no score was ever computed.
+    Re-pointed from "ACME HOLDINGS"/"ACME" to "ACME INC"/"ACME": extract_stem
+    now keeps structure markers such as HOLDINGS in the stem, so the HOLDINGS
+    pair no longer collapses at site 1. The legal-form pair still does, and it
+    exercises the same path: "ACME INC" and "ACME" produce the same stem, so
+    they are one key in stem_counts before the candidate loop ever runs. There
+    is no site 2 record to find because no score was ever computed.
     """
     log = _log([
-        {"row_id": "1", "entered_name": "ACME Holdings", "entered_address": ""},
+        {"row_id": "1", "entered_name": "ACME Inc", "entered_address": ""},
         {"row_id": "2", "entered_name": "ACME", "entered_address": ""},
     ])
 
@@ -63,12 +66,19 @@ def test_acme_holdings_collapses_at_site_1_not_site_2():
     assert len(collapses) == 1
     rec = collapses[0]
     assert rec["stem"] == "ACME"
-    assert rec["contributing_names"] == ["ACME", "ACME HOLDINGS"]
-    assert rec["dropped_tokens"] == ["HOLDINGS"]
-    assert rec["dropped_classes"] == ["structure_marker"]
+    assert rec["contributing_names"] == ["ACME", "ACME INC"]
+    assert rec["dropped_tokens"] == ["INC"]
+    assert rec["dropped_classes"] == ["legal_form"]
     assert rec["record_count"] == 2
 
     assert _site(log, "candidate_admission") == []
+
+
+def test_structure_marker_stays_in_the_stem():
+    """ACME HOLDINGS no longer collapses into ACME: HOLDINGS is kept."""
+    assert extract_stem("ACME HOLDINGS") == "ACME HOLDINGS"
+    assert dropped_stem_tokens("ACME HOLDINGS") == []
+    assert extract_stem("ACME INC") == "ACME"
 
 
 # --- Pin 2 -------------------------------------------------------------------
@@ -148,43 +158,24 @@ def test_t_mobile_leasing_admission_is_containment_only():
 # --- Pin 5 -------------------------------------------------------------------
 
 def test_haki_harika_is_a_wrong_merge_containment_only_misses():
-    """`containment_only` FAILS to catch this wrong merge, and that is correct.
+    """INVERTED: the admission guard now blocks HAKI/HARIKA before site 2.
 
-    HAKI/HARIKA is typo-shaped, not containment-shaped: all four scorers clear
-    the floor, so only the margin signal (2.5 above it) reaches it. Do not
-    "fix" the classifier to make this flag -- that would be fitting the
-    predicate to the answer, and it would then also fire on every ordinary
-    high-scoring merge.
-
-    `veto_margin=None` because this pin characterises the *classifiers*, which
-    live beneath the veto. In production the veto now declines this merge
-    outright, so there is no admission record to inspect -- which is the point,
-    and is pinned by the assertion at the end and by
-    tests/test_merge_veto.py::test_narrow_margin_merge_is_vetoed_and_queued.
+    This pin used to assert that `containment_only` was False for the pair
+    (typo-shaped, all four scorers clearing the floor, margin 2.5) and that the
+    veto then declined it. The pair shares no distinctive token (CONSULTING is
+    an industry noun), has no prefix relation, and its distinctive tokens
+    HAKI/HARIKA score fuzz.ratio below 80, so the guard in cluster_records
+    rejects it before any admission record exists, even with the veto off. The
+    old score assertions have no record left to read. The classifier
+    characterisation they carried (containment_only is not fitted to the
+    answer) stays pinned by the STARBUCKS and T-MOBILE pins above.
     """
     records = [
         {"row_id": "1", "entered_name": "Haki Consulting", "entered_address": ""},
         {"row_id": "2", "entered_name": "Harika Consulting", "entered_address": ""},
     ]
-    log = _log(records, veto_margin=None)
-
-    rec = _find_pair(log, "HAKI CONSULTING", "HARIKA CONSULTING")
-    assert rec["ratio"] == 87.5
-    assert rec["token_sort"] == 87.5
-    assert round(rec["compact_sim"], 2) == 86.67
-    assert rec["wratio"] == 87.5
-    assert rec["max_score"] == 87.5
-    assert rec["margin"] == 2.5
-    assert rec["carried_by"] == ["compact_sim", "ratio", "token_sort", "wratio"]
-    assert rec["containment_only"] is False
-    # CONSULTING is an industry noun, so the pair shares no distinctive token;
-    # compact similarity is what let it past the precondition.
-    assert rec["shared_distinctive"] == []
-    assert rec["precondition_via"] == "compact_sim"
-
-    # What containment_only misses, the margin veto catches. This is the pair
-    # that motivated preferring margin over the score-vector signals.
-    assert _log(records) == [], "the veto should decline this merge in production"
+    assert _site(_log(records, veto_margin=None), "candidate_admission") == []
+    assert _log(records) == []
 
 
 # --- Pin 6 -------------------------------------------------------------------
