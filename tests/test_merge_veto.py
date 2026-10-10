@@ -28,10 +28,14 @@ def _brands(results: list[dict]) -> dict[str, str]:
     return {r["row_id"]: r["brand_cluster"] for r in results}
 
 
-# HAKI/HARIKA: a wrong merge, max score 87.5, margin 2.5 -- inside the veto.
+# STARBUCKS COFFEE / STARBUCKS CAFE: a shared-distinctive-token pair at
+# different addresses, margin about 1.67 -- inside the veto. It replaced
+# HAKI/HARIKA CONSULTING when the admission guard began rejecting that pair
+# before it reached the veto; this pair is admitted by the guard (it shares
+# STARBUCKS), so it still exercises the veto and review loop.
 HAKI = [
-    {"row_id": "1", "entered_name": "Haki Consulting", "entered_address": "1200 14th St NW"},
-    {"row_id": "2", "entered_name": "Harika Consulting", "entered_address": "800 Rhode Island Ave NE"},
+    {"row_id": "1", "entered_name": "Starbucks Coffee", "entered_address": "1200 14th St NW"},
+    {"row_id": "2", "entered_name": "Starbucks Cafe", "entered_address": "800 Rhode Island Ave NE"},
 ]
 
 # STARBUCKS: a correct merge, max score 90.0, margin 5.0 -- outside the veto.
@@ -47,11 +51,11 @@ def test_narrow_margin_merge_is_vetoed_and_queued():
     results = cluster_records(HAKI, pending_merges=pending)
     brands = _brands(results)
 
-    assert brands["1"] != brands["2"], "margin 2.5 should not auto-merge"
+    assert brands["1"] != brands["2"], "a narrow margin should not auto-merge"
     assert len(pending) == 1
     p = pending[0]
-    assert {p["seed_stem"], p["cand_stem"]} == {"HAKI CONSULTING", "HARIKA CONSULTING"}
-    assert p["margin"] == 2.5
+    assert {p["seed_stem"], p["cand_stem"]} == {"STARBUCKS COFFEE", "STARBUCKS CAFE"}
+    assert p["margin"] == pytest.approx(1.67, abs=0.01)
     assert p["reason"] == "low_margin"
     assert p["address_relation"] == "conflict"
     # The proposal records what it would have done, so a reviewer approving it
@@ -77,7 +81,7 @@ def test_veto_disabled_restores_pre_veto_behavior():
 
 
 def test_approved_decision_applies_the_vetoed_merge():
-    decisions = {merge_key("HAKI CONSULTING", "HARIKA CONSULTING"): "APPROVED"}
+    decisions = {merge_key("STARBUCKS COFFEE", "STARBUCKS CAFE"): "APPROVED"}
     pending = []
     results = cluster_records(HAKI, merge_decisions=decisions, pending_merges=pending)
 
@@ -100,7 +104,7 @@ def test_rejected_decision_blocks_a_merge_the_veto_would_have_allowed():
 def test_decision_key_is_order_independent():
     """Seed/candidate order flips with corpus frequency; the key must not."""
     assert merge_key("A", "B") == merge_key("B", "A")
-    decisions = {merge_key("HARIKA CONSULTING", "HAKI CONSULTING"): "APPROVED"}
+    decisions = {merge_key("STARBUCKS CAFE", "STARBUCKS COFFEE"): "APPROVED"}
     assert _brands(cluster_records(HAKI, merge_decisions=decisions))["1"] == \
            _brands(cluster_records(HAKI, merge_decisions=decisions))["2"]
 
@@ -139,10 +143,10 @@ def test_missing_decisions_file_is_silent_and_empty():
 
 
 def test_wellformed_decisions_load(tmp_path):
-    path = _write(tmp_path, [_row("HAKI CONSULTING", "HARIKA CONSULTING", "APPROVED"),
+    path = _write(tmp_path, [_row("STARBUCKS COFFEE", "STARBUCKS CAFE", "APPROVED"),
                              _row("X", "Y", "REJECTED")])
     loaded = load_merge_decisions(path)
-    assert loaded[merge_key("HARIKA CONSULTING", "HAKI CONSULTING")] == "APPROVED"
+    assert loaded[merge_key("STARBUCKS CAFE", "STARBUCKS COFFEE")] == "APPROVED"
     assert loaded[merge_key("Y", "X")] == "REJECTED"
 
 
@@ -181,7 +185,7 @@ def test_duplicate_row_with_the_same_decision_is_not_a_conflict(tmp_path):
 
 def test_unreadable_decisions_leave_every_merge_vetoed(tmp_path):
     """The fail-closed path must land on 'stay apart', not 'merge anyway'."""
-    path = _write(tmp_path, [_row("HAKI CONSULTING", "HARIKA CONSULTING", "yes please")])
+    path = _write(tmp_path, [_row("STARBUCKS COFFEE", "STARBUCKS CAFE", "yes please")])
     with pytest.warns(BrandMergeDecisionsLoadWarning):
         decisions = load_merge_decisions(path)
     results = cluster_records(HAKI, merge_decisions=decisions)

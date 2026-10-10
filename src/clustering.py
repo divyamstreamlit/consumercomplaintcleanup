@@ -7,6 +7,7 @@ Groups raw complaint rows against each other before resolution.
 import re
 import unicodedata
 from collections import Counter, defaultdict
+from itertools import permutations
 from rapidfuzz import fuzz
 
 from src.aliases import expand_business_alias
@@ -119,6 +120,9 @@ def get_trigrams(text: str) -> set[str]:
     return {cleaned[i : i + 3] for i in range(len(cleaned) - 2)}
 
 
+_STEM_DROPPED_SUFFIXES = _LEGAL_FORM_SUFFIXES | _TRADE_DESCRIPTOR_SUFFIXES
+
+
 def extract_stem(normalized_name: str) -> str:
     """Extract a canonical brand stem from a normalized name."""
     text = re.sub(r"^THE\s+", "", normalized_name).strip()
@@ -126,8 +130,9 @@ def extract_stem(normalized_name: str) -> str:
     
     clean_tokens = []
     for idx, t in enumerate(tokens):
-        # Drop corporate suffixes
-        if t in _CORPORATE_SUFFIXES:
+        # Drop legal-form and trade-descriptor suffixes. Structure markers
+        # (ENTERPRISES, GROUP, HOLDINGS, ...) stay: they distinguish brands.
+        if t in _STEM_DROPPED_SUFFIXES:
             continue
         # Drop pure digit tokens unless it's the leading token or from number word
         if t.isdigit():
@@ -156,8 +161,7 @@ def classify_dropped_token(token: str) -> str:
 def dropped_stem_tokens(normalized_name: str) -> list[str]:
     """Tokens extract_stem discards from `normalized_name`, in order.
 
-    Mirrors extract_stem's loop rather than modifying it (extract_stem is
-    frozen). tests/test_merge_evidence.py pins the two against each other over
+    Mirrors extract_stem's loop. tests/test_merge_evidence.py pins the two against each other over
     a corpus so this cannot drift silently.
 
     Returns [] when extract_stem falls back to the full text (every token
@@ -168,7 +172,7 @@ def dropped_stem_tokens(normalized_name: str) -> list[str]:
 
     kept, dropped = [], []
     for idx, t in enumerate(tokens):
-        if t in _CORPORATE_SUFFIXES:
+        if t in _STEM_DROPPED_SUFFIXES:
             dropped.append(t)
         elif t.isdigit() and not (idx == 0 or t in _NUMBER_WORD_DIGITS):
             dropped.append(t)
@@ -176,6 +180,22 @@ def dropped_stem_tokens(normalized_name: str) -> list[str]:
             kept.append(t)
 
     return dropped if kept else []
+
+
+def _token_joins(tokens: set[str]) -> set[str]:
+    """Space-free joins of `tokens` in every order (orders capped at 4 tokens)."""
+    ordered = sorted(tokens)
+    if len(ordered) > 4:
+        return {"".join(ordered)}
+    return {"".join(p) for p in permutations(ordered)}
+
+
+def _distinctive_forms_close(seed_dist: set[str], cand_dist: set[str]) -> bool:
+    """True when some distinctive token or space-free join on one side scores
+    fuzz.ratio >= 80 against one on the other side."""
+    seed_forms = seed_dist | _token_joins(seed_dist)
+    cand_forms = cand_dist | _token_joins(cand_dist)
+    return max(fuzz.ratio(a, b) for a in seed_forms for b in cand_forms) >= 80
 
 
 def get_distinctive_tokens(normalized_name: str, generic_set: set[str]) -> set[str]:
@@ -507,6 +527,22 @@ def cluster_records(
             )
 
             if not shared_distinctive and not is_prefix_match and compact_sim < 85:
+                continue
+
+            # Block pairs like KDX ENTERPRISES / JK ENTERPRISES that were
+            # admitted via compact_sim alone: with no shared distinctive token
+            # and no prefix relation, the distinctive tokens must still be close.
+            # Split-word variants pass (STUBHUB vs STUB HUB): the guard is
+            # judged on tokens and on space-free joins of each side's tokens, so
+            # STUBHUB and SUTBHUB both pass against {STUB, HUB}. KDX/JK and
+            # HAKI/HARIKA have no such join and stay blocked.
+            if (
+                not shared_distinctive
+                and not is_prefix_match
+                and seed_dist
+                and cand_dist
+                and not _distinctive_forms_close(seed_dist, cand_dist)
+            ):
                 continue
 
             # Strict score check on stems. Consults ratio (exact-order similarity),
