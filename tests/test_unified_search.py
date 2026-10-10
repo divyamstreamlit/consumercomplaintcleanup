@@ -670,3 +670,19 @@ def test_a_nickname_that_names_an_individual_party_directly_keeps_that_name(ctx,
     out = _apply([_row("Pearl Pete", "300 Pearl St NW")], ctx, registry, index, names).iloc[0]
     assert (out.confidence, out.resolution_notes) == ("MEDIUM", "office_nickname_housing")
     assert (out.suggested_name, out.suggested_address) == ("HECKER, DANIEL E", "300 PEARL ST NW")
+
+
+
+def test_a_missing_office_list_is_reported_once(tmp_path, caplog):
+    path = str(tmp_path / "office_names.csv")
+    unified._missing_list_reported.discard(path)
+    with caplog.at_level("WARNING", logger=unified.__name__):
+        assert len(load_office_names(path)) == 0
+        assert len(load_office_names(path)) == 0
+    messages = [r.getMessage() for r in caplog.records if "no office list found" in r.getMessage()]
+    assert len(messages) == 1 and path in messages[0]
+
+
+def test_the_example_office_list_parses_with_no_problems():
+    parsed = load_office_names("data/reference/office_names.example.csv")
+    assert len(parsed) == 3 and parsed.problems == ()

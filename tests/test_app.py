@@ -1065,3 +1065,65 @@ def test_a_messy_excel_workbook_reaches_the_review_queue_without_mapping(own_sto
     assert not at.warning or all("doesn't name" not in w.value for w in at.warning)
     captions = " ".join(c.value for c in at.caption)
     assert "2 complaint(s) read" in captions and "placeholder" in captions
+
+
+
+# ---------------------------------------------------------------------------
+# "Other places this could be": the read-only unified-search list
+# ---------------------------------------------------------------------------
+
+
+class _Recorder:
+    """Stands in for `st` and records every call the renderer makes."""
+
+    def __init__(self):
+        self.calls = []
+
+    def __getattr__(self, name):
+        def call(*args, **kwargs):
+            self.calls.append((name, args))
+            return self
+        return call
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def _unified_row():
+    import json
+
+    cand = {"lane": "housing", "id": "MAR:1", "name": "Delta Pearl Apartments LP",
+            "address": "10 Pearl St NW", "explanation": "same building", "vetoes": [], "cautions": ["old record"]}
+    return pd.Series({"unified_candidates": json.dumps([cand])})
+
+
+def test_unified_list_draws_nothing_when_the_switch_is_off(monkeypatch):
+    import ui.components as components
+
+    monkeypatch.delenv("OAG_UNIFIED_SEARCH", raising=False)
+    recorder = _Recorder()
+    monkeypatch.setattr(components, "st", recorder)
+    components.render_unified_candidates(_unified_row())
+    assert recorder.calls == []
+
+
+def test_unified_list_is_a_read_only_expander_when_the_switch_is_on(monkeypatch):
+    import ui.components as components
+
+    monkeypatch.setenv("OAG_UNIFIED_SEARCH", "1")
+    recorder = _Recorder()
+    monkeypatch.setattr(components, "st", recorder)
+    components.render_unified_candidates(_unified_row())
+    names = [name for name, _ in recorder.calls]
+    assert recorder.calls[0] == ("expander", ("Other places this could be",))
+    assert "button" not in names and "radio" not in names
+    shown = " ".join(str(a) for _, args in recorder.calls for a in args)
+    assert "Delta Pearl Apartments LP" in shown and "10 Pearl St NW" in shown
+    assert "same building" in shown and "housing" in shown
+
+
+def test_batch_review_has_no_unified_expander_with_the_switch_off(batch_app):
+    assert not [e for e in batch_app.expander if e.label == "Other places this could be"]
