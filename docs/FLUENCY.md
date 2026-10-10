@@ -518,7 +518,7 @@ table, when a number has moved.
 | say | value | what enforces it |
 |---|---|---|
 | tests | see `pytest_floor` | `eval/targets.json` |
-| frozen cases | **199/200** | four counted suites, 44 + 45 + 20 + 90; `C304` awaits an owner decision (EVAL row 98) |
+| frozen cases | **200/200** | four counted suites, 44 + 45 + 21 + 90; `C304` decided 2026-09-24 (EVAL row 100) |
 | scoreboard entries | see the last row | `EVAL.md`, continuing `EVAL_ARCHIVE.md` |
 | storefront registry rows | **19,053** | counted in `dc_businesses.csv`, September export |
 | expired licences in the second lane | **19,882** | counted in `dc_businesses_expired.csv` |
