@@ -322,6 +322,50 @@ def names_non_business_content(
     return keyboard_neighbours >= 8 and keyboard_neighbours / len(transitions) >= 0.70
 
 
+# WRatio scores any string contained in another 90, however short
+# (MEASURED: fuzz.WRatio("MAKETTO", "M") == 90). A registry name that is only
+# a substring of the entered name must therefore be a near-exact match, or a
+# run of whole tokens at least _MIN_CONTAINED_NAME_LEN characters long.
+_MIN_CONTAINED_NAME_LEN = 3
+# An unaligned fragment ("STARBUCKS" inside "WWWSTARBUCKSCOM") needs this many
+# characters to count; "ETTO" inside "MAKETTO" does not.
+_MIN_EMBEDDED_NAME_LEN = 5
+_NEAR_EXACT_RATIO = 85
+# Candidates dropped by the guard are replaced from further down the ranking.
+_CONTAINMENT_OVERFETCH = 20
+
+
+def _is_containment_only_match(entered_norm: str, candidate_norm: str) -> bool:
+    """True if `candidate_norm` is a bare fragment of `entered_norm`.
+
+    Applies to a candidate shorter than the entered name that occurs inside it
+    as a substring, or that has at most _MIN_CONTAINED_NAME_LEN characters and
+    under half the entered length ("AMA" against "MAKETTO"). Three kinds of
+    fragment are kept: a near-exact match by fuzz.ratio (a dropped trailing
+    letter), a run of whole tokens of at least _MIN_CONTAINED_NAME_LEN
+    characters ("MCDONALDS" in "MCDONALDS RESTAURANT"), and an embedded
+    fragment of at least _MIN_EMBEDDED_NAME_LEN characters ("STARBUCKS" in
+    "WWWSTARBUCKSCOM"). "M" and "ETTO" in "MAKETTO", and "AURA" in "MCDONALDS
+    RESTAURANT", are dropped. Other shorter candidates are untouched, because
+    WRatio's non-containment branches score those.
+    """
+    if len(candidate_norm) >= len(entered_norm):
+        return False
+    if fuzz.ratio(entered_norm, candidate_norm) >= _NEAR_EXACT_RATIO:
+        return False
+    if len(candidate_norm) >= _MIN_CONTAINED_NAME_LEN and (
+        f" {candidate_norm} " in f" {entered_norm} "
+    ):
+        return False
+    tiny_fraction = (
+        len(candidate_norm) <= _MIN_CONTAINED_NAME_LEN
+        and 2 * len(candidate_norm) < len(entered_norm)
+    )
+    if candidate_norm in entered_norm:
+        return len(candidate_norm) < _MIN_EMBEDDED_NAME_LEN
+    return tiny_fraction
+
+
 def fuzzy_match(
     name: str,
     reference_df,
@@ -352,8 +396,13 @@ def fuzzy_match(
         normalized,
         name_choices.choices,
         scorer=fuzz.WRatio,
-        limit=top_n,
+        limit=top_n + _CONTAINMENT_OVERFETCH,
     )
+    results = [
+        result
+        for result in results
+        if not _is_containment_only_match(normalized, result[0])
+    ][:top_n]
 
     return [
         MatchCandidate(

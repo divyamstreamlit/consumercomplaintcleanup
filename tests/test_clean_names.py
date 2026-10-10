@@ -532,3 +532,40 @@ def test_name_tokens_strips_only_the_edges():
     assert name_tokens("Foo -- Bar") == ["FOO", "BAR"]
     assert name_tokens("") == []
     assert name_tokens(None) == []
+
+
+def test_fuzzy_match_drops_tiny_fragment_candidates():
+    """WRatio scores a substring 90 however short; fragments must not fill alternates."""
+    df = pd.DataFrame(
+        [
+            {"entity_id": "E1", "registered_name": "Maketto"},
+            {"entity_id": "E2", "registered_name": "M"},
+            {"entity_id": "E3", "registered_name": "ETTO"},
+            {"entity_id": "E4", "registered_name": "AMA"},
+            {"entity_id": "E5", "registered_name": "Market Me Consulting"},
+        ]
+    )
+    names = [c.registered_name for c in fuzzy_match("Maketto", df, top_n=3)]
+    assert names == ["Maketto", "Market Me Consulting"]
+
+
+def test_fuzzy_match_keeps_whole_token_containment_and_near_exact():
+    df = pd.DataFrame(
+        [
+            {"entity_id": "E1", "registered_name": "McDonalds"},
+            {"entity_id": "E2", "registered_name": "AURA"},
+            {"entity_id": "E3", "registered_name": "Starbuck"},
+            {"entity_id": "E4", "registered_name": "KFC"},
+        ]
+    )
+    names = [c.registered_name for c in fuzzy_match("McDonalds Restaurant", df, top_n=3)]
+    assert "McDonalds" in names
+    assert "AURA" not in names
+    assert "Starbuck" in [c.registered_name for c in fuzzy_match("Starbucks", df, top_n=3)]
+    assert "KFC" in [c.registered_name for c in fuzzy_match("KFC Wings", df, top_n=3)]
+
+
+def test_fuzzy_match_keeps_long_embedded_brand_in_a_url():
+    df = pd.DataFrame([{"entity_id": "E1", "registered_name": "STARBUCKS"}])
+    names = [c.registered_name for c in fuzzy_match("www.starbucks.com", df, top_n=3)]
+    assert names == ["STARBUCKS"]
