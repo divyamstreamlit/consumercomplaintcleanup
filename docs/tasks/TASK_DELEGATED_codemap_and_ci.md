@@ -32,8 +32,8 @@ Its header says **"Verified against commit: 6fc25a3."** HEAD is well past that.
 A generator already exists — **use it, do not freehand the file**:
 
 ```
-docs/prompts/CODEMAP_generation.md
-docs/prompts/build_codemap_prompts.sh
+docs/archive/prompts/CODEMAP_generation.md
+docs/archive/prompts/build_codemap_prompts.sh
 ```
 
 ### Known gaps — seven files exist and are unmentioned

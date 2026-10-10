@@ -2,11 +2,11 @@
 
 > **Superseded plan (2026-09-24):** the work order now lives in docs/09_24_26CompleteAssessment.md §8; the content below is historical.
 
-Decided 2026-07-26. Supersedes the scope assumptions in `AUTOPSY_2026-07-26.md` §5,
+Decided 2026-07-26. Supersedes the scope assumptions in `docs/archive/AUTOPSY_2026-07-26.md` §5,
 and with it the eight `HANDOFF_*.md` files. Those, and the rest of
 `docs/archive/`, were deleted from the working tree in 3c9dbb3 once they were
 superseded — git is their archive: `git show 3c9dbb3^:docs/archive/HANDOFF.md`,
-or `git show 3c9dbb3^ --stat` for the full list. `AUTOPSY_2026-07-26.md` quotes
+or `git show 3c9dbb3^ --stat` for the full list. `docs/archive/AUTOPSY_2026-07-26.md` quotes
 the two that still matter (`HANDOFF_GOAL3.md`, `HANDOFF_NET2.md`) directly.
 Read the autopsy for *why* the project circled; read this for what it is now.
 
@@ -239,7 +239,7 @@ selection. It preserves the party role, source, source record, validity fields,
 and retrieval time; it does not automatically resolve a complaint or collapse
 shell entities. This reopens residential *research support*, not item 3's
 dropped mixed-registry approach. See
-`docs/tasks/TASK_RESIDENTIAL1_property_first_research_card.md`.
+`docs/archive/tasks/TASK_RESIDENTIAL1_property_first_research_card.md`.
 
 *One unrelated finding worth keeping from the revert:* it cleaned up ~16,033
 exact-duplicate rows caused by a real defect in `build_reference_from_bbl.py`'s

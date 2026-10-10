@@ -37,9 +37,9 @@ Contains repository configuration, dependency definitions, the Streamlit reviewe
 |------|---------|--------|
 | `app.py` | Provides a Streamlit interface for OAG reviewers to inspect held-back matches, resolve queues, and export cleaned complaints. | `.venv/bin/streamlit run app.py` |
 | `README.md` | Explains the tool's purpose for users, detailing what the cleaner standardizes, what it deliberately avoids, and confidence flags. | — |
-| `ROADMAP.md` | Defines active project scope, superseding scope assumptions in `AUTOPSY_2026-07-26.md` and prior handoffs. | Do not revive §1.2 or §5.2 from the deleted file — the decision against them is newer than it is. |
+| `ROADMAP.md` | Defines active project scope, superseding scope assumptions in `docs/archive/AUTOPSY_2026-07-26.md` and prior handoffs. | Do not revive §1.2 or §5.2 from the deleted file — the decision against them is newer than it is. |
 | `EVAL.md` | Defines the five evaluation rules, the three tiers, and the compact scoreboard from row 99 on. | Rows are appended by `scripts/eval_row.py`, never typed or edited. Rows 0–98 are in `EVAL_ARCHIVE.md`. |
-| `AUTOPSY_2026-07-26.md` | Diagnoses why the project circled and inventories existing codebase components without providing a backlog, priorities, or next steps. | Contains no backlog, priorities, or next steps; deferred to the roadmap. |
+| `docs/archive/AUTOPSY_2026-07-26.md` | Diagnoses why the project circled and inventories existing codebase components without providing a backlog, priorities, or next steps. | Contains no backlog, priorities, or next steps; deferred to the roadmap. |
 | `AGENTS.md` | The working agreement for coding agents: evaluation rules, protected paths, definition of done, scope, environment. | Protected edits need an `Owner-Decision:` commit trailer quoting the owner. |
 | `.githooks/commit-msg` | Enforces Rule 2: blocks a commit that edits a protected label set or scorer, or lowers a number in `eval/targets.json`, unless the message carries an `Owner-Decision:` trailer. | The only approval gate; the older `pre-commit` env-var gate is gone. |
 | `.githooks/pre-push` | Runs pytest against `pytest_floor` and Tier A against its targets, both read from `eval/targets.json`. | Verifies only; it never writes to an eval file. |
@@ -144,15 +144,15 @@ Holds individual task implementation briefs specifying feature architectures, bu
 | `TASK_CLUSTER1_blank_address_subcluster.md` | Specifies preventing unparseable and blank address rows from being admitted into located sub-clusters during clustering. | Scope is limited to `src/clustering.py`; do not modify pipeline spot-check logic or disagreement guards. |
 | `TASK_DELEGATED_codemap_and_ci.md` | Specifies refreshing the repository codemap and establishing a Tier A evaluation and unit testing CI gate. | Must be executed in a dedicated worktree with zero modifications to protected evaluation files. |
 | `TASK_INSTR1_merge_evidence.md` | Specifies recording classifier evidence behind Stage 0a brand merges to evaluate the impact of demoting ambiguous merges. | Must change zero cluster assignments; diffs altering brand or sub-cluster values are invalid. |
-| `TASK_MULTITENANT_reviewer_rank_tie_break.md` | Records the shared-premises population probe, the refused broad ranker, and the duplicate-identity-only resolver tie-break. | Reviewer categories may resolve only duplicate rows with one normalized registered name; never rank different tenants automatically. |
-| `TASK_PERF1_hoist_name_index.md` | Specifies hoisting precomputed registry name choices out of repeated fuzzy matching calls without changing resolution outputs. | Changes must produce byte-identical matching output without altering score rankings or tie-break order. |
-| `TASK_PERF5_disambiguate_step1_scan.md` | Specifies precomputing token overlap indexes and optimizing candidate scans during address disambiguation without changing outputs. | Do not edit `src/suggestions.py`; changes must preserve exact byte-identical outputs across all evaluation sets. |
-| `TASK_PERF6_suggestions_registry_scan.md` | Records the reviewer-suggestion scan hoist, exact full-output equivalence gate, and measured clustered-pipeline speedup. | Candidate order comes from `registry_tokens`; fetch full rows from `reference_by_id` only after exact brand admission. |
+| `docs/archive/tasks/TASK_MULTITENANT_reviewer_rank_tie_break.md` | Records the shared-premises population probe, the refused broad ranker, and the duplicate-identity-only resolver tie-break. | Reviewer categories may resolve only duplicate rows with one normalized registered name; never rank different tenants automatically. |
+| `docs/archive/tasks/TASK_PERF1_hoist_name_index.md` | Specifies hoisting precomputed registry name choices out of repeated fuzzy matching calls without changing resolution outputs. | Changes must produce byte-identical matching output without altering score rankings or tie-break order. |
+| `docs/archive/tasks/TASK_PERF5_disambiguate_step1_scan.md` | Specifies precomputing token overlap indexes and optimizing candidate scans during address disambiguation without changing outputs. | Do not edit `src/suggestions.py`; changes must preserve exact byte-identical outputs across all evaluation sets. |
+| `docs/archive/tasks/TASK_PERF6_suggestions_registry_scan.md` | Records the reviewer-suggestion scan hoist, exact full-output equivalence gate, and measured clustered-pipeline speedup. | Candidate order comes from `registry_tokens`; fetch full rows from `reference_by_id` only after exact brand admission. |
 | `TASK_RESOLVE1_exact_name_identity_escape.md` | Specifies allowing exact character-for-character registered name matches to bypass the generic-token veto. | Changes only the identity escape predicate; word lists and scoring thresholds must not be edited. |
 | `TASK_RESOLVE2_ocr_ordinal_street_repair.md` | Specifies extending glyph-substitution OCR repair from house numbers to numbered ordinal street names under vocabulary checks. | Does not change `_STREET_NAME_MATCH_THRESHOLD`; depends on RESOLVE-1 landing first. |
 | `TASK_RESOLVE3_street_transposition_repair.md` | Specifies admitting single adjacent transpositions for unrecognized street names matching registry streets. | Reuses vocabulary guard from RESOLVE-2; does not lower `_STREET_NAME_MATCH_THRESHOLD`. |
 | `TASK_RESOLVE4_c028_label_question.md` | Documents evidence and owner authorization for correcting the benchmark label on test row C028. | Label changes require written owner decision and recording in EVAL.md under Rule 5. |
-| `TASK_RESIDENTIAL1_property_first_research_card.md` | Records the first residential increment: a separate, property-first reviewer research card backed by a locally generated relationship export. | It is lead-only, preserves distinct party roles and provenance, and has no residential accuracy evaluation yet. |
+| `docs/archive/tasks/TASK_RESIDENTIAL1_property_first_research_card.md` | Records the first residential increment: a separate, property-first reviewer research card backed by a locally generated relationship export. | It is lead-only, preserves distinct party roles and provenance, and has no residential accuracy evaluation yet. |
 
 ### `docs/tasks/closed/`
 
@@ -249,17 +249,17 @@ Contains Claude subagent prompt definitions and agent configurations. Agents com
 |------|---------|--------|
 | `DIAGNOSIS_FAILURE_CATALOGUE.md` | Enumerates 39 recorded instances — 32 where an asserted mechanism was later measured false, plus 7 that were true when written and decayed later — each with where the claim lives, how it was arrived at, and the cheap check that would have caught it. Also collects the repo's own anti-error rules and its 22 verification techniques. | The `genesis` column is marked [stated] or [inferred]; **[inferred] cells are the compiler's classification, not the repo's** — do not quote them as if the repo said them. §E lists what the compiling sweep did not read. |
 
-### `docs/prompts/`
+### `docs/archive/prompts/`
 
 Holds the prompt engineering used to regenerate this CODEMAP with an external model. Agents come here only when files have been added or removed and the map needs rebuilding.
 
 | File | Purpose | Gotcha |
 |------|---------|--------|
 | `CODEMAP_generation.md` | Specifies the two-pass prompt design, per-folder batching rules, and acceptance checks for regenerating the codemap. | Rules here must stay in sync with `build_codemap_prompts.sh`, which carries the executable copy. |
-| `build_codemap_prompts.sh` | Generates ready-to-send prompt files, one per folder, with repository contents and the current commit interpolated. | Wipes its output directory on every run: `bash docs/prompts/build_codemap_prompts.sh` |
+| `build_codemap_prompts.sh` | Generates ready-to-send prompt files, one per folder, with repository contents and the current commit interpolated. | Wipes its output directory on every run: `bash docs/archive/prompts/build_codemap_prompts.sh` |
 
 ## Maintenance
 
-> Regenerate with `docs/prompts/CODEMAP_generation.md` when files are added or
+> Regenerate with `docs/archive/prompts/CODEMAP_generation.md` when files are added or
 > removed. Update the verified-against commit when you do. If an entry here is
 > wrong, fix the entry — do not add a correction note beneath it.
