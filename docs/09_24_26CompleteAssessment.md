@@ -41,8 +41,8 @@ All figures are MEASURED on 2026-09-24 unless marked otherwise.
 | Business ID | `BL<lowest CUSTOMERNUMBER in dedup group>`; DSLBD rows keep `D<hash>` |
 | Tier A (frozen, 200 rows) | **200/200** (44/44, 45/45, 21/21, 90/90); EVAL row 100 |
 | Tier A on live 2026-09-24 feed (probe, not adopted) | 195/200 (was 182/200 under the old IDs) |
-| Tier B (1,605 rows) | wrong-merge 0.47%, missed-merge 0.98%, count-exact 98.03%, location 82.25% |
-| Tests | 857 passed |
+| Tier B | latest scoreboard row in `EVAL.md` |
+| Tests | pytest floor in `eval/targets.json` |
 | Throughput | ~39 ms per complaint (MEASURED 2026-09-04) |
 | Housing identity | property keyed `mar:<MAR_ID>` on 92% of BBL housing rows and 99% of rent-registry rows |
 | Registry snapshots | `data/raw/snapshots/bbl/`; CURRENT = September baseline `20260924T164843Z`; live candidate `20260924T165211Z` not adopted |

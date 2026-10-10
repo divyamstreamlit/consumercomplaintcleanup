@@ -2,7 +2,7 @@
 
 **Prepared for:** the 17 September 2026 review
 **Status:** prototype, evaluated on synthetic data only. Not in production.
-**Companion documents:** `COO_SUMMARY.md` (risk and accountability),
+**Companion documents:** `docs/archive/COO_SUMMARY.md` (risk and accountability),
 `OAG_IT_DISCOVERY_QUESTIONS.md` (the full 25-question discovery list),
 `PRE_ROADMAP_SALESFORCE_INTEGRATION.md` (the phased integration scope).
 

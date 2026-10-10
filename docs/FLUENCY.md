@@ -188,10 +188,10 @@ wrong one.
 Two answers belong here. Who is accountable when it is wrong? The reviewer, by
 design — the tool proposes, a person disposes, and every decision is recorded
 against the reviewer who made it, so the audit trail is a real one. And how do
-you know it works? A frozen set of 200 labelled cases passing 200 out of 200,
-plus 816 tests, both enforced by a gate that blocks a regression from landing.
-Every change is recorded per row rather than by headline, and that is what the
-98 scoreboard entries are.
+you know it works? A frozen set of labelled cases, each target in
+`eval/targets.json` met, plus the test suite, both enforced by a gate that
+blocks a regression from landing. Every change is recorded per row rather than
+by headline; the scoreboard in `EVAL.md` holds those rows.
 
 ## 8. Housing carries the same defect
 
@@ -212,9 +212,9 @@ first run. That is the cheapest evidence available that the approach transfers.
 
 Go to the caveat immediately if anyone asks how confident you are in those
 merges, rather than waiting for the limits slide. They are unaudited. The
-storefront equivalent is measured at 0.47% wrong merges against labelled data,
-no labels exist for housing yet, and building them is part of what you are
-asking for.
+storefront equivalent is measured against labelled data, with the current
+wrong-merge rate in the latest scoreboard row of `EVAL.md`. No labels exist for
+housing yet, and building them is part of what you are asking for.
 
 If anyone asks why the storefront registry excludes housing at all, the answer
 is measured rather than assumed. The builder excludes 37,007 housing licences
@@ -395,7 +395,7 @@ Python 3.10 or newer, with no machine-learning stack.
 
 Who maintains it after the contract ends is a fair question and an open one, so
 do not bluff it. The handover surface is real: a governance file, a code map,
-816 tests, and a gate that blocks a regression. The owner and the hosting
+a test suite, and a gate that blocks a regression. The owner and the hosting
 decision are theirs to make, and `docs/IT_DATA_FLOW.md` closes with the list of
 what they need to decide — system owner, hosting, access, transport, retention,
 backups, and permitted outbound services.
@@ -525,7 +525,7 @@ table, when a number has moved.
 | rental properties | **26,262** | DHCD Rent Registry, 2026-09-01 export |
 | recorded relationships | **77,683** | the residential index |
 | manager names merged | **2,535 → 2,139** | 239 companies counted as 635 |
-| wrong merges, storefronts | **0.47%** | against labelled data |
+| wrong merges, storefronts | see the latest row in `EVAL.md` | against labelled data |
 
 One more, kept in the column shape the test suite checks:
 

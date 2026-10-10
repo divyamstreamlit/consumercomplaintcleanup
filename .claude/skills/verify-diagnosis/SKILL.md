@@ -7,7 +7,7 @@ description: Pre-flight gate for any claim about WHY a row lands where it does. 
 
 This repo has lost work to wrong diagnoses **32 recorded times**. Not to wrong
 fixes — to *correct fixes for causes that were never the cause.*
-`AUTOPSY_2026-07-26.md:106` named it first: **"work has repeatedly been queued
+`docs/archive/AUTOPSY_2026-07-26.md:106` named it first: **"work has repeatedly been queued
 off assertions that turned out to be wrong."**
 
 The evidence base is `docs/DIAGNOSIS_FAILURE_CATALOGUE.md`. This file is the

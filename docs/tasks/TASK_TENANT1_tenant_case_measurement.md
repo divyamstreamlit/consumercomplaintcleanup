@@ -6,7 +6,7 @@ is empty; if a fix had looked warranted, this task was scoped to stop and say so
 rather than make one, and that is exactly what happened (see §5).
 **Depends on nothing landing first.** Read-only against the existing storefront
 registry and the existing, separate residential lane (`TASK_RR1`,
-`TASK_RESIDENTIAL1_property_first_research_card.md`).
+`docs/archive/tasks/TASK_RESIDENTIAL1_property_first_research_card.md`).
 
 ---
 

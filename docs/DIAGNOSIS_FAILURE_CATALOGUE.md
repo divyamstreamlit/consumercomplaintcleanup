@@ -5,7 +5,7 @@ evidence base for `.claude/skills/verify-diagnosis/SKILL.md`. Every quotation
 below is from a file in this repo; line references were accurate at compile
 time and, like all line references here, drift.
 
-**Purpose.** `AUTOPSY_2026-07-26.md:106` — *"work has repeatedly been queued off
+**Purpose.** `docs/archive/AUTOPSY_2026-07-26.md:106` — *"work has repeatedly been queued off
 assertions that turned out to be wrong."* This file is the enumeration behind
 that sentence, so the pattern can be recognised rather than re-derived.
 
@@ -56,14 +56,14 @@ classification belongs to the compiler, not the repo. **Do not quote an
 | 16 | "'Georgetown' appears in ~4 rows" (really 83) | `src/config.py:71-78` | inherited from a ~2,000-row registry | [stated] |
 | 17 | "~9 rows for STREET" (really 199) | `src/config.py:105-112` | same | [stated] |
 | 18 | `RESIDENTIAL_RENTAL_WORDS` by frequency | `src/config.py:130-175`; commit `83aa0dd` | corpus correlation mistaken for signal | [stated] |
-| 19 | PERF-1's projections for sibling functions | `TASK_PERF5_disambiguate_step1_scan.md:735-750` | generalised from one measured case (~2× off) | [stated] |
+| 19 | PERF-1's projections for sibling functions | `docs/archive/tasks/TASK_PERF5_disambiguate_step1_scan.md:735-750` | generalised from one measured case (~2× off) | [stated] |
 | 20 | PERF-1's "step 4 not needed" | same file, `:755-759` | forecast necessity of unmeasured work | [stated] |
 | 21 | Item 1's "both-present-and-differ and nothing else" | `HANDOFF_2026-08-24.md:214-215` | read rows, reasoned forward | [inferred] |
 | 22 | Item 4a's "Keep both guards" | `HANDOFF_2026-08-24.md:402-403` | necessity asserted without one-at-a-time ablation | [inferred] |
 | 23 | Item 4c's S150 diagnosis | `HANDOFF_2026-08-24.md:438` | reasoned from row content, not a trace | [inferred] |
 | 24 | Row 26 route (d), APT/UNIT | `EVAL.md` row 26 notes | generalised from labelled corpus to population | [inferred] |
 | 25 | Row 28's literal reading of the ruling | `src/pipeline.py` junk-floor comment | translated intent to implementation unmeasured | [stated] |
-| 26 | Four inherited-doc errors | `AUTOPSY_2026-07-26.md:136` ff | inherited unchecked | [stated] |
+| 26 | Four inherited-doc errors | `docs/archive/AUTOPSY_2026-07-26.md:136` ff | inherited unchecked | [stated] |
 | 27 | Q1 abbreviation ruling | `STRESS_SET_DECISIONS.md:117-142` | ruling generalised past its evidence | [stated] |
 | 28 | D2 reconciliation-note advice | same file, `:156-158` | deference to consistency over correctness | [stated] |
 | 29 | `TASK_GOVERNANCE`'s own three numbers | `TASK_GOVERNANCE_purge_documentation_contradictions.md:10-30` | inherited pre-consolidation constants | [stated] |
