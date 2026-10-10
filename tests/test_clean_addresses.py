@@ -1,11 +1,15 @@
+import pytest
+
 from src.clean_addresses import (
     abbreviate_directional,
     has_house_number,
     is_intersection_address,
     is_out_of_district,
+    is_placeholder_address,
     names_no_location,
     names_no_street,
     names_street_without_number,
+    normalize_entered_address,
     normalize_whitespace_punctuation,
     is_single_edit_short_street,
     is_single_transposition,
@@ -16,6 +20,26 @@ from src.clean_addresses import (
     street_name_with_prefix,
     street_prefixes_conflict,
 )
+
+
+@pytest.mark.parametrize(
+    "raw",
+    ["N/A", "n/a", "NA", "N.A.", "na.", "none", "NULL", "Unknown", "UNK", "tbd",
+     "-", "--", "?", "NOT PROVIDED", "not-provided", "No address", "", "   ", None, float("nan")],
+)
+def test_is_placeholder_address_recognises_stand_ins_for_no_address(raw):
+    assert is_placeholder_address(raw)
+
+
+@pytest.mark.parametrize("raw", ["1351 H ST NE", "NA ST NE", "7 NONE RD", "2 A", "100"])
+def test_is_placeholder_address_leaves_real_addresses_alone(raw):
+    assert not is_placeholder_address(raw)
+
+
+def test_normalize_entered_address_blanks_placeholders_and_keeps_others():
+    assert normalize_entered_address("N/A") == ""
+    assert normalize_entered_address(None) == ""
+    assert normalize_entered_address("1351 H ST NE") == "1351 H ST NE"
 
 
 def test_normalize_whitespace_punctuation_collapses_spaces():

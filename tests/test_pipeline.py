@@ -2295,3 +2295,61 @@ def test_a_real_registered_apartment_building_still_resolves(registry_indexes):
 
     assert not (result["confidence"] == "NO_MATCH").any()
     assert result["entity_id"].all()
+
+
+# A placeholder address means no address was given. Each entry below must
+# resolve exactly as an empty address does (same confidence, entity and
+# suggestion), not as a street that happens to be named "N/A".
+PLACEHOLDER_ADDRESSES = [
+    "N/A", "n/a", "NA", "N.A.", "None", "NULL", "unknown", "UNK", "TBD",
+    "-", "--", "?", "NOT PROVIDED", "no address", "  N/A  ",
+]
+
+RESOLUTION_COLUMNS = ("confidence", "entity_id", "suggested_name", "suggested_address", "resolution_notes")
+
+
+@pytest.fixture
+def maketto_reference_df():
+    return pd.DataFrame(
+        [
+            {
+                "entity_id": "BL930322000018",
+                "registered_name": "Maketto",
+                "address_line1": "1351 H ST NE",
+                "city": "Washington",
+                "state": "DC",
+                "zip": 20002,
+                "business_type": "Caterers",
+            }
+        ]
+    )
+
+
+def _maketto_complaint(address):
+    return pd.DataFrame([{"entered_business_name": "Maketto", "entered_address": address}])
+
+
+@pytest.mark.parametrize("placeholder", PLACEHOLDER_ADDRESSES)
+def test_placeholder_address_resolves_like_blank(maketto_reference_df, placeholder):
+    blank = process_complaints(_maketto_complaint(""), maketto_reference_df).iloc[0]
+    placed = process_complaints(_maketto_complaint(placeholder), maketto_reference_df).iloc[0]
+
+    for col in RESOLUTION_COLUMNS:
+        assert placed[col] == blank[col], col
+
+
+def test_blank_maketto_stays_medium_and_placeholder_matches_it(maketto_reference_df):
+    # The reported defect: the blank address gives MEDIUM, and so must every
+    # placeholder. Pinning the blank value keeps the comparison above honest.
+    blank = process_complaints(_maketto_complaint(""), maketto_reference_df).iloc[0]
+    placed = process_complaints(_maketto_complaint("N/A"), maketto_reference_df).iloc[0]
+
+    assert blank["confidence"] == "MEDIUM"
+    assert placed["confidence"] == "MEDIUM"
+
+
+def test_placeholder_leaves_input_frame_unchanged(maketto_reference_df):
+    complaints = _maketto_complaint("N/A")
+    process_complaints(complaints, maketto_reference_df)
+
+    assert complaints.loc[0, "entered_address"] == "N/A"

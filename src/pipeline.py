@@ -36,6 +36,7 @@ from src.clustering import cluster_records
 from src.confidence_policy import apply_ceilings
 from src.decision import Context, Decision, Evidence, decide
 from src.clean_addresses import (
+    normalize_entered_address,
     parse_address,
     standardize_address,
 )
@@ -253,6 +254,11 @@ def process_complaints(
     )
 
     for row in complaints_df.itertuples(index=False):
+        # A placeholder address ("N/A", "-", "unknown") is blanked before any
+        # rule reads it, so it resolves exactly as a blank address does.
+        # Replacing the field here also covers Evidence and the decision
+        # stages, which read the address from this row. complaints_df is untouched.
+        row = row._replace(entered_address=normalize_entered_address(row.entered_address))
         # Expand a terse local nickname/abbreviation ("CYM", "BP", "Mickey D's")
         # to the business's full name for matching, so the fuzzy matcher and the
         # name-evidence/address safety nets all work off something the registry

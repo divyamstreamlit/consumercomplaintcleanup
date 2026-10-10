@@ -240,6 +240,31 @@ _CITY_ONLY_TOKENS = frozenset({"WASHINGTON", "DC", "D.C.", "D.C", "DISTRICT", "O
 _ZIP_TOKEN_RE = re.compile(r"^\d{5}(?:-\d{4})?$")
 
 
+# What a complainant types when they have no address to give. Matched on the
+# letters and digits of the entry alone, so "N/A", "n.a." and "Not provided"
+# reduce to the same key as "NA" and "NOT PROVIDED".
+PLACEHOLDER_ADDRESS_KEYS = frozenset({
+    "NA", "NONE", "NULL", "UNKNOWN", "UNK", "TBD", "NOTPROVIDED", "NOADDRESS",
+})
+
+
+def is_placeholder_address(raw) -> bool:
+    """True if `raw` is blank, punctuation-only ("-", "?"), or one of
+    PLACEHOLDER_ADDRESS_KEYS in any case or punctuation."""
+    if not isinstance(raw, str):
+        return True
+    key = re.sub(r"[^A-Z0-9]", "", raw.upper())
+    return key == "" or key in PLACEHOLDER_ADDRESS_KEYS
+
+
+def normalize_entered_address(raw) -> str:
+    """The entered address as the resolver should see it: a placeholder becomes ""
+    so it is handled exactly like a blank address, and anything else is unchanged."""
+    if not isinstance(raw, str) or is_placeholder_address(raw):
+        return ""
+    return raw
+
+
 def names_no_location(raw) -> bool:
     """True if `raw` is blank or gives only the city, state and ZIP ("Washington,
     DC", "DC 20001"). Such an address is treated as blank: it names no street to
