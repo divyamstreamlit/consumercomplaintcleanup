@@ -1,4 +1,6 @@
 """The expired-licence lane: reviewer-triggered, capped, and never displacing pass one."""
+import os
+
 import pandas as pd
 import pytest
 
@@ -76,3 +78,48 @@ def test_a_missing_registry_disables_the_lane_rather_than_failing():
 
 def test_the_cap_is_medium():
     assert EXPIRED_CAP == "MEDIUM"
+
+
+CACHE_QUERIES = [
+    ("gregorys coffee", "443 7th St NW"),
+    ("safeway", "1701 Corcoran St NW"),
+    ("CVS", "3601 12th St"),
+]
+
+
+def test_two_consecutive_searches_return_identical_results():
+    """The reviewer app calls search_expired once per click on the same entry."""
+    for name, address in CACHE_QUERIES:
+        first = search_expired(name, address)
+        second = search_expired(name, address)
+        assert first == second
+
+
+def test_the_cached_path_matches_a_fresh_build(expired_df):
+    """A search that reuses the cached indexes returns what a fresh build returns."""
+    for name, address in CACHE_QUERIES:
+        assert search_expired(name, address) == search_expired(name, address, expired_df)
+
+
+def test_the_cache_is_invalidated_when_the_registry_file_changes(tmp_path):
+    expired = pd.read_csv("data/reference/dc_businesses_expired.csv", dtype={"zip": str})
+    path = tmp_path / "expired.csv"
+    no_lapsed = str(tmp_path / "no_lapsed.csv")
+    injected = expired.iloc[[0]].copy()
+    injected["registered_name"] = "QUZZLE HARBOR TEA ROOM LLC"
+    injected["address_line1"] = "9 QUZZLE PLACE NW"
+    injected["entity_id"] = "BLTEST-QUZZLE"
+
+    expired.to_csv(path, index=False)
+    before = search_expired("quzzle harbor tea room", "9 quzzle place nw",
+                            path=str(path), lapsed_path=no_lapsed)
+    assert before["entity_id"] is None
+
+    pd.concat([expired, injected], ignore_index=True).to_csv(path, index=False)
+    # Pin the mtime forward so the invalidation does not depend on filesystem timestamp granularity.
+    os.utime(path, ns=(os.stat(path).st_atime_ns, os.stat(path).st_mtime_ns + 2_000_000_000))
+    after = search_expired("quzzle harbor tea room", "9 quzzle place nw",
+                           path=str(path), lapsed_path=no_lapsed)
+    assert after["entity_id"] == "BLTEST-QUZZLE"
+    assert after == search_expired("quzzle harbor tea room", "9 quzzle place nw",
+                                   load_expired_reference(str(path), no_lapsed))

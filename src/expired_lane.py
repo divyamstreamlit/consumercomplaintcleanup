@@ -25,11 +25,14 @@ An expired licence is evidence that a business once traded at an address, not
 that it trades there now. HIGH would assert the latter, so `EXPIRED_CAP` lowers
 it. The lane never returns HIGH however well the name scores.
 """
+import os
+import threading
 from typing import Optional
 
 import pandas as pd
 
-from src.pipeline import process_complaints
+from src.entity_group_mapping import DEFAULT_MAPPING_PATH
+from src.pipeline import build_reference_indexes, process_complaints
 
 #: Pass-one outcomes that entitle a reviewer to ask for this lane.
 EXPIRED_MISS_CONFIDENCE = frozenset({"REVIEW", "NO_MATCH"})
@@ -70,12 +73,60 @@ def _cap(confidence: str) -> str:
     return EXPIRED_CAP if confidence == "HIGH" else confidence
 
 
+# The prepared registry and its indexes, for the file identity they were built
+# from. One entry is enough: the lane serves one registry at a time, and a
+# changed file replaces the entry rather than growing a second one.
+_PREPARED_LOCK = threading.Lock()
+_PREPARED: dict = {}
+
+
+def _file_identity(path: str):
+    """Size and mtime of a file, or None when it is absent.
+
+    Read before the file is loaded, so a write that lands during the load leaves
+    the stored identity older than the content: the next call sees a different
+    identity and rebuilds rather than serving the stale copy.
+    """
+    try:
+        stat = os.stat(path)
+    except FileNotFoundError:
+        return None
+    return (os.path.abspath(path), stat.st_size, stat.st_mtime_ns)
+
+
+def _prepared_expired(path: str, lapsed_path: str):
+    """Return (registry, indexes) for the files at `path`, reusing the last build
+    while none of the three inputs (expired, lapsed, approved mapping) has changed.
+    """
+    key = (_file_identity(path), _file_identity(lapsed_path),
+           _file_identity(DEFAULT_MAPPING_PATH))
+    with _PREPARED_LOCK:
+        if _PREPARED.get("key") == key:
+            return _PREPARED["registry"], _PREPARED["indexes"]
+    registry = load_expired_reference(path, lapsed_path)
+    if registry is None or registry.empty:
+        return None, None
+    indexes = build_reference_indexes(registry, DEFAULT_MAPPING_PATH)
+    with _PREPARED_LOCK:
+        _PREPARED.clear()
+        _PREPARED.update(key=key, registry=registry, indexes=indexes)
+    return registry, indexes
+
+
 def search_expired(
     entered_name: str,
     entered_address: str,
     expired_df: Optional[pd.DataFrame] = None,
+    *,
+    path: str = EXPIRED_REFERENCE_PATH,
+    lapsed_path: str = LAPSED_DSLBD_PATH,
 ) -> dict:
     """Search expired licences for one entry, by name and by address.
+
+    With `expired_df` omitted, the registry at `path` (plus `lapsed_path`) is
+    loaded and its indexes are built once, then reused until one of those files
+    changes. A caller that passes a DataFrame gets the same result from a fresh
+    build on every call; the cached path is only a speed-up, never a different answer.
 
     Returns a dict the caller renders; it never mutates a pipeline result.
     `suggestions` holds name-ranked candidates, `address_businesses` holds
@@ -84,8 +135,9 @@ def search_expired(
     such as a storefront licensed under a per-location LLC named after its own
     street.
     """
+    indexes = {}
     if expired_df is None:
-        expired_df = load_expired_reference()
+        expired_df, indexes = _prepared_expired(path, lapsed_path)
     if expired_df is None or expired_df.empty:
         return {"available": False, "confidence": "NO_MATCH",
                 "suggestions": [], "address_businesses": []}
@@ -94,7 +146,7 @@ def search_expired(
         "entered_business_name": entered_name or "",
         "entered_address": entered_address or "",
     }])
-    result = process_complaints(frame, expired_df).iloc[0]
+    result = process_complaints(frame, expired_df, **indexes).iloc[0]
 
     suggestions = []
     for i in (1, 2, 3):
