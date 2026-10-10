@@ -128,14 +128,28 @@ def _decode(payload: bytes, source_name: str) -> str:
     )
 
 
+DELIMITERS = ",;\t|"
+
+
 def _split_text(text: str) -> list[list[str]]:
-    lines = text.splitlines()
-    sample = "\n".join(lines[:50])
+    """Rows of a delimited text file. The delimiter is the one whose parse finds
+    the most known columns in a header. csv.Sniffer reads title lines above the
+    header as data and guesses wrong, so it only decides a file with no header."""
+    lines = "\n".join(text.splitlines())
+    best_rows, best_score = None, 0
+    for delimiter in DELIMITERS:
+        rows = list(csv.reader(io.StringIO(lines), delimiter=delimiter))
+        score = find_header(rows)[1]
+        if score > best_score:
+            best_rows, best_score = rows, score
+    if best_rows is not None:
+        return best_rows
+    sample = "\n".join(lines.splitlines()[:50])
     try:
-        delimiter = csv.Sniffer().sniff(sample, delimiters=",;\t|").delimiter
+        delimiter = csv.Sniffer().sniff(sample, delimiters=DELIMITERS).delimiter
     except csv.Error:
         delimiter = ","
-    return [row for row in csv.reader(io.StringIO("\n".join(lines)), delimiter=delimiter)]
+    return list(csv.reader(io.StringIO(lines), delimiter=delimiter))
 
 
 def _json_rows(payload: bytes, source_name: str) -> list[list[str]]:
