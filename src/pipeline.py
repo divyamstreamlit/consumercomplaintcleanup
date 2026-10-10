@@ -739,6 +739,54 @@ def process_complaints_clustered(
     return result_df
 
 
+def process_complaints_with_clusters(
+    complaints_df: pd.DataFrame,
+    reference_df: pd.DataFrame,
+    *,
+    merge_decisions: Optional[dict] = None,
+    pending_merges: Optional[list] = None,
+    clustered_out: Optional[list] = None,
+    **process_kwargs,
+) -> pd.DataFrame:
+    """process_complaints' result with the two columns the clustered path adds.
+
+    Every row is resolved on its own, exactly as process_complaints does, and
+    then carries the `brand_cluster` and `sub_cluster` that
+    process_complaints_clustered would give it (Stage 0a with the merge veto,
+    Stage 0b). The clustered path resolves one representative per location
+    sub-cluster and lets the members inherit it, which changes a member's
+    decision when the sub-cluster disagrees (a spot check demotes it to
+    REVIEW) and tags unresolved members "derived_brand". This function takes
+    only the grouping from that pass, so a caller that needs the brand groups
+    (the reviewer app) keeps every per-row column as it was.
+
+    `merge_decisions` are the reviewer's answers to held merges
+    (src/brand_merge_decisions.py); `pending_merges` and `clustered_out`, when
+    lists, receive the held pairs and the Stage 0a/0b records.
+    """
+    records = [
+        {
+            "row_id": str(idx),
+            "entered_name": str(row.get("entered_business_name", "") or ""),
+            "entered_address": str(row.get("entered_address", "") or ""),
+        }
+        for idx, row in complaints_df.iterrows()
+    ]
+    clustered = cluster_records(
+        records,
+        merge_decisions=merge_decisions,
+        pending_merges=pending_merges,
+    )
+    if clustered_out is not None:
+        clustered_out.extend(clustered)
+    by_row = {c["row_id"]: c for c in clustered}
+
+    result = process_complaints(complaints_df, reference_df, **process_kwargs)
+    result["brand_cluster"] = [by_row[str(idx)]["brand_cluster"] for idx in complaints_df.index]
+    result["sub_cluster"] = [by_row[str(idx)]["sub_cluster"] for idx in complaints_df.index]
+    return result
+
+
 def _merge_updates(result_df: pd.DataFrame, updates: pd.DataFrame, columns) -> pd.DataFrame:
     """Write back only the cells an enhancement pass actually changed."""
     for col in columns:

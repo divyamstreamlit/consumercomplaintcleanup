@@ -13,9 +13,10 @@ import pandas as pd
 import streamlit as st
 
 from src import llm_review
+from src.brand_merge_decisions import DEFAULT_DECISIONS_PATH, undecided
 from src.clean_names import normalize_name
 from src.expired_lane import EXPIRED_REFERENCE_PATH, load_expired_reference
-from src.pipeline import process_complaints
+from src.pipeline import process_complaints_with_clusters
 from src.registry_search import normalized_name_index, search_registry_names
 from src.residential_evidence import (
     attach_residential_evidence as attach_residential_evidence_with_index,
@@ -155,24 +156,45 @@ def reviewer_alias_store() -> ReviewerAliasStore:
     return store
 
 
+def brand_merge_decisions_version() -> str:
+    """Digest of every source of brand-merge decisions, for the cache keys below.
+
+    Joins the approved-merges CSV's mtime ("missing" before any offline
+    review) with the app store's latest decision id ("none" before any app
+    decision), so a decision made in either place is seen on the next rerun.
+    """
+    if os.path.exists(DEFAULT_DECISIONS_PATH):
+        csv_part = str(os.stat(DEFAULT_DECISIONS_PATH).st_mtime_ns)
+    else:
+        csv_part = "missing"
+    return f"{csv_part}:{review_service().brand_merge_version()}"
+
+
 @st.cache_data(show_spinner=False)
-def run_pipeline(
+def clustered_run(
     payload: bytes,
     source_name: str,
     residential_version: str = "",
     reviewer_alias_version: str = "",
+    merge_decisions_version: str = "",
 ):
-    """Run the pipeline over an uploaded/selected CSV.
+    """Run the pipeline and the brand clustering over an uploaded/selected CSV,
+    once per upload.
 
-    Cached on the file's bytes, so re-running the same file is free.
+    Returns (result, held): the per-row result with the brand_cluster and
+    sub_cluster columns, and the Stage 0a merges the veto holds that no
+    reviewer has decided yet.
 
-    `reviewer_alias_version` is a digest of the installed reviewer alias table
-    (ReviewerAliasStore.fingerprint()). It is unread inside this function and
-    exists only as part of the cache key: teaching or deleting an alias changes
-    the digest, which is what makes the file re-run instead of returning the
-    result computed before the alias existed. Its default of "" is the digest
-    a caller passes when no aliases are installed, so an unchanged store keeps
-    hitting the same cache entry as before this parameter was added.
+    Cached on the file's bytes plus three versions that are unread inside the
+    function and exist only as part of the cache key: the residential source
+    snapshot, the reviewer alias table's digest
+    (ReviewerAliasStore.fingerprint(); teaching or deleting an alias must
+    re-run the file) and the brand-merge decisions' digest
+    (brand_merge_decisions_version(); a decision must take effect on the next
+    run). Their defaults of "" are what a caller with nothing installed passes.
+
+    Every row is resolved on its own, so the per-row columns are
+    process_complaints' (src/pipeline.py process_complaints_with_clusters).
     """
     complaints_df = read_uploaded_csv(payload, source_name)
     missing = {"entered_business_name", "entered_address"} - set(complaints_df.columns)
@@ -183,9 +205,95 @@ def run_pipeline(
         )
 
     reference_df = load_reference()
-    result = process_complaints(complaints_df, reference_df)
+    decisions = review_service().brand_merge_decisions()
+    pending: list[dict] = []
+    clustered: list[dict] = []
+    result = process_complaints_with_clusters(
+        complaints_df,
+        reference_df,
+        merge_decisions=decisions,
+        pending_merges=pending,
+        clustered_out=clustered,
+    )
     result = attach_residential_evidence(result)
-    return add_review_columns(result, review_context(REFERENCE_PATH))
+    result = add_review_columns(result, review_context(REFERENCE_PATH))
+    return result, _held_pairs(clustered, undecided(pending, decisions))
+
+
+def run_pipeline(
+    payload: bytes,
+    source_name: str,
+    residential_version: str = "",
+    reviewer_alias_version: str = "",
+    merge_decisions_version: str = "",
+):
+    """The per-row result of clustered_run (cached there)."""
+    return clustered_run(
+        payload, source_name, residential_version, reviewer_alias_version, merge_decisions_version
+    )[0]
+
+
+def held_brand_merges(
+    payload: bytes,
+    source_name: str,
+    residential_version: str = "",
+    reviewer_alias_version: str = "",
+    merge_decisions_version: str = "",
+) -> list[dict]:
+    """The undecided held brand merges of clustered_run (cached there)."""
+    return clustered_run(
+        payload, source_name, residential_version, reviewer_alias_version, merge_decisions_version
+    )[1]
+
+
+def _held_pairs(clustered: list[dict], pending: list[dict]) -> list[dict]:
+    """One dict per held pair, in the order the veto met them: the rule that
+    held it, its stems (the key a decision is recorded under) and the entered
+    names and addresses seen on each side."""
+    names: dict[str, list[str]] = {}
+    addresses: dict[str, list[str]] = {}
+    for rec in clustered:
+        stem = rec["stem_name"]
+        if rec["entered_name"] not in names.setdefault(stem, []):
+            names[stem].append(rec["entered_name"])
+        if rec["entered_address"] not in addresses.setdefault(stem, []):
+            addresses[stem].append(rec["entered_address"])
+
+    held = []
+    for item in pending:
+        seed, cand = item["seed_stem"], item["cand_stem"]
+        held.append({
+            "stem_a": seed,
+            "stem_b": cand,
+            "rule": item["reason"],
+            "margin": item["margin"],
+            "names_a": names.get(seed, []),
+            "addresses_a": addresses.get(seed, []),
+            "records_a": item["seed_record_count"],
+            "names_b": names.get(cand, []),
+            "addresses_b": addresses.get(cand, []),
+            "records_b": item["cand_record_count"],
+        })
+    return held
+
+
+def brand_groups(result: pd.DataFrame) -> pd.DataFrame:
+    """Per-brand counts from a clustered result: Brand, Rows, Locations.
+
+    The brand is named by its most common entered name; locations are the
+    brand's distinct sub-clusters (Stage 0b), so a chain complained about at
+    four addresses shows four. Largest brand first.
+    """
+    if result.empty or "brand_cluster" not in result.columns:
+        return pd.DataFrame(columns=["Brand", "Rows", "Locations"])
+    rows = []
+    for _, group in result.groupby("brand_cluster", sort=False):
+        names = group["entered_business_name"].fillna("").astype(str).str.strip()
+        names = names[names != ""]
+        label = names.value_counts().index[0] if len(names) else "(no name entered)"
+        rows.append({"Brand": label, "Rows": len(group), "Locations": group["sub_cluster"].nunique()})
+    frame = pd.DataFrame(rows).sort_values(["Rows", "Locations", "Brand"], ascending=[False, False, True])
+    return frame.reset_index(drop=True)
 
 
 def search_registry(query: str, limit: int = 8):

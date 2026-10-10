@@ -28,6 +28,9 @@ the veto on its own. A pair left un-reviewed stays vetoed indefinitely, which is
 the safe direction here: a wrong merge inflates a count that supports action
 against a business, a missed merge leaves the data as it already is.
 
+A pair already decided -- in `data/reference/approved_brand_merges.csv` or in the
+reviewer app's store (`--store`) -- is not queued again.
+
 Rows are sorted by `margin` ascending -- the merges the algorithm was least
 confident about come first, so a reviewer who works top-down spends their
 attention where it is worth most.
@@ -44,6 +47,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
+from src.brand_merge_decisions import combine_decisions, load_merge_decisions, undecided
 from src.clustering import cluster_records
 
 CSV_COLUMNS = [
@@ -115,13 +119,36 @@ def build_rows(pending: list[dict], results: list[dict]) -> list[dict]:
     return rows
 
 
+def decided_pairs(store_path: str | None) -> dict:
+    """Pairs a reviewer has already answered: the approved-merges CSV, plus the
+    reviewer app's store when `store_path` exists. Without this the queue
+    offers back every pair already decided."""
+    from src.store import Store
+
+    decisions = load_merge_decisions()
+    if store_path and Path(store_path).exists():
+        store = Store(store_path)
+        try:
+            decisions = combine_decisions(decisions, store.brand_merge_decisions())
+        finally:
+            store.close()
+    return decisions
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--input", required=True, type=Path)
     ap.add_argument("--out", type=Path, default=None,
                     help="default data/reference/brand_merge_review_queue_<YYYYMMDD>.csv")
+    ap.add_argument("--store", default=None,
+                    help="reviewer app SQLite store whose brand-merge decisions are "
+                         "also skipped (default: OAG_STORE_PATH or output/oag.sqlite, "
+                         "when it exists)")
     args = ap.parse_args()
+    if args.store is None:
+        from src.service import store_path
+        args.store = store_path()
 
     out = args.out or (Path("data/reference")
                        / f"brand_merge_review_queue_{date.today():%Y%m%d}.csv")
@@ -130,8 +157,12 @@ def main() -> None:
                  f"scratch. Move or delete it first if you really mean to rebuild.")
 
     records = load_records(args.input)
+    decisions = decided_pairs(args.store)
     pending: list[dict] = []
-    results = cluster_records(records, pending_merges=pending)
+    results = cluster_records(records, merge_decisions=decisions, pending_merges=pending)
+    # A rejected pair is reported by the veto as pending; it is decided, so it
+    # is not queued again.
+    pending = undecided(pending, decisions)
     rows = build_rows(pending, results)
 
     out.parent.mkdir(parents=True, exist_ok=True)
