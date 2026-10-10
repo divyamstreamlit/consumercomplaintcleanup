@@ -416,10 +416,13 @@ class UnifiedCandidate:
         return f"{self.lane}:{self.candidate_id}"
 
     def to_dict(self) -> dict:
+        # The serialised name withholds a likely natural person (D7). The in-memory
+        # name still drives ranking and matching; role, source and id stay so a
+        # reviewer can find the party.
         return {
             "lane": self.lane,
             "id": self.candidate_id,
-            "name": self.name,
+            "name": REDACTED_PARTY_NAME if self.individual else self.name,
             "address": self.address,
             "role": self.role,
             "source": self.source,
