@@ -333,3 +333,59 @@ def test_resume_skips_already_completed_chunks(tmp_path, reference_df, capsys):
     # A completed run cleans up its own checkpoint.
     assert not partial_path.exists()
     assert not state_path.exists()
+
+
+# ---------------------------------------------------------------------------
+# --store: register the batch in the reviewer's SQLite store
+# ---------------------------------------------------------------------------
+
+
+def _run(tmp_path, reference_df, outdir, **kwargs):
+    reference_path = _write_reference(tmp_path, reference_df)
+    complaints = _write_complaints(tmp_path, _complaint_rows(3, 2))
+    return clean_batch.run_clean_batch(
+        input_path=str(complaints),
+        outdir=str(tmp_path / outdir),
+        chunk_size=10,
+        reference_path=str(reference_path),
+        residential_reference_path=str(tmp_path / "absent.csv"),
+        **kwargs,
+    )
+
+
+def test_store_off_writes_no_store_and_same_outputs(tmp_path, reference_df, monkeypatch):
+    """Without --store the store is never opened and outputs match a store run."""
+    db = tmp_path / "never.sqlite"
+    monkeypatch.setenv("OAG_STORE_PATH", str(db))
+    plain = _run(tmp_path, reference_df, "plain")
+    assert not db.exists()
+    assert plain["batch_id"] is None
+    stored = _run(tmp_path, reference_df, "stored", store=str(tmp_path / "s.sqlite"))
+    for key in ("cleaned_path", "queue_path"):
+        # run_id is a fresh random id per run, so it is the one column that differs.
+        a = pd.read_csv(plain[key], dtype=str).drop(columns=["run_id"])
+        b = pd.read_csv(stored[key], dtype=str).drop(columns=["run_id"])
+        pd.testing.assert_frame_equal(a, b)
+
+
+def test_store_registers_batch_and_result(tmp_path, reference_df):
+    from src.store import Store
+
+    db = tmp_path / "s.sqlite"
+    summary = _run(tmp_path, reference_df, "out", store=str(db))
+    store = Store(str(db))
+    assert store.get_batch(summary["batch_id"]) is not None
+    assert store.complaint_count(summary["batch_id"]) == 5
+    assert store.get_result(summary["batch_id"]) is not None
+
+
+def test_store_rerun_does_not_duplicate_complaints(tmp_path, reference_df):
+    from src.store import Store
+
+    db = tmp_path / "s.sqlite"
+    first = _run(tmp_path, reference_df, "out1", store=str(db))
+    second = _run(tmp_path, reference_df, "out2", store=str(db))
+    assert first["batch_id"] == second["batch_id"]
+    store = Store(str(db))
+    assert store.complaint_count(first["batch_id"]) == 5
+    assert store.conn.execute("SELECT COUNT(*) FROM batches").fetchone()[0] == 1

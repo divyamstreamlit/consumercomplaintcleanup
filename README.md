@@ -202,6 +202,14 @@ Open `output/cleaned.csv` in Excel. The new columns are
 `suggested_name`, `suggested_address`, and `confidence`. Sort by `confidence`
 to review the `REVIEW` and `NO_MATCH` rows first.
 
+For a large file left running unattended, `scripts/clean_batch.py --input FILE`
+writes a cleaned file and a review queue. Add `--store [PATH]` to also register
+the batch and its match results in the reviewer's SQLite store (PATH, else
+`OAG_STORE_PATH`, else `output/oag.sqlite`). The batch then appears in the
+reviewer app, and the Salesforce sync and `export_labelled_pairs` can find it.
+Running the same file again reuses the batch rather than adding it twice.
+Without the flag the store is never opened.
+
 ### Unified search (opt-in trial)
 
 Off by default. Setting `OAG_UNIFIED_SEARCH=1` makes `process_complaints` add
