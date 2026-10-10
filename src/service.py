@@ -33,6 +33,7 @@ from src.review import (
     row_key,
 )
 from src.llm_review import STATUS_OK
+from src.brand_merge_decisions import DEFAULT_DECISIONS_PATH, combine_decisions, load_merge_decisions
 from src.store import Store
 
 DEFAULT_STORE_PATH = "output/oag.sqlite"
@@ -276,6 +277,24 @@ class Service:
         if batch is None:
             raise KeyError(f"unknown batch {batch_id}")
         return self.store.get_ai_feedback(batch["dataset"], row_key, reviewer)
+
+    # -- held brand merges ---------------------------------------------------
+
+    def record_brand_merge_decision(self, stem_a: str, stem_b: str, decision: str,
+                                    reviewer: str = "", note: str = "") -> dict:
+        """Keep a reviewer's APPROVED or REJECTED on one held brand pair. The
+        next clustered run applies an approved pair and keeps a rejected one
+        apart and unproposed. Raises ValueError for any other decision."""
+        return self.store.record_brand_merge_decision(stem_a, stem_b, decision, reviewer, note)
+
+    def brand_merge_decisions(self, decisions_path: str = DEFAULT_DECISIONS_PATH) -> dict:
+        """The decisions Stage 0a should consult: the offline CSV's, overlaid
+        with the ones recorded here (which win a conflict)."""
+        return combine_decisions(load_merge_decisions(decisions_path), self.store.brand_merge_decisions())
+
+    def brand_merge_version(self) -> str:
+        """Cache key that changes when a brand-merge decision is recorded."""
+        return self.store.brand_merge_version()
 
     # -- export --------------------------------------------------------------
 

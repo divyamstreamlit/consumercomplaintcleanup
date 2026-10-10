@@ -238,13 +238,37 @@ def test_a_version_2_store_gains_the_feedback_table_and_keeps_its_rows(tmp_path)
     conn.close()
 
     store = Store(str(path))
-    assert store.get_meta("schema_version") == store_module.SCHEMA_VERSION == "3"
+    assert store.get_meta("schema_version") == store_module.SCHEMA_VERSION == "4"
     assert store.get_decision("m", "K").action == "accept"
     assert [e["event"] for e in store.audit("m")] == ["decide"]
     assert store.ai_feedback() == []
     store.record_ai_feedback("m", "K", "helpful", "r")
     store.close()
     assert Store(str(path)).get_ai_feedback("m", "K", "r")["verdict"] == "helpful"  # reopening is a no-op
+
+
+def test_a_version_3_store_gains_the_brand_merge_table_and_keeps_its_rows(tmp_path):
+    """Version 4 added brand_merge_decisions; opening a version 3 store adds it
+    and keeps every decision and feedback row."""
+    import src.store as store_module
+
+    path = tmp_path / "v3mig.sqlite"
+    conn = sqlite3.connect(path)
+    conn.executescript(_V2_SCHEMA)
+    conn.executescript(store_module._AI_FEEDBACK_DDL + ";")
+    conn.execute("INSERT INTO meta VALUES ('schema_version', '3')")
+    conn.execute("INSERT INTO decisions (dataset, row_key, action, decided_at) VALUES ('m', 'K', 'accept', 't')")
+    conn.commit()
+    assert "brand_merge_decisions" not in {r[0] for r in conn.execute("SELECT name FROM sqlite_master")}
+    conn.close()
+
+    store = Store(str(path))
+    assert store.get_meta("schema_version") == "4"
+    assert store.get_decision("m", "K").action == "accept"
+    assert store.brand_merge_decisions() == {}
+    store.record_brand_merge_decision("B", "A", "REJECTED", reviewer="r")
+    store.close()
+    assert Store(str(path)).brand_merge_decisions() == {frozenset(("A", "B")): "REJECTED"}
 
 
 def test_a_version_3_store_that_lost_its_feedback_table_raises(tmp_path):

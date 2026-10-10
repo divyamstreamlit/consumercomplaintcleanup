@@ -3,7 +3,6 @@
 import glob
 import os
 
-import pandas as pd
 import streamlit as st
 
 from src.aliases import install_reviewer_aliases
@@ -23,6 +22,7 @@ from ui.components import UPLOAD_TYPES, _safe, render_column_mapping_ui
 from ui.data import (
     SAMPLE_GLOB,
     brand_merge_decisions_version,
+    brand_groups,
     held_brand_merges,
     residential_reference_version,
     review_service,
@@ -66,37 +66,71 @@ def _joined(values: list[str]) -> str:
     return " / ".join(values)
 
 
-def render_held_merges(payload, source_name):
-    """Read-only list of Stage 0a merges the veto holds for this file.
+def current_reviewer(sidebar_name: str) -> str:
+    """The reviewer's name for a recorded decision: the session's
+    reviewer_name when the app sets one, else the sidebar's "Your name"."""
+    return str(st.session_state.get("reviewer_name") or sidebar_name or "").strip()
 
-    Nothing here writes a decision: approvals are recorded offline through
-    scripts/build_brand_merge_review_queue.py and build_approved_brand_merges.py.
+
+def render_brand_groups(result_df):
+    """Compact per-brand counts from the clustered run. Reviewers still act on
+    rows; this only shows how the file's complaints group by brand."""
+    groups = brand_groups(result_df)
+    with st.expander(f"Brand groups ({len(groups)})"):
+        st.caption(
+            "Complaints grouped by brand. Locations are the distinct addresses "
+            "within the brand. Matching and review below are per complaint row."
+        )
+        st.dataframe(groups, hide_index=True, width="stretch")
+
+
+def render_held_merges(payload, source_name, reviewer, alias_fingerprint=""):
+    """Stage 0a merges the veto holds for this file, each with Approve / Reject.
+
+    A decision is recorded through the service (the SQLite store) with the
+    reviewer's name. Approve merges the pair on the next run, which this
+    click triggers; Reject keeps the pair apart and stops proposing it.
     """
-    held = held_brand_merges(payload, source_name, brand_merge_decisions_version())
-    with st.expander("Proposed merges held for review"):
+    service = review_service()
+    held = held_brand_merges(
+        payload,
+        source_name,
+        residential_reference_version(),
+        alias_fingerprint,
+        brand_merge_decisions_version(),
+    )
+    with st.expander(f"Proposed merges held for review ({len(held)})"):
         st.caption(
             "Stage 0a keeps these brand pairs apart instead of merging them. "
-            "Matching on this page does not use brand clusters, so no match shown "
-            "here depends on these holds. This list is read-only."
+            "Approve joins the two brands in this file and in later files; "
+            "Reject keeps them apart and stops proposing the pair. "
+            "Per-row matches do not change either way."
         )
         if not held:
-            st.write("No brand merges were held for this file.")
+            st.write("No brand merges are waiting for a decision in this file.")
             return
-        st.dataframe(
-            pd.DataFrame([
-                {
-                    "Held by": HELD_RULE_LABELS.get(item["rule"], item["rule"]),
-                    "Margin": item["margin"],
-                    "Name A": _joined(item["names_a"]),
-                    "Address A": _joined(item["addresses_a"]),
-                    "Name B": _joined(item["names_b"]),
-                    "Address B": _joined(item["addresses_b"]),
-                }
-                for item in held
-            ]),
-            hide_index=True,
-            width="stretch",
-        )
+        who = current_reviewer(reviewer)
+        for i, item in enumerate(held):
+            text, approve_col, reject_col = st.columns([6, 1, 1])
+            with text:
+                st.markdown(
+                    f"**{_joined(item['names_a'])}** ({_joined(item['addresses_a'])})  \n"
+                    f"**{_joined(item['names_b'])}** ({_joined(item['addresses_b'])})"
+                )
+                st.caption(
+                    f"{HELD_RULE_LABELS.get(item['rule'], item['rule'])} "
+                    f"(margin {item['margin']:.2f})"
+                )
+            for column, verdict, label in (
+                (approve_col, "APPROVED", "Approve"),
+                (reject_col, "REJECTED", "Reject"),
+            ):
+                key = f"held_{verdict}_{i}_{item['stem_a']}|{item['stem_b']}"
+                if column.button(label, key=key):
+                    service.record_brand_merge_decision(
+                        item["stem_a"], item["stem_b"], verdict, reviewer=who
+                    )
+                    st.rerun()
 
 
 def review_batch(reference_df, reviewer):
@@ -134,6 +168,7 @@ def review_batch(reference_df, reviewer):
                 source_name,
                 residential_reference_version(),
                 alias_store.fingerprint(),
+                brand_merge_decisions_version(),
             )
     except ValueError as error:
         st.error(str(error))
@@ -183,7 +218,8 @@ def review_batch(reference_df, reviewer):
     if total:
         st.progress(decided / total, text=f"{decided} of {total} reviewed")
 
-    render_held_merges(payload, source_name)
+    render_brand_groups(result_df)
+    render_held_merges(payload, source_name, reviewer, alias_store.fingerprint())
 
     if queue.empty:
         st.success("Every complaint in this file was matched automatically. Nothing to review.")

@@ -150,6 +150,14 @@ rest for a person, so the app is built around working that review queue:
   you have to research. Every held-back match is explained in plain English.
   Decisions are saved as you go and the queue can be picked up later.
   Download a cleaned CSV when you're done.
+  The page also groups the file's complaints by brand ("Brand groups": rows
+  and distinct locations per brand; the export gains `brand_cluster` and
+  `sub_cluster` columns), and lists the brand pairs the merge veto kept apart
+  ("Proposed merges held for review"). Approve joins a pair, now and in later
+  files; Reject keeps it apart and stops proposing it. Each answer is saved to
+  the store with your name. Matching and confidence for each row are unchanged
+  by either answer. `scripts/build_brand_merge_review_queue.py` skips pairs
+  already decided here or in `approved_brand_merges.csv`.
 - **Look up one business** — type a single messy name/address and see what the
   tool makes of it.
 - **Batch summary** — how much of a file matched automatically, how big the

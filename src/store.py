@@ -34,7 +34,10 @@ from typing import Iterable, Optional
 
 from src.review import Decision
 
-SCHEMA_VERSION = "3"
+SCHEMA_VERSION = "4"
+
+BRAND_MERGE_EVENT = "brand_merge_decision"
+MERGE_VERDICTS = ("APPROVED", "REJECTED")
 
 AI_FEEDBACK_EVENT = "ai_feedback"
 VERDICTS = ("helpful", "wrong")
@@ -63,12 +66,27 @@ CREATE TABLE IF NOT EXISTS ai_feedback (
 # Each entry upgrades a store from the version before it. Version 2 added the
 # candidates shown and the snapshot to every audit row. Version 3 added
 # ai_feedback.
+# One current decision per brand-stem pair, stems stored in sorted order so the
+# pair has one key whichever stem seeded the cluster. Version 4 added it.
+_BRAND_MERGE_DDL = """
+CREATE TABLE IF NOT EXISTS brand_merge_decisions (
+    stem_a     TEXT NOT NULL,
+    stem_b     TEXT NOT NULL,
+    decision   TEXT NOT NULL CHECK (decision IN ('APPROVED', 'REJECTED')),
+    reviewer   TEXT NOT NULL DEFAULT '',
+    note       TEXT NOT NULL DEFAULT '',
+    decided_at TEXT NOT NULL,
+    PRIMARY KEY (stem_a, stem_b)
+)
+"""
+
 _MIGRATIONS = {
     "2": [
         "ALTER TABLE audit_log ADD COLUMN snapshot_id TEXT",
         "ALTER TABLE audit_log ADD COLUMN candidates TEXT",
     ],
     "3": [_AI_FEEDBACK_DDL],
+    "4": [_BRAND_MERGE_DDL],
 }
 
 _SCHEMA = """
@@ -127,12 +145,12 @@ CREATE TABLE audit_log (
     snapshot_id TEXT,
     candidates  TEXT
 );
-""" + _AI_FEEDBACK_DDL + ";"
+""" + _AI_FEEDBACK_DDL + ";" + _BRAND_MERGE_DDL + ";"
 
 # Tables every version has. _verify checks them before migrating, because a
 # store older than the current schema legitimately lacks the newer tables.
 _CORE_TABLES = {"meta", "batches", "complaints", "match_results", "decisions", "audit_log"}
-_TABLES = _CORE_TABLES | {"ai_feedback"}
+_TABLES = _CORE_TABLES | {"ai_feedback", "brand_merge_decisions"}
 _DECISION_FIELDS = [f.name for f in fields(Decision)]
 
 
@@ -358,6 +376,52 @@ class Store:
             )
             after = self.get_ai_feedback(dataset, row_key, reviewer)
             self._audit(dataset, row_key, batch_id, AI_FEEDBACK_EVENT, before, after, reviewer)
+        return after
+
+    # -- brand merge decisions -----------------------------------------------
+
+    def brand_merge_decisions(self) -> dict[frozenset, str]:
+        """Every reviewer decision on a held brand merge, as the lookup
+        Stage 0a consults: frozenset({stem_a, stem_b}) -> APPROVED | REJECTED."""
+        rows = self.conn.execute("SELECT stem_a, stem_b, decision FROM brand_merge_decisions")
+        return {frozenset((r["stem_a"], r["stem_b"])): r["decision"] for r in rows}
+
+    def brand_merge_decision_rows(self) -> list[dict]:
+        rows = self.conn.execute("SELECT * FROM brand_merge_decisions ORDER BY decided_at, stem_a, stem_b")
+        return [dict(r) for r in rows]
+
+    def brand_merge_version(self) -> str:
+        """Changes whenever a brand-merge decision is written, including a
+        replacement of one already there; "none" before the first."""
+        row = self.conn.execute(
+            "SELECT MAX(id) FROM audit_log WHERE event=?", (BRAND_MERGE_EVENT,)
+        ).fetchone()
+        return str(row[0]) if row and row[0] is not None else "none"
+
+    def record_brand_merge_decision(self, stem_a: str, stem_b: str, decision: str,
+                                    reviewer: str = "", note: str = "") -> dict:
+        """Keep the reviewer's answer on one held brand pair and audit it in
+        one transaction. A later answer on the same pair replaces the first;
+        the audit row holds the one it replaced."""
+        if decision not in MERGE_VERDICTS:
+            raise ValueError(f"decision must be one of {MERGE_VERDICTS}, not {decision!r}")
+        if not stem_a or not stem_b or stem_a == stem_b:
+            raise ValueError("a brand-merge decision needs two different stems")
+        a, b = sorted((stem_a, stem_b))
+        reviewer = reviewer or ""
+        query = "SELECT * FROM brand_merge_decisions WHERE stem_a=? AND stem_b=?"
+        before = self.conn.execute(query, (a, b)).fetchone()
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO brand_merge_decisions (stem_a, stem_b, decision, reviewer, note, decided_at) "
+                "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (stem_a, stem_b) DO UPDATE SET "
+                "decision=excluded.decision, reviewer=excluded.reviewer, note=excluded.note, "
+                "decided_at=excluded.decided_at",
+                (a, b, decision, reviewer, note, _now()),
+            )
+            after = dict(self.conn.execute(query, (a, b)).fetchone())
+            self._audit("", f"{a}|{b}", None, BRAND_MERGE_EVENT,
+                        dict(before) if before else None, after, reviewer)
         return after
 
     def has_complaint(self, batch_id: str, row_key: str) -> bool:

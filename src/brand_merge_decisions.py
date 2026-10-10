@@ -123,3 +123,21 @@ def load_merge_decisions(path: str = DEFAULT_DECISIONS_PATH) -> dict:
         decisions[key] = decision
 
     return decisions
+
+
+def combine_decisions(file_decisions: dict, store_decisions: dict) -> dict:
+    """The CSV's decisions overlaid with the reviewer app's. Where both decide
+    the same pair, the app's answer wins: it is the later one, since the CSV is
+    built offline from a queue that predates the app's decisions."""
+    return {**file_decisions, **store_decisions}
+
+
+def undecided(pending: list[dict], decisions: dict) -> list[dict]:
+    """The proposals still waiting for a reviewer.
+
+    Stage 0a reports a pair a reviewer REJECTED as pending with reason
+    "reviewer_rejected" so the veto stays visible in its own log; a list of
+    work for a reviewer must not offer it again. An APPROVED pair is applied,
+    so it never reaches `pending`, but is dropped here too for safety.
+    """
+    return [p for p in pending if merge_key(p["seed_stem"], p["cand_stem"]) not in decisions]
