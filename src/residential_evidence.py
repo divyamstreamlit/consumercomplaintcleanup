@@ -21,7 +21,9 @@ Streamlit and no knowledge of where the index is cached.
 """
 
 import pandas as pd
+from rapidfuzz import fuzz
 
+from src.clean_names import normalize_name
 from src.config import MEDIUM_SCORE_THRESHOLD
 from src.pipeline import NUM_ALTERNATES
 from src.plain_labels import plain_role, plain_source
@@ -45,6 +47,15 @@ STOREFRONT_MISS_CONFIDENCE = {"REVIEW", "NO_MATCH"}
 # row the storefront matcher already found *something* worth surfacing for.
 RESIDENTIAL_RECLASSIFY_NAME_SCORE = MEDIUM_SCORE_THRESHOLD
 
+# `name_score` is WRatio, which scores any substring containment 90 whatever
+# the length (MEASURED: fuzz.WRatio("MAKETTO", "A") == 90), so the bar above
+# alone lets "Cafe Riggs" ride on a party alias "RIGGS WASHINGTON DC" (WRatio
+# 85.5, token_sort_ratio 48). A promotion therefore also needs the same bar
+# met by WRatio's whole-string components only: plain ratio and the
+# word-order-insensitive ratio at WRatio's 0.95 weight. Partial and
+# token-set matching, the two containment components, cannot supply it.
+RESIDENTIAL_RECLASSIFY_FULL_NAME_SCORE = MEDIUM_SCORE_THRESHOLD
+
 ROUTING_COLUMNS = (
     "residential_routed",
     "residential_candidate_count",
@@ -61,6 +72,24 @@ PROMOTION_COLUMNS = (
 def _has_resolved_entity(row) -> bool:
     entity_id = row.get("entity_id")
     return entity_id is not None and pd.notna(entity_id) and str(entity_id).strip() != ""
+
+
+def full_name_score(entered_name, candidate) -> float | None:
+    """Best whole-string similarity of the typed name to a party or its aliases.
+
+    This is WRatio with its containment components removed, so a short name
+    that merely sits inside a longer one scores low. None when either side
+    normalizes to empty.
+    """
+    typed = normalize_name(str(entered_name or ""))
+    if not typed:
+        return None
+    scores = [
+        max(fuzz.ratio(typed, other), 0.95 * fuzz.token_sort_ratio(typed, other))
+        for other in (normalize_name(n) for n in (candidate.party_name, *candidate.party_aliases))
+        if other
+    ]
+    return max(scores) if scores else None
 
 
 def attach_residential_routing(result_df: pd.DataFrame, index) -> pd.DataFrame:
@@ -135,7 +164,9 @@ def promote_residential_matches(result_df: pd.DataFrame) -> pd.DataFrame:
     Reads the `residential_address_leads` that `attach_residential_routing`
     wrote and adds the `PROMOTION_COLUMNS`. A row is promoted only when its
     confidence is REVIEW and its best lead scores at least
-    `RESIDENTIAL_RECLASSIFY_NAME_SCORE`; every other row's confidence and
+    `RESIDENTIAL_RECLASSIFY_NAME_SCORE` on WRatio and at least
+    `RESIDENTIAL_RECLASSIFY_FULL_NAME_SCORE` on whole-string similarity
+    (`full_name_score`), so mere containment never promotes; every other row's confidence and
     suggestion are left exactly as the storefront pipeline set them.
     """
     out = result_df.copy()
@@ -150,9 +181,15 @@ def promote_residential_matches(result_df: pd.DataFrame) -> pd.DataFrame:
         reclassified = False
         if address_leads and confidence == "REVIEW":
             top = address_leads[0]
+            entered = row.get(
+                "entered_business_name", row.get("business_name", row.get("respondent_name", ""))
+            )
+            full_score = full_name_score(entered, top)
             if (
                 top.name_score is not None
                 and top.name_score >= RESIDENTIAL_RECLASSIFY_NAME_SCORE
+                and full_score is not None
+                and full_score >= RESIDENTIAL_RECLASSIFY_FULL_NAME_SCORE
             ):
                 out.at[idx, "confidence"] = "MEDIUM"
                 out.at[idx, "suggested_name"] = top.party_name
