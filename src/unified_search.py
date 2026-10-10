@@ -100,6 +100,7 @@ from __future__ import annotations
 
 import functools
 import json
+import logging
 import os
 import types
 from dataclasses import dataclass, field
@@ -307,11 +308,21 @@ def parse_office_names(frame: pd.DataFrame) -> OfficeNames:
     return OfficeNames(tuple(entries), tuple(problems))
 
 
+_LOG = logging.getLogger(__name__)
+_missing_list_reported: set = set()
+
+
 def load_office_names(path: str = OFFICE_NAMES_PATH) -> OfficeNames:
-    """Read the office list; a missing file is an empty list, not an error."""
+    """Read the office list; a missing file is an empty list, logged once per path."""
     try:
         frame = pd.read_csv(path, dtype=str, keep_default_na=False)
     except FileNotFoundError:
+        if path not in _missing_list_reported:
+            _missing_list_reported.add(path)
+            _LOG.warning(
+                "no office list found at %s; unified search runs without office nicknames. "
+                "Copy data/reference/office_names.example.csv to start one.", path,
+            )
         return OfficeNames()
     return parse_office_names(frame)
 

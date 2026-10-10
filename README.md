@@ -233,6 +233,19 @@ The intake paralegal maintains the office name list. It lives at
 `MAR:1234`) or `party` (a housing `party_id`). A missing file is an empty
 list. `tests/fixtures/office_names_example.csv` shows the shape.
 
+To pilot it in the reviewer app, a paralegal starts the app with
+`OAG_UNIFIED_SEARCH=1 .venv/bin/python -m streamlit run app.py`. Each row in
+"Review a batch" then has a collapsed section, "Other places this could be".
+It lists the row's unified candidates (storefront or housing, name, address
+and the evidence behind each) and has no buttons, so it cannot record a
+decision. To teach the tool the office's own names, copy
+`data/reference/office_names.example.csv` to `data/reference/office_names.csv`
+and replace the three fake rows with real ones. Until that file exists, the
+app logs "no office list found" once and runs without nicknames. Once it
+exists, a row that names a listed nickname can become MEDIUM, as described
+above; every other decision stays as it was. With the variable unset, the
+reviewer app looks exactly as before.
+
 ```
 OAG_UNIFIED_SEARCH=1 PYTHONPATH=. .venv/bin/python -m src.pipeline --input ... --output ...
 PYTHONPATH=. .venv/bin/python scripts/eval_row.py --tier-b --unified-search   # read-only

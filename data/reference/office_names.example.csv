@@ -1,0 +1,4 @@
+nickname,target_type,target_id,target_label,note
+Example Landlord Co,entity,EXAMPLE-ENTITY-1,Example Storefront LLC,fake row: replace with a real registry entity_id
+Example Tower,property,MAR:0000000,Example Tower Apartments,fake row: replace with a real housing property key
+Example Manager,party,EXAMPLE-PARTY-1,Example Property Group LP,fake row: replace with a real housing party_id

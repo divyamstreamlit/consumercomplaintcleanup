@@ -5,6 +5,7 @@ logic; the queue and matching logic stay in src/. Every value interpolated
 into HTML goes through `_safe()` first.
 """
 
+import json
 import re
 from html import escape
 
@@ -645,3 +646,34 @@ def render_residential_records(latest: dict):
             f"{plain_source(candidate.source)} · record {candidate.source_record_id} · "
             f"{plain_evidence(candidate.evidence_tier)}{score}"
         )
+
+
+def render_unified_candidates(row) -> None:
+    """List the unified-search candidates for a row, read-only.
+
+    Draws nothing unless OAG_UNIFIED_SEARCH is on and the row carries the
+    `unified_candidates` column. The list offers no select buttons: it is a
+    place to look, not a way to record a decision.
+    """
+    from src.unified_search import unified_search_enabled
+
+    if not unified_search_enabled():
+        return
+    try:
+        candidates = json.loads(str(row.get("unified_candidates") or "[]"))
+    except (TypeError, ValueError):
+        candidates = []
+    with st.expander("Other places this could be"):
+        if not candidates:
+            st.caption("The unified search found nothing else for this row.")
+            return
+        for cand in candidates:
+            evidence = [cand.get("explanation") or ""]
+            evidence += [f"Blocked: {v}" for v in cand.get("vetoes") or []]
+            evidence += [f"Caution: {c}" for c in cand.get("cautions") or []]
+            evidence = " ".join(str(e) for e in evidence if e)
+            st.markdown(
+                f"**{_safe(cand.get('lane', ''))}** · {_safe(cand.get('name', ''))}  \n"
+                f"{_safe(cand.get('address', ''))}  \n"
+                f"{_safe(evidence)}"
+            )

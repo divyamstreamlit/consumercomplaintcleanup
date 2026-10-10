@@ -707,3 +707,18 @@ def test_to_dict_redacts_only_an_individual_candidate():
     assert company.to_dict()["name"] == "Quill Management LLC"
     assert person.name == "HECKER, DANIEL E"  # the in-memory name is untouched
     assert person.to_dict()["id"] == person.candidate_id
+
+
+def test_a_missing_office_list_is_reported_once(tmp_path, caplog):
+    path = str(tmp_path / "office_names.csv")
+    unified._missing_list_reported.discard(path)
+    with caplog.at_level("WARNING", logger=unified.__name__):
+        assert len(load_office_names(path)) == 0
+        assert len(load_office_names(path)) == 0
+    messages = [r.getMessage() for r in caplog.records if "no office list found" in r.getMessage()]
+    assert len(messages) == 1 and path in messages[0]
+
+
+def test_the_example_office_list_parses_with_no_problems():
+    parsed = load_office_names("data/reference/office_names.example.csv")
+    assert len(parsed) == 3 and parsed.problems == ()

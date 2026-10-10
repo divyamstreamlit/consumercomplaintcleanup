@@ -32,6 +32,7 @@ from ui.components import (
     render_ai_suggestion,
     render_entered,
     render_expired_lane,
+    render_unified_candidates,
     residential_empty_reason,
 )
 from ui.data import REFERENCE_PATH, review_context, reviewer_alias_store, search_registry
@@ -289,6 +290,8 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
             row, reference_df, key=f"queue-{key}",
             batch_id=getattr(store, "batch_id", None), reviewer=reviewer,
         )
+
+        render_unified_candidates(row)
 
         with st.expander("What the tool wrote for this row"):
             st.dataframe(row.to_frame().T, hide_index=True, width="stretch")
