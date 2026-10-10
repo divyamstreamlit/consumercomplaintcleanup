@@ -186,3 +186,55 @@ def test_unreadable_decisions_leave_every_merge_vetoed(tmp_path):
         decisions = load_merge_decisions(path)
     results = cluster_records(HAKI, merge_decisions=decisions)
     assert _brands(results)["1"] != _brands(results)["2"]
+
+
+# Two wide-margin wrong merges from the Tier B labels, which the margin veto
+# cannot see. Each is proposed instead, with its own reason.
+ARAMARK = [
+    {"row_id": "1", "entered_name": "STAND 201- ARAMARK ENTERTAINMENT", "entered_address": "601 F ST NW UNIT 201"},
+    {"row_id": "2", "entered_name": "ARAMARK ENTERTAINMENT, LLC", "entered_address": "601 F ST NW STE"},
+]
+
+EL_CAMINO = [
+    {"row_id": "1", "entered_name": "El Camino DC", "entered_address": "108 RHODE ISLAND AVE NW"},
+    {"row_id": "2", "entered_name": "EL CAMINO LLC", "entered_address": "108 RHODE ISLAND AVE NW"},
+]
+
+# SUBWAY: a correct merge across a place word, kept because SUBWAY is a chain.
+SUBWAY = [
+    {"row_id": "1", "entered_name": "Subway", "entered_address": "1200 14th St NW"},
+    {"row_id": "2", "entered_name": "Subway", "entered_address": "800 Rhode Island Ave NE"},
+    {"row_id": "3", "entered_name": "Subway DC", "entered_address": "500 H St NE"},
+]
+
+
+def test_containment_not_at_name_start_is_proposed():
+    pending = []
+    brands = _brands(cluster_records(ARAMARK, pending_merges=pending))
+
+    assert brands["1"] != brands["2"]
+    assert [p["reason"] for p in pending] == ["containment_not_prefix"]
+    assert pending[0]["margin"] == 5.0
+
+
+def test_location_qualifier_between_single_locations_is_proposed():
+    pending = []
+    brands = _brands(cluster_records(EL_CAMINO, pending_merges=pending))
+
+    assert brands["1"] != brands["2"]
+    assert [p["reason"] for p in pending] == ["location_qualifier_only"]
+    assert pending[0]["address_relation"] == "compatible"
+
+
+def test_location_qualifier_on_a_chain_still_merges():
+    pending = []
+    brands = _brands(cluster_records(SUBWAY, pending_merges=pending))
+
+    assert brands["1"] == brands["2"] == brands["3"]
+    assert pending == []
+
+
+def test_approved_decision_applies_a_structural_veto():
+    decisions = {merge_key("EL CAMINO DC", "EL CAMINO"): "APPROVED"}
+    brands = _brands(cluster_records(EL_CAMINO, merge_decisions=decisions))
+    assert brands["1"] == brands["2"]

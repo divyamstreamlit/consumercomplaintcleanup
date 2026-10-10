@@ -292,6 +292,36 @@ def address_relation(seed_addrs: set[str], cand_addrs: set[str]) -> str:
     return "compatible" if seed_addrs == cand_addrs else "conflict"
 
 
+# Words that place a business rather than name it. Two single-location stems
+# that differ only by these ("EL CAMINO" / "EL CAMINO DC") are separate
+# registrations, not a chain variant; a chain stem ("SUBWAY" / "SUBWAY DC")
+# has several addresses and never reaches this test.
+_LOCATION_QUALIFIER_WORDS = frozenset({"DC", "WASHINGTON"}) | _STATE_NAME_WORDS
+
+
+def structural_veto_reason(seed: str, cand: str, containment_only: bool, addr_relation: str) -> str | None:
+    """Why a score-gated Stage 0a merge should be proposed rather than applied.
+
+    Both shapes clear the floor by a wide margin, so the margin veto misses them.
+
+      containment_not_prefix  WRatio alone carried the pair, and the shorter
+                              stem is not the leading tokens of the longer
+                              ("ARAMARK ENTERTAINMENT" inside "STAND 201-
+                              ARAMARK ENTERTAINMENT"). WRatio scores any
+                              containment 90; a brand is stated first.
+      location_qualifier_only the stems differ only by a place word and each
+                              has exactly one address.
+    """
+    seed_toks, cand_toks = seed.split(), cand.split()
+    shorter, longer = sorted((seed_toks, cand_toks), key=len)
+    if containment_only and longer[:len(shorter)] != shorter:
+        return "containment_not_prefix"
+    diff = set(seed_toks) ^ set(cand_toks)
+    if diff and diff <= _LOCATION_QUALIFIER_WORDS and addr_relation != "not_applicable":
+        return "location_qualifier_only"
+    return None
+
+
 def cluster_records(
     records: list[dict],
     wratio_floor: float = 85.0,
@@ -370,17 +400,16 @@ def cluster_records(
     # threshold. "ACME HOLDINGS"/"ACME" (wrong) and "CVS PHARMACY"/"CVS"
     # (right) collapse by the identical mechanism, so the evidence is recorded
     # rather than the outcome judged.
-    # Addresses are needed by both the merge log and the pending-merge queue;
+    # Addresses also feed the structural veto, so they are always collected;
     # contributing names only by the log's site 1 pass.
-    want_addresses = merge_log is not None or pending_merges is not None
     stem_counts = Counter()
     stem_contributors: dict[str, set[str]] = defaultdict(set) if merge_log is not None else {}
-    stem_addresses: dict[str, set[str]] = defaultdict(set) if want_addresses else {}
+    stem_addresses: dict[str, set[str]] = defaultdict(set)
     for item in processed_records:
         stem_counts[item["stem_name"]] += 1
         if merge_log is not None:
             stem_contributors[item["stem_name"]].add(item["normalized_name"])
-        if want_addresses and not item["is_blank_addr"]:
+        if not item["is_blank_addr"]:
             stem_addresses[item["stem_name"]].add(item["standardized_address"])
 
     if merge_log is not None:
@@ -501,10 +530,23 @@ def cluster_records(
                 # A vetoed pair is not split for good: it is PROPOSED, and a
                 # reviewer's APPROVED brings it back on the next run.
                 decision = (merge_decisions or {}).get(merge_key(seed, cand))
+                containment_only = (
+                    w_score >= wratio_floor
+                    and ratio_score < wratio_floor
+                    and sort_score < wratio_floor
+                    and compact_sim < wratio_floor
+                )
+                addr_rel = address_relation(
+                    stem_addresses.get(seed, set()), stem_addresses.get(cand, set())
+                )
+                structural = (
+                    structural_veto_reason(seed, cand, containment_only, addr_rel)
+                    if veto_margin is not None else None
+                )
                 veto = (
                     decision == "REJECTED"
                     or (veto_margin is not None
-                        and margin <= veto_margin
+                        and (margin <= veto_margin or structural)
                         and decision != "APPROVED")
                 )
 
@@ -525,14 +567,12 @@ def cluster_records(
                             "compact_sim": compact_sim,
                             "wratio": w_score,
                             "shared_distinctive": sorted(seed_dist & cand_dist),
-                            "address_relation": address_relation(
-                                stem_addresses.get(seed, set()),
-                                stem_addresses.get(cand, set()),
-                            ),
+                            "address_relation": addr_rel,
                             "seed_record_count": stem_counts[seed],
                             "cand_record_count": stem_counts[cand],
                             "reason": ("reviewer_rejected" if decision == "REJECTED"
-                                       else "low_margin"),
+                                       else "low_margin" if margin <= veto_margin
+                                       else structural),
                         })
                     continue
 
@@ -571,15 +611,8 @@ def cluster_records(
                         # alone carried the merge. Fires on STARBUCKS COFFEE
                         # (a merge we want) as well as T-MOBILE LEASING (one we
                         # do not) -- it marks the band, it does not judge it.
-                        "containment_only": (
-                            w_score >= wratio_floor
-                            and ratio_score < wratio_floor
-                            and sort_score < wratio_floor
-                            and compact_sim < wratio_floor
-                        ),
-                        "address_relation": address_relation(
-                            stem_addresses.get(seed, set()), stem_addresses.get(cand, set())
-                        ),
+                        "containment_only": containment_only,
+                        "address_relation": addr_rel,
                         "seed_record_count": stem_counts[seed],
                         "cand_record_count": stem_counts[cand],
                     })
