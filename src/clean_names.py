@@ -431,10 +431,20 @@ def names_hash(distinct_names) -> str:
 _PIN_CACHE: dict = {}
 
 
+class GenericPinStaleWarning(UserWarning):
+    """The generic-word pin was written for a different registry, so it is off."""
+
+
 def load_generic_pin(digest: str, path: str = GENERIC_PIN_PATH):
-    """{"known": frozenset, "generic": frozenset} for the registry `digest`, or None."""
+    """{"known": frozenset, "generic": frozenset} for the registry `digest`, or None.
+
+    On a digest mismatch this returns None and warns. The pinned set is not
+    applied to other registries: on a 5-row test fixture it would change 10 of
+    15 token statuses, and every fixture registry in the suite would inherit it.
+    """
     import json
     import os
+    import warnings
 
     try:
         stamp = os.stat(path).st_mtime_ns
@@ -445,7 +455,18 @@ def load_generic_pin(digest: str, path: str = GENERIC_PIN_PATH):
             data = json.load(handle)
         _PIN_CACHE.update(key=(path, stamp), data=data,
                           pin={"known": frozenset(data["counts"]), "generic": frozenset(data["generic"])})
-    return _PIN_CACHE["pin"] if _PIN_CACHE["data"].get("names_hash") == digest else None
+    pinned_digest = _PIN_CACHE["data"].get("names_hash")
+    if pinned_digest == digest:
+        return _PIN_CACHE["pin"]
+    warnings.warn(
+        f"{path} was pinned for names_hash {pinned_digest}, but this registry hashes to "
+        f"{digest}, so the generic-word pin is off and the count rule decides generic words. "
+        "Re-pin with: PYTHONPATH=. .venv/bin/python scripts/pin_generic_tokens.py "
+        "--reference data/reference/dc_businesses.csv --write",
+        GenericPinStaleWarning,
+        stacklevel=2,
+    )
+    return None
 
 
 def token_name_index(reference_df) -> dict[str, frozenset[str]]:
