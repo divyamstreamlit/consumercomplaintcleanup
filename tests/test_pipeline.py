@@ -2353,3 +2353,17 @@ def test_placeholder_leaves_input_frame_unchanged(maketto_reference_df):
     process_complaints(complaints, maketto_reference_df)
 
     assert complaints.loc[0, "entered_address"] == "N/A"
+
+
+
+@pytest.mark.parametrize("placeholder", ["N/A", "-", "unknown"])
+def test_clustered_placeholder_shares_the_blank_address_sub_cluster(maketto_reference_df, placeholder):
+    """Clustering keys location sub-clusters on the parsed address. A placeholder
+    must key like a blank one, or "N/A" becomes its own location."""
+    complaints = pd.DataFrame([
+        {"complaint_id": "1", "entered_business_name": "Maketto", "entered_address": ""},
+        {"complaint_id": "2", "entered_business_name": "Maketto", "entered_address": placeholder},
+    ])
+    result = process_complaints_clustered(complaints, maketto_reference_df)
+    assert result.iloc[0]["sub_cluster"] == result.iloc[1]["sub_cluster"]
+    assert result.iloc[0]["confidence"] == result.iloc[1]["confidence"]

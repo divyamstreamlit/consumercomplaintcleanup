@@ -73,3 +73,20 @@ def test_refreshed_registry_warns_and_keeps_count_rule(tmp_path, monkeypatch):
         doc_freq = cn.token_document_frequency(frame)
     assert doc_freq.pinned is None
     assert cn.is_generic_token("TAX", doc_freq)  # count rule, unreviewed: the warning is the signal
+
+
+def test_installed_pin_matches_the_installed_registry():
+    """A registry refresh must ship with a re-pin. Without one the pin silently
+    switches off and the count rule decides generic words; this test turns that
+    into a red gate (pytest, pre-push) naming the command to run."""
+    reference = pd.read_csv("data/reference/dc_businesses.csv", dtype=str).fillna("")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", cn.GenericPinStaleWarning)
+        counts = cn.token_document_frequency(reference)
+    with open(cn.GENERIC_PIN_PATH) as fh:
+        pinned = json.load(fh)["names_hash"]
+    assert pinned == counts.names_hash, (
+        f"{cn.GENERIC_PIN_PATH} is pinned for {pinned} but data/reference/dc_businesses.csv "
+        f"hashes to {counts.names_hash}. Review crossings, then re-pin with: PYTHONPATH=. "
+        ".venv/bin/python scripts/pin_generic_tokens.py --reference data/reference/dc_businesses.csv --write"
+    )
