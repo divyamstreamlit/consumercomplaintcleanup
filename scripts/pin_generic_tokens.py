@@ -15,11 +15,16 @@ ignored and the count rule applies.
 import argparse
 import json
 import sys
+import warnings
 
 import pandas as pd
 
 sys.path.insert(0, ".")
-from src.clean_names import GENERIC_PIN_PATH, token_document_frequency  # noqa: E402
+from src.clean_names import (  # noqa: E402
+    GENERIC_PIN_PATH,
+    GenericPinStaleWarning,
+    token_document_frequency,
+)
 from src.config import GENERIC_TOKEN_MIN_ROWS  # noqa: E402
 
 
@@ -50,7 +55,10 @@ def main() -> int:
     parser.add_argument("--write", action="store_true")
     parser.add_argument("--accept", default="", help="comma-separated words whose crossing to adopt")
     args = parser.parse_args()
-    doc_freq = token_document_frequency(pd.read_csv(args.reference, dtype=str, keep_default_na=False))
+    with warnings.catch_warnings():
+        # This script is the remedy the stale-pin warning names, so it does not repeat it.
+        warnings.simplefilter("ignore", GenericPinStaleWarning)
+        doc_freq = token_document_frequency(pd.read_csv(args.reference, dtype=str, keep_default_na=False))
     try:
         with open(GENERIC_PIN_PATH, encoding="utf-8") as handle:
             previous = json.load(handle)
