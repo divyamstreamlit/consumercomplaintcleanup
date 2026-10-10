@@ -202,6 +202,14 @@ Open `output/cleaned.csv` in Excel. The new columns are
 `suggested_name`, `suggested_address`, and `confidence`. Sort by `confidence`
 to review the `REVIEW` and `NO_MATCH` rows first.
 
+For a large file left running unattended, `scripts/clean_batch.py --input FILE`
+writes a cleaned file and a review queue. Add `--store [PATH]` to also register
+the batch and its match results in the reviewer's SQLite store (PATH, else
+`OAG_STORE_PATH`, else `output/oag.sqlite`). The batch then appears in the
+reviewer app, and the Salesforce sync and `export_labelled_pairs` can find it.
+Running the same file again reuses the batch rather than adding it twice.
+Without the flag the store is never opened.
+
 ### Unified search (opt-in trial)
 
 Off by default. Setting `OAG_UNIFIED_SEARCH=1` makes `process_complaints` add
@@ -224,6 +232,19 @@ The intake paralegal maintains the office name list. It lives at
 `entity` (a registry `entity_id`), `property` (a housing key such as
 `MAR:1234`) or `party` (a housing `party_id`). A missing file is an empty
 list. `tests/fixtures/office_names_example.csv` shows the shape.
+
+To pilot it in the reviewer app, a paralegal starts the app with
+`OAG_UNIFIED_SEARCH=1 .venv/bin/python -m streamlit run app.py`. Each row in
+"Review a batch" then has a collapsed section, "Other places this could be".
+It lists the row's unified candidates (storefront or housing, name, address
+and the evidence behind each) and has no buttons, so it cannot record a
+decision. To teach the tool the office's own names, copy
+`data/reference/office_names.example.csv` to `data/reference/office_names.csv`
+and replace the three fake rows with real ones. Until that file exists, the
+app logs "no office list found" once and runs without nicknames. Once it
+exists, a row that names a listed nickname can become MEDIUM, as described
+above; every other decision stays as it was. With the variable unset, the
+reviewer app looks exactly as before.
 
 ```
 OAG_UNIFIED_SEARCH=1 PYTHONPATH=. .venv/bin/python -m src.pipeline --input ... --output ...
@@ -375,6 +396,28 @@ What remains for a live run:
    the environment of the machine that runs `--live`.
 4. A sandbox round-trip: one small batch, sent twice, with the read-back report
    checked for mismatches. The code has only run against a mocked HTTP layer.
+
+### Measuring a change on a batch
+
+The labelled suites cannot show whether a change matters to a real batch.
+`scripts/measure_impact.py` runs one complaints file (CSV or XLSX, read through
+`src/intake.py`) through the reviewer app's path twice, then reports what moved.
+The two runs differ either by git ref or by one environment variable:
+
+```
+PYTHONPATH=. .venv/bin/python scripts/measure_impact.py \
+    --input batch.xlsx --base 19d0174 --head HEAD
+PYTHONPATH=. .venv/bin/python scripts/measure_impact.py \
+    --input batch.csv --env OAG_UNIFIED_SEARCH=1
+```
+
+A ref comparison builds a detached worktree per ref and removes it afterward,
+even after an error. The report counts rows per bucket, confidence and export
+status at each end, with a transition matrix for each. It also counts changes to
+the suggested entity and to the housing candidates, and lists the most-changed
+rows by entered name and address. `impact_report.md` and `impact_changed_rows.csv`
+go to `--out-dir`, a new temp directory by default. The tool never writes to
+`data/` or `output/`, and runs one pipeline process at a time.
 
 ## Data handling (read before using real data)
 

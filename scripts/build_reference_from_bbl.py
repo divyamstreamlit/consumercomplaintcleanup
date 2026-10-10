@@ -207,6 +207,15 @@ def parse_premise_address(raw: str):
     return street_line, city, "DC", zip_code
 
 
+def clean_display_name(raw: str) -> str:
+    """Drop the trailing commas and whitespace the raw trade name carries.
+
+    The licence number keys the id, so this changes only the displayed name.
+    Leading text and interior punctuation ("MAKETTO, LLC.") are kept.
+    """
+    return re.sub(r"[\s,]+$", "", raw)
+
+
 def load_bbl_storefronts(path: str, *, statuses=DEFAULT_STATUSES) -> pd.DataFrame:
     df = pd.read_csv(path, low_memory=False)
     if "CUSTOMERNUMBER" not in df.columns:
@@ -220,8 +229,9 @@ def load_bbl_storefronts(path: str, *, statuses=DEFAULT_STATUSES) -> pd.DataFram
     # confirmed inconsistent on real rows we care about.
     filtered = df[active_business_lanes(df, statuses).eq("storefront")].copy()
 
-    filtered["registered_name"] = filtered["ENTITYTRADENAME"].fillna(filtered["ENTITYNAME"])
-    filtered = filtered[filtered["registered_name"].notna()]
+    raw_name = filtered["ENTITYTRADENAME"].fillna(filtered["ENTITYNAME"])
+    filtered["registered_name"] = raw_name.map(lambda n: clean_display_name(n) if isinstance(n, str) else n)
+    filtered = filtered[filtered["registered_name"].notna() & filtered["registered_name"].ne("")]
 
     parsed = filtered["PREMISEADDRESS"].apply(parse_premise_address)
     filtered = filtered[parsed.notna()].copy()

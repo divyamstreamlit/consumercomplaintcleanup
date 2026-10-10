@@ -391,3 +391,24 @@ def test_a_bbl_export_without_licence_numbers_is_refused(tmp_path, monkeypatch):
     monkeypatch.setattr(bbl_builder, "REFERENCE_PATH", str(reference_path))
     with pytest.raises(ValueError, match="CUSTOMERNUMBER"):
         bbl_builder.build_reference(str(_write_csv(tmp_path / "bbl.csv", [row])))
+
+
+def test_a_trade_name_with_trailing_comma_or_tab_is_stored_without_it(tmp_path):
+    """The raw trade name carries trailing commas and tabs ("Brooklyn on U,",
+    "FOLGER SHAKESPEARE LIBRARY\\t"). The display name drops them; the licence
+    number, which keys the id, is untouched. A name that is only punctuation
+    has no usable name and is dropped."""
+    path = _write_csv(
+        tmp_path / "bbl.csv",
+        [
+            _bbl_row(CUSTOMERNUMBER="410323801838", ENTITYTRADENAME="Brooklyn on U,",
+                     PREMISEADDRESS="1000 U ST NW, Washington, DC, 20009"),
+            _bbl_row(CUSTOMERNUMBER="201313000001", ENTITYTRADENAME="FOLGER SHAKESPEARE LIBRARY\t",
+                     PREMISEADDRESS="201 E CAPITOL ST SE, Washington, DC, 20003"),
+            _bbl_row(CUSTOMERNUMBER="400124000004", ENTITYTRADENAME=" , ",
+                     PREMISEADDRESS="2000 MASSACHUSETTS AVE NW, Washington, DC, 20036"),
+        ],
+    )
+    stored = bbl_builder.load_bbl_storefronts(str(path))
+    assert sorted(stored["registered_name"]) == ["Brooklyn on U", "FOLGER SHAKESPEARE LIBRARY"]
+    assert set(stored["CUSTOMERNUMBER"]) == {"410323801838", "201313000001"}

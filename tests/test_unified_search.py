@@ -16,6 +16,7 @@ from src.clean_names import build_name_choices, token_document_frequency
 from src.config import UNIFIED_SEARCH_ENV
 from src.decision import Context
 from src.disambiguate import build_street_suffix_index
+from src.llm_review import REDACTED_PARTY_NAME
 from src.residential import RELATIONSHIP_COLUMNS, ResidentialIndex
 from src.unified_search import (
     ADDR_SAME_BUILDING,
@@ -670,3 +671,54 @@ def test_a_nickname_that_names_an_individual_party_directly_keeps_that_name(ctx,
     out = _apply([_row("Pearl Pete", "300 Pearl St NW")], ctx, registry, index, names).iloc[0]
     assert (out.confidence, out.resolution_notes) == ("MEDIUM", "office_nickname_housing")
     assert (out.suggested_name, out.suggested_address) == ("HECKER, DANIEL E", "300 PEARL ST NW")
+
+
+# ---------------------------------------------------------------------------
+# The serialised candidate list withholds individuals' names
+# ---------------------------------------------------------------------------
+
+
+def test_the_candidate_column_withholds_an_individuals_name_and_keeps_the_party_findable(ctx, registry):
+    index = _individual_index(
+        ("P-HECK", "HECKER, DANIEL E", "property_owner"), ("P-QUILL", "Quill Management LLC", "property_manager"),
+    )
+    names = _names(("XY Realty", "property", "MAR:950"))
+    out = _apply([_row("XY Realty", "300 Pearl St NW")], ctx, registry, index, names).iloc[0]
+    listed = [c for c in json.loads(out.unified_candidates) if c["lane"] == LANE_HOUSING]
+    heck = next(c for c in listed if "P-HECK" in c["id"])
+    quill = next(c for c in listed if "P-QUILL" in c["id"])
+    assert heck["name"] == REDACTED_PARTY_NAME
+    assert "HECKER" not in out.unified_candidates
+    assert (heck["role"], heck["source"]) == ("property_owner", "dc_rentregistry")
+    assert heck["id"].startswith("MAR:950|P-HECK|property_owner|")
+    assert quill["name"] == "Quill Management LLC"
+
+
+def test_to_dict_redacts_only_an_individual_candidate():
+    person = UnifiedCandidate(
+        lane=LANE_HOUSING, candidate_id="MAR:950|P-HECK|property_owner|R-1", name="HECKER, DANIEL E",
+        address="300 PEARL ST NW", role="property_owner", source="dc_rentregistry", individual=True,
+    )
+    company = UnifiedCandidate(
+        lane=LANE_HOUSING, candidate_id="MAR:950|P-QUILL|property_manager|R-2", name="Quill Management LLC",
+        address="300 PEARL ST NW", role="property_manager", source="dc_rentregistry", individual=False,
+    )
+    assert person.to_dict()["name"] == REDACTED_PARTY_NAME
+    assert company.to_dict()["name"] == "Quill Management LLC"
+    assert person.name == "HECKER, DANIEL E"  # the in-memory name is untouched
+    assert person.to_dict()["id"] == person.candidate_id
+
+
+def test_a_missing_office_list_is_reported_once(tmp_path, caplog):
+    path = str(tmp_path / "office_names.csv")
+    unified._missing_list_reported.discard(path)
+    with caplog.at_level("WARNING", logger=unified.__name__):
+        assert len(load_office_names(path)) == 0
+        assert len(load_office_names(path)) == 0
+    messages = [r.getMessage() for r in caplog.records if "no office list found" in r.getMessage()]
+    assert len(messages) == 1 and path in messages[0]
+
+
+def test_the_example_office_list_parses_with_no_problems():
+    parsed = load_office_names("data/reference/office_names.example.csv")
+    assert len(parsed) == 3 and parsed.problems == ()

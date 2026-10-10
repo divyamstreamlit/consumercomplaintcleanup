@@ -22,6 +22,12 @@ fingerprint (input path, size, mtime, chunk size) matches this invocation,
 already-completed chunks are skipped instead of reprocessed. Point the
 command at a different input, or change --chunk-size, and the run starts
 over from scratch instead of guessing at an offset.
+
+Registering the batch for review: add `--store [PATH]` and the finished run is
+also written to the SQLite store the reviewer app reads (PATH, else
+OAG_STORE_PATH, else output/oag.sqlite). The batch then appears in the app, and
+the Salesforce sync and export_labelled_pairs can find it. Without the flag the
+store is never opened.
 """
 
 import argparse
@@ -50,6 +56,8 @@ from src.residential_evidence import attach_residential_evidence as shared_attac
 from src.residential_sources import RESIDENTIAL_SOURCE_PATHS
 from src.residential_sources import build_index as build_residential_index
 from src.review import BUCKET_AUTO, ReviewContext, add_review_columns
+from src.service import open_service, store_path
+from src.uploads import read_uploaded_csv
 
 
 DEFAULT_OUTDIR = "outputs/"
@@ -193,12 +201,29 @@ def _count_data_rows(path: Path) -> int:
         return sum(1 for _ in f) - 1
 
 
+def register_batch(
+    store: str, input_path: Path, reference_path: str, reference_df: pd.DataFrame, result: pd.DataFrame
+) -> str:
+    """Record the batch and its match result through the service the app uses.
+
+    The input is read the way an uploaded CSV is (all text), so the batch's
+    fingerprint equals the one the app computes for the same file, and intake
+    returns the existing batch on a rerun instead of adding complaints again.
+    """
+    service = open_service(reference_df, reference_path, path=store)
+    complaints = read_uploaded_csv(input_path.read_bytes(), input_path.name)
+    batch_id = service.intake(complaints, input_path.name)
+    service.match(batch_id, result)
+    return batch_id
+
+
 def run_clean_batch(
     input_path: str,
     outdir: str,
     chunk_size: int = DEFAULT_CHUNK_SIZE,
     reference_path: str = DEFAULT_REFERENCE,
     residential_reference_path: str | None = None,
+    store: str | None = None,
 ) -> dict:
     """Clean one large complaints CSV end to end. Returns a summary dict.
 
@@ -318,6 +343,10 @@ def run_clean_batch(
     cleaned_df.to_csv(cleaned_path, index=False)
     queue_df.to_csv(queue_path, index=False)
 
+    batch_id = None
+    if store is not None:
+        batch_id = register_batch(store, input_path, reference_path, reference_df, full_result)
+
     # Run completed successfully: the partial checkpoint has served its
     # purpose and a stale one left behind would only confuse the next run.
     partial_path.unlink(missing_ok=True)
@@ -336,6 +365,7 @@ def run_clean_batch(
         "wall_time_sec": wall_time,
         "cleaned_path": str(cleaned_path),
         "queue_path": str(queue_path),
+        "batch_id": batch_id,
     }
     print("\nDone.")
     print(f"  total rows:        {total}")
@@ -344,6 +374,8 @@ def run_clean_batch(
     print(f"  wall time:         {wall_time:.1f}s")
     print(f"  cleaned file:      {cleaned_path}")
     print(f"  review queue file: {queue_path}")
+    if batch_id is not None:
+        print(f"  store batch:       {batch_id} ({store})")
     return summary
 
 
@@ -363,6 +395,11 @@ def main() -> None:
         "--reference", default=DEFAULT_REFERENCE,
         help=f"DC business registry reference CSV (default: {DEFAULT_REFERENCE})",
     )
+    parser.add_argument(
+        "--store", nargs="?", const="", default=None, metavar="PATH",
+        help="Also register the batch in the reviewer's SQLite store "
+        "(PATH, else OAG_STORE_PATH, else the app's default). Off unless given.",
+    )
     args = parser.parse_args()
 
     run_clean_batch(
@@ -370,6 +407,7 @@ def main() -> None:
         outdir=args.outdir,
         chunk_size=args.chunk_size,
         reference_path=args.reference,
+        store=None if args.store is None else (args.store or store_path()),
     )
 
 
