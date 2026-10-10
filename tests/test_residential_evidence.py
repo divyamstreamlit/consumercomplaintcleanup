@@ -20,6 +20,7 @@ from src.residential_evidence import (
     STOREFRONT_MISS_CONFIDENCE,
     attach_residential_evidence,
     attach_residential_routing,
+    full_name_score,
     promote_residential_matches,
 )
 
@@ -249,3 +250,75 @@ def test_nothing_under_src_imports_streamlit():
                 else []
             )
             assert not any(m.split(".")[0] == "streamlit" for m in modules), path
+
+
+@pytest.fixture(scope="module")
+def containment_index():
+    """One property whose party carries a long alias, one whose party name is short."""
+    rows = [
+        _relationship(
+            property_id="MAR:10", mar_id="10", premise_address="900 F ST NW", party_id="P10",
+            party_name="900 F Street Owner LLC", party_role="property_owner",
+            party_aliases='["Riggs Washington DC"]', source="dc_otr_itspe",
+            source_record_id="R10", evidence_tier="strong",
+        ),
+        _relationship(
+            property_id="MAR:11", mar_id="11", premise_address="500 K ST NW", party_id="P11",
+            party_name="Maketto", party_role="property_owner",
+            source="dc_otr_itspe", source_record_id="R11", evidence_tier="strong",
+        ),
+    ]
+    return ResidentialIndex(pd.DataFrame(rows, columns=RELATIONSHIP_COLUMNS))
+
+
+def _review_row(name: str, address: str) -> pd.DataFrame:
+    return pd.DataFrame([{
+        "complaint_id": "x", "entered_business_name": name, "entered_address": address,
+        "entity_id": None, "confidence": "REVIEW", "suggested_name": "Storefront Pick",
+        "suggested_address": "1 Pick St NW", "resolution_notes": "storefront_note",
+        "address_registered_businesses": None,
+    }])
+
+
+@pytest.mark.parametrize(
+    "typed, address",
+    [
+        # WRatio 85.5 from partial matching, token_sort_ratio 48
+        # (MEASURED, eval_dirty_cases_3 C312).
+        ("Cafe Riggs", "900 F St NW"),
+        # The party name sits inside a much longer typed name.
+        ("Maketto Coffee Bar and Market Place Restaurant", "500 K St NW"),
+    ],
+)
+def test_containment_alone_does_not_promote(containment_index, typed, address):
+    routed = attach_residential_routing(_review_row(typed, address), containment_index)
+    top = candidates_from_json(routed.iloc[0]["residential_address_leads"])[0]
+    assert top.name_score >= RESIDENTIAL_RECLASSIFY_NAME_SCORE  # WRatio alone would promote
+    promoted = promote_residential_matches(routed).iloc[0]
+    assert promoted["confidence"] == "REVIEW"
+    assert promoted["suggested_name"] == "Storefront Pick"
+    assert promoted["residential_reclassified"] == False  # noqa: E712
+
+
+@pytest.mark.parametrize(
+    "typed, address, party",
+    [
+        ("Riggs Washington DC", "900 F St NW", "900 F Street Owner LLC"),  # alias, exact
+        ("Washington DC Riggs", "900 F St NW", "900 F Street Owner LLC"),  # word order
+        ("Maketto", "500 K St NW", "Maketto"),
+    ],
+)
+def test_a_genuine_name_match_still_promotes(containment_index, typed, address, party):
+    promoted = attach_residential_evidence(_review_row(typed, address), containment_index).iloc[0]
+    assert promoted["confidence"] == "MEDIUM"
+    assert promoted["suggested_name"] == party
+    assert promoted["residential_reclassified"] == True  # noqa: E712
+
+
+def test_full_name_score_ignores_containment(containment_index):
+    lead = containment_index.lookup(
+        {"entered_address": "500 K St NW", "entered_business_name": "Maketto"}
+    )[0]
+    assert full_name_score("Maketto", lead) == 100
+    assert full_name_score("Maketto Coffee Bar and Market Place Restaurant", lead) < 50
+    assert full_name_score("", lead) is None
