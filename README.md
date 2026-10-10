@@ -376,6 +376,28 @@ What remains for a live run:
 4. A sandbox round-trip: one small batch, sent twice, with the read-back report
    checked for mismatches. The code has only run against a mocked HTTP layer.
 
+### Measuring a change on a batch
+
+The labelled suites cannot show whether a change matters to a real batch.
+`scripts/measure_impact.py` runs one complaints file (CSV or XLSX, read through
+`src/intake.py`) through the reviewer app's path twice, then reports what moved.
+The two runs differ either by git ref or by one environment variable:
+
+```
+PYTHONPATH=. .venv/bin/python scripts/measure_impact.py \
+    --input batch.xlsx --base 19d0174 --head HEAD
+PYTHONPATH=. .venv/bin/python scripts/measure_impact.py \
+    --input batch.csv --env OAG_UNIFIED_SEARCH=1
+```
+
+A ref comparison builds a detached worktree per ref and removes it afterward,
+even after an error. The report counts rows per bucket, confidence and export
+status at each end, with a transition matrix for each. It also counts changes to
+the suggested entity and to the housing candidates, and lists the most-changed
+rows by entered name and address. `impact_report.md` and `impact_changed_rows.csv`
+go to `--out-dir`, a new temp directory by default. The tool never writes to
+`data/` or `output/`, and runs one pipeline process at a time.
+
 ## Data handling (read before using real data)
 
 This version is built and tested **only on synthetic sample data** in
