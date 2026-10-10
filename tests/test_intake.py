@@ -87,6 +87,35 @@ def test_title_rows_above_the_header_are_skipped():
     assert report["header_row"] == 4 and list(frame[NAME]) == ["CVS"]
 
 
+def test_semicolon_file_with_title_rows_above_the_header():
+    """Title lines defeat csv.Sniffer, which then guesses a comma. The delimiter
+    must come from the header row that maps, not from the title text."""
+    text = ("OAG Complaints Export\nRun 2026-09-01\n\n"
+            "Case #;Name of Business;Business Address;City;State;ZIP\n"
+            "00123;Joe's Pizza;1234 Main St NW;Washington;DC;20001\n"
+            "00125;Acme Inc;55 K St;Washington;DC;20002\n")
+    intake = read_upload(text.encode(), "export.csv")
+    frame, report = apply_mapping(intake)
+    assert report["header_row"] == 4 and intake.complete
+    assert list(frame[[ID, NAME, ADDRESS]].iloc[0]) == ["00123", "Joe's Pizza",
+                                                      "1234 Main St NW, Washington, DC, 20001"]
+    assert list(frame[ID]) == ["00123", "00125"]
+
+
+def test_semicolon_footer_after_the_header_is_dropped():
+    """A footer whose name and address cells are empty is dropped. A footer with
+    text in the name column ("Total;2 complaints") is not dropped; that gap is
+    the same in comma files and is not covered here."""
+    text = ("OAG Complaints Export\n\n"
+            "Case #;Name of Business;Business Address\n"
+            "00123;Joe's Pizza;1234 Main St NW\n"
+            ";;\n"
+            "Total;;\n")
+    frame, report = apply_mapping(read_upload(text.encode(), "export.csv"))
+    assert list(frame[ID]) == ["00123"]
+    assert report["rows_kept"] == 1
+
+
 def test_split_address_is_joined_and_ids_keep_leading_zeros():
     text = ("Case Number,Name of Business,Street,Suite,City,State,Zip\n"
             "00123,CVS,1403 14th St NW,,Washington,DC,20005\n"
