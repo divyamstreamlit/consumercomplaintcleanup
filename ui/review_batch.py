@@ -3,6 +3,7 @@
 import glob
 import os
 
+import pandas as pd
 import streamlit as st
 
 from src.aliases import install_reviewer_aliases
@@ -21,6 +22,8 @@ from src.uploads import read_uploaded_csv
 from ui.components import UPLOAD_TYPES, _safe, render_column_mapping_ui
 from ui.data import (
     SAMPLE_GLOB,
+    brand_merge_decisions_version,
+    held_brand_merges,
     residential_reference_version,
     review_service,
     reviewer_alias_store,
@@ -49,6 +52,51 @@ def pick_source():
     path = next(p for p in samples if os.path.basename(p) == choice)
     with open(path, "rb") as handle:
         return handle.read(), choice
+
+
+HELD_RULE_LABELS = {
+    "low_margin": "Name score cleared the match floor by 4 points or less",
+    "containment_not_prefix": "One name sits inside the other, not at its start",
+    "location_qualifier_only": "Names differ only by a place word, at two single addresses",
+    "reviewer_rejected": "A reviewer rejected this merge",
+}
+
+
+def _joined(values: list[str]) -> str:
+    return " / ".join(values)
+
+
+def render_held_merges(payload, source_name):
+    """Read-only list of Stage 0a merges the veto holds for this file.
+
+    Nothing here writes a decision: approvals are recorded offline through
+    scripts/build_brand_merge_review_queue.py and build_approved_brand_merges.py.
+    """
+    held = held_brand_merges(payload, source_name, brand_merge_decisions_version())
+    with st.expander("Proposed merges held for review"):
+        st.caption(
+            "Stage 0a keeps these brand pairs apart instead of merging them. "
+            "Matching on this page does not use brand clusters, so no match shown "
+            "here depends on these holds. This list is read-only."
+        )
+        if not held:
+            st.write("No brand merges were held for this file.")
+            return
+        st.dataframe(
+            pd.DataFrame([
+                {
+                    "Held by": HELD_RULE_LABELS.get(item["rule"], item["rule"]),
+                    "Margin": item["margin"],
+                    "Name A": _joined(item["names_a"]),
+                    "Address A": _joined(item["addresses_a"]),
+                    "Name B": _joined(item["names_b"]),
+                    "Address B": _joined(item["addresses_b"]),
+                }
+                for item in held
+            ]),
+            hide_index=True,
+            width="stretch",
+        )
 
 
 def review_batch(reference_df, reviewer):
@@ -134,6 +182,8 @@ def review_batch(reference_df, reviewer):
 
     if total:
         st.progress(decided / total, text=f"{decided} of {total} reviewed")
+
+    render_held_merges(payload, source_name)
 
     if queue.empty:
         st.success("Every complaint in this file was matched automatically. Nothing to review.")

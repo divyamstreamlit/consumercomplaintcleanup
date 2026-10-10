@@ -13,7 +13,9 @@ import pandas as pd
 import streamlit as st
 
 from src import llm_review
+from src.brand_merge_decisions import DEFAULT_DECISIONS_PATH, load_merge_decisions
 from src.clean_names import normalize_name
+from src.clustering import cluster_records
 from src.expired_lane import EXPIRED_REFERENCE_PATH, load_expired_reference
 from src.pipeline import process_complaints
 from src.registry_search import normalized_name_index, search_registry_names
@@ -186,6 +188,68 @@ def run_pipeline(
     result = process_complaints(complaints_df, reference_df)
     result = attach_residential_evidence(result)
     return add_review_columns(result, review_context(REFERENCE_PATH))
+
+
+def brand_merge_decisions_version() -> str:
+    """Digest of the reviewer decisions file's state, for the cache key below.
+
+    Changes when the file is written, so a reviewer's new decision is seen on
+    the next rerun; "missing" is the normal state before any review.
+    """
+    if not os.path.exists(DEFAULT_DECISIONS_PATH):
+        return "missing"
+    return str(os.stat(DEFAULT_DECISIONS_PATH).st_mtime_ns)
+
+
+@st.cache_data(show_spinner=False)
+def held_brand_merges(payload: bytes, source_name: str, decisions_version: str = "") -> list[dict]:
+    """Stage 0a's proposed-but-not-applied brand merges for an uploaded file.
+
+    Runs the clustering pass the batch matcher does not use (process_complaints
+    never calls cluster_records), so the result describes what the merge veto
+    would hold, not anything the matches on the page withheld. Returns one dict
+    per held pair, in the order the veto met them, with the rule that held it
+    and the entered names and addresses seen on each side.
+    """
+    complaints_df = read_uploaded_csv(payload, source_name)
+    records = [
+        {
+            "row_id": str(idx),
+            "entered_name": str(row.get("entered_business_name", "") or ""),
+            "entered_address": str(row.get("entered_address", "") or ""),
+        }
+        for idx, row in complaints_df.iterrows()
+    ]
+    pending: list[dict] = []
+    clustered = cluster_records(
+        records,
+        merge_decisions=load_merge_decisions(DEFAULT_DECISIONS_PATH),
+        pending_merges=pending,
+    )
+
+    names: dict[str, list[str]] = {}
+    addresses: dict[str, list[str]] = {}
+    for rec in clustered:
+        stem = rec["stem_name"]
+        if rec["entered_name"] not in names.setdefault(stem, []):
+            names[stem].append(rec["entered_name"])
+        if rec["entered_address"] not in addresses.setdefault(stem, []):
+            addresses[stem].append(rec["entered_address"])
+
+    held = []
+    for item in pending:
+        seed, cand = item["seed_stem"], item["cand_stem"]
+        held.append({
+            "rule": item["reason"],
+            "margin": item["margin"],
+            "names_a": names.get(seed, []),
+            "addresses_a": addresses.get(seed, []),
+            "records_a": item["seed_record_count"],
+            "names_b": names.get(cand, []),
+            "addresses_b": addresses.get(cand, []),
+            "records_b": item["cand_record_count"],
+        })
+    return held
 
 
 def search_registry(query: str, limit: int = 8):
