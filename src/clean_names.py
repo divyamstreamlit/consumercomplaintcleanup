@@ -419,6 +419,10 @@ def _strip_numeric_tokens(name: str) -> str:
     return " ".join(t for t in name.split() if not t.isdigit())
 
 
+def _distinct_names(reference_df) -> set:
+    return {_strip_numeric_tokens(normalize_name(name)) for name in reference_df["registered_name"]}
+
+
 def token_document_frequency(reference_df) -> dict[str, int]:
     """Count, per normalized name token, how many *distinct* registered names contain it.
 
@@ -441,9 +445,7 @@ def token_document_frequency(reference_df) -> dict[str, int]:
     that recurs across many *unrelated* businesses ("LLC", "GROUP",
     "CONSULTING") — see is_generic_token.
     """
-    distinct_names = {
-        _strip_numeric_tokens(normalize_name(name)) for name in reference_df["registered_name"]
-    }
+    distinct_names = _distinct_names(reference_df)
     counts = DocFreq()
     for name in distinct_names:
         for token in set(name.split()):
@@ -475,6 +477,23 @@ def names_hash(distinct_names) -> str:
     import hashlib
 
     return hashlib.sha256("\n".join(sorted(distinct_names)).encode("utf-8")).hexdigest()[:16]
+
+
+def pin_status(reference_df, path: str | None = None) -> tuple[str, bool]:
+    """(names_hash of this registry, whether the pin file was written for it).
+
+    Reads the pin file directly and never warns, so preflights can report the
+    status without the stale-pin warning that token_document_frequency emits.
+    """
+    import json
+
+    digest = names_hash(_distinct_names(reference_df))
+    try:
+        with open(path or GENERIC_PIN_PATH, encoding="utf-8") as handle:
+            pinned = json.load(handle).get("names_hash")
+    except FileNotFoundError:
+        return digest, False
+    return digest, pinned == digest
 
 
 _PIN_CACHE: dict = {}

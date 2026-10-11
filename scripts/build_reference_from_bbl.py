@@ -91,6 +91,7 @@ from src.clean_addresses import (
 from src.clean_names import is_generic_token, normalize_name, token_document_frequency
 from src.entity_ids import licence_entity_ids
 from src.registry_dedup import _address_dedup_key, _name_dedup_key  # noqa: F401
+from scripts.pin_generic_tokens import repin, report_crossings
 from scripts.bbl_activity import DEFAULT_STATUSES, active_business_lanes
 
 REFERENCE_PATH = "data/reference/dc_businesses.csv"
@@ -374,6 +375,11 @@ def main():
     out_path = args.output or (REFERENCE_PATH if args.write else PROPOSED_PATH)
     merged.to_csv(out_path, index=False)
     print(f"\nWrote {len(merged)} rows to {out_path}")
+    # The pin's hash derives from the registry's names, so it is written after the registry.
+    pin, crossings = repin(out_path, write=args.write and out_path == REFERENCE_PATH)
+    report_crossings(pin, crossings)
+    if args.write and out_path == REFERENCE_PATH:
+        print(f"pin rewritten for names_hash {pin['names_hash']}")
     if not args.write:
         print("Dry run — re-run with --write to overwrite the live reference file.")
 

@@ -38,6 +38,7 @@ import pandas as pd
 sys.path.insert(0, ".")
 from src.entity_ids import assign_entity_ids  # noqa: E402
 from src.registry_dedup import drop_bbl_duplicates_of_dslbd  # noqa: E402
+from scripts.pin_generic_tokens import repin, report_crossings  # noqa: E402
 from src.id_carryforward import CROSSWALK_COLUMNS, carry_forward  # noqa: E402
 from src.registry_snapshot import DEFAULT_SNAPSHOT_ROOT, current_snapshot, raw_path  # noqa: E402
 
@@ -172,6 +173,11 @@ def main():
     if args.write:
         crosswalk.to_csv(CROSSWALK_PATH, index=False)
     print(f"\nWrote {len(merged)} rows to {out_path}")
+    # The pin's hash derives from the registry's names, so it is written after the registry.
+    pin, crossings = repin(out_path, write=args.write)
+    report_crossings(pin, crossings)
+    if args.write:
+        print(f"pin rewritten for names_hash {pin['names_hash']}")
     if not args.write:
         print("Dry run — re-run with --write to overwrite the live reference file.")
 

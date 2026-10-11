@@ -14,17 +14,16 @@ ignored and the count rule applies.
 """
 import argparse
 import json
+import os
 import sys
+import tempfile
 import warnings
 
 import pandas as pd
 
 sys.path.insert(0, ".")
-from src.clean_names import (  # noqa: E402
-    GENERIC_PIN_PATH,
-    GenericPinStaleWarning,
-    token_document_frequency,
-)
+import src.clean_names as clean_names  # noqa: E402
+from src.clean_names import GenericPinStaleWarning, token_document_frequency  # noqa: E402
 from src.config import GENERIC_TOKEN_MIN_ROWS  # noqa: E402
 
 
@@ -49,31 +48,56 @@ def build_pin(doc_freq: dict, previous: dict | None, accept=()) -> tuple[dict, l
     return pin, sorted(crossings)
 
 
+def repin(reference_path: str, write: bool, accept=(), pin_path: str | None = None) -> tuple[dict, list]:
+    """Build the pin for `reference_path`; with `write`, replace the pin file atomically.
+
+    A word the previous pin knew keeps its status unless named in `accept`.
+    The file is written to a temporary name and renamed over the pin, so an
+    interrupted adoption leaves the previous pin whole.
+    """
+    pin_path = pin_path or clean_names.GENERIC_PIN_PATH
+    with warnings.catch_warnings():
+        # This is the remedy the stale-pin warning names, so it does not repeat it.
+        warnings.simplefilter("ignore", GenericPinStaleWarning)
+        doc_freq = token_document_frequency(pd.read_csv(reference_path, dtype=str, keep_default_na=False))
+    try:
+        with open(pin_path, encoding="utf-8") as handle:
+            previous = json.load(handle)
+    except FileNotFoundError:
+        previous = None
+    pin, crossings = build_pin(doc_freq, previous, {w.upper() for w in accept})
+    if write:
+        directory = os.path.dirname(os.path.abspath(pin_path))
+        handle, temp = tempfile.mkstemp(dir=directory, prefix=".pin-", suffix=".tmp")
+        try:
+            with os.fdopen(handle, "w", encoding="utf-8") as out:
+                json.dump(pin, out, indent=0, sort_keys=True)
+            os.replace(temp, pin_path)
+        except BaseException:
+            if os.path.exists(temp):
+                os.unlink(temp)
+            raise
+    return pin, crossings
+
+
+def report_crossings(pin: dict, crossings: list, accept=()) -> None:
+    print(f"{len(pin['generic'])} generic words of {len(pin['counts'])}")
+    for token, before, after, by_count in crossings:
+        verdict = "ADOPTED" if token in accept else "held at pinned status"
+        print(f"  {token}: {before} -> {after} rows, count rule says {'generic' if by_count else 'brand'}; {verdict}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--reference", default="data/reference/dc_businesses.csv")
     parser.add_argument("--write", action="store_true")
     parser.add_argument("--accept", default="", help="comma-separated words whose crossing to adopt")
     args = parser.parse_args()
-    with warnings.catch_warnings():
-        # This script is the remedy the stale-pin warning names, so it does not repeat it.
-        warnings.simplefilter("ignore", GenericPinStaleWarning)
-        doc_freq = token_document_frequency(pd.read_csv(args.reference, dtype=str, keep_default_na=False))
-    try:
-        with open(GENERIC_PIN_PATH, encoding="utf-8") as handle:
-            previous = json.load(handle)
-    except FileNotFoundError:
-        previous = None
     accept = {w.strip().upper() for w in args.accept.split(",") if w.strip()}
-    pin, crossings = build_pin(doc_freq, previous, accept)
-    print(f"{len(pin['generic'])} generic words of {len(pin['counts'])}")
-    for token, before, after, by_count in crossings:
-        verdict = "ADOPTED" if token in accept else "held at pinned status"
-        print(f"  {token}: {before} -> {after} rows, count rule says {'generic' if by_count else 'brand'}; {verdict}")
+    pin, crossings = repin(args.reference, args.write, accept)
+    report_crossings(pin, crossings, accept)
     if args.write:
-        with open(GENERIC_PIN_PATH, "w", encoding="utf-8") as handle:
-            json.dump(pin, handle, indent=0, sort_keys=True)
-        print(f"wrote {GENERIC_PIN_PATH}")
+        print(f"wrote {clean_names.GENERIC_PIN_PATH}")
     return 0
 
 

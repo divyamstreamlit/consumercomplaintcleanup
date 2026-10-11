@@ -33,6 +33,7 @@ import pandas as pd
 
 sys.path.insert(0, ".")
 from scripts.eval_against_labels import evaluate  # noqa: E402
+from src.clean_names import pin_status  # noqa: E402
 from src.config import UNIFIED_SEARCH_ENV  # noqa: E402
 
 TARGETS = "eval/targets.json"
@@ -144,6 +145,15 @@ def format_row(number: int, change: str, tier_a: str, tier_b: str, changes: list
     return "| " + " | ".join(_cell(c) for c in cells) + " |\n"
 
 
+def pin_line(reference_path: str) -> tuple[str, bool]:
+    """One-line status of the generic-word pin for `reference_path`, and whether it is on."""
+    digest, on = pin_status(pd.read_csv(reference_path, dtype=str, keep_default_na=False))
+    if on:
+        return f"generic pin: on ({digest})", True
+    return (f"generic pin: OFF for {digest}; count rule decides generic words. Re-pin with: PYTHONPATH=. "
+            f".venv/bin/python scripts/pin_generic_tokens.py --reference {reference_path} --write"), False
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true", help="exit 1 if Tier A is below target")
@@ -173,6 +183,8 @@ def main() -> int:
 
     print(f"Tier A  {tier_a}  ({'meets' if ok else 'BELOW'} target)")
     print(f"Tier B  {tier_b}")
+    pin_text, pin_on = pin_line(args.reference)
+    print(pin_text)
     print(f"Changed vs baseline ({len(changes)}):")
     for change in changes:
         print(f"  {change}")
@@ -187,7 +199,7 @@ def main() -> int:
     if args.update_baseline:
         rows.to_csv(BASELINE, index=False)
         print(f"Baseline written: {BASELINE} ({len(rows)} rows)")
-    return 0 if ok or not args.check else 1
+    return 0 if (ok and pin_on) or not args.check else 1
 
 
 if __name__ == "__main__":
