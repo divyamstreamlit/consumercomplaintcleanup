@@ -7,7 +7,7 @@ results live in `ROADMAP.md` and `EVAL.md`. If this file and one of those
 disagree about whether something is done, this file is wrong by construction —
 it does not track that.
 
-**Verified against commit:** 81a7374
+**Verified against commit:** eb955f3
 
 ## Orientation
 
@@ -46,6 +46,14 @@ Contains repository configuration, dependency definitions, the Streamlit reviewe
 | `.github/workflows/eval.yml` | Runs pytest and `scripts/eval_row.py --check` on push and pull request. | **The repo has no git remote, so this never fires — `.githooks/pre-push` is the gate that actually runs.** |
 | `requirements.txt` | Lists required third-party Python dependencies for fuzzy matching, address parsing, testing, reviewer UI, and local semantic embeddings. | — |
 | `.gitignore` | Prevents local virtual environments, test/build caches, raw inputs, and stray root-level pipeline outputs from entering version control. | — |
+| `column_mapping.py` | Maps a differently-named export's headers onto the two columns the pipeline accepts. | — |
+| `ARCHITECTURE.md` | Records the settled design decisions (D1-D11) and the confidence policy. | Owner rulings; propose changes rather than edit them. |
+| `EVAL_ARCHIVE.md` | Holds scoreboard rows 0-98, moved out of `EVAL.md`. | — |
+| `eval/targets.json` | Holds every governed number, including the Tier A targets and `pytest_floor`. | Lowering a number needs an `Owner-Decision` trailer. |
+| `eval/tier_a_baseline.csv` | Stores the per-complaint Tier A decisions that `scripts/eval_row.py` diffs against. | — |
+| `config/salesforce_mapping.example.json` | Example field mapping for the Salesforce client. | — |
+| `.streamlit/config.toml` | Sets the reviewer app's Streamlit theme and options. | — |
+| `api_smoke.csv` | A one-row complaints file for smoke-testing the intake path. | — |
 
 ### `src/`
 
@@ -71,6 +79,25 @@ Holds the core entity resolution pipeline, normalization rules, clustering logic
 | `review.py` | Implements review-queue logic, decision storage, candidate preparation, and English explanations for the reviewer application. | Contains queue business logic separate from Streamlit UI to enable headless unit testing under pytest. |
 | `unified_search.py` | Opt-in trial (`OAG_UNIFIED_SEARCH=1`): ranks storefront, housing and office-nickname candidates in one list, links same-building candidates by MAR ID or SSL, and lifts a nickname-only match to MEDIUM. | Never compares fuzzy scores across lanes and never merges a storefront and a housing record (D7). A housing candidate never sets `entity_id`; it changes `confidence` only as a nickname target, and then only to MEDIUM. |
 | `suggestions.py` | Computes deterministic, display-only branch suggestions ranked by address proximity for human review of held-back complaints. | Strictly display-only; outputs must never feed back into automated resolver decisions or mutate resolver state. |
+| `confidence_policy.py` | Holds the confidence policy: the owner-signed ceilings on the highest tier a complaint may earn, and the rule table the pipeline's reason codes must follow. | — |
+| `decision.py` | Runs the second phase of resolution: passes a resolved proposal through the evidence stages that set its final tier and reason code. | — |
+| `expired_lane.py` | Searches expired storefront licences when a reviewer asks for a second look at a REVIEW or NO_MATCH row. | Reviewer-triggered and capped; it never runs automatically and never displaces the active-licence pass. |
+| `fs_scorer.py` | Scores candidate matches with a Fellegi-Sunter model so `scripts/fs_shadow.py` can compare it with the rules. | The pipeline never calls it. |
+| `id_carryforward.py` | Keeps a business's registry id when a refreshed source file describes the same business again. | — |
+| `intake.py` | Turns an uploaded Excel or CSV export into the complaints table the matcher reads, and reports how it read the file. | — |
+| `llm_review.py` | Sends a held row's reviewer shortlist to an outside model that picks one candidate or none, in shadow. | Changes no shipped outcome. |
+| `llm_review_claude.py` | Provides the Claude API transport that `src/llm_review.py` uses when the provider is `anthropic`. | — |
+| `mar_geocode.py` | Resolves a DC street address to a MAR address point offline, against a MAR snapshot. | An address resolves to a building, never to a unit. |
+| `plain_labels.py` | Supplies plain-English labels for the housing and contact evidence and party roles a reviewer reads. | Pure text helpers with no Streamlit import. |
+| `registry_dedup.py` | Drops a BBL storefront row that duplicates a DSLBD row when the merged registry is built. | — |
+| `registry_search.py` | Searches the business registry by name for a reviewer's manual lookup. | — |
+| `registry_snapshot.py` | Fetches, validates, diffs, adopts and rolls back snapshots of the authoritative registry datasets. | — |
+| `residential_evidence.py` | Attaches reviewer-only housing evidence to a processed batch, and promotes a REVIEW storefront row when the rental registry confirms it. | Routing never moves a decision; promotion is a separate step. |
+| `residential_sources.py` | Lists the residential relationship files that `app.py` and `scripts/clean_batch.py` both load, and the cache key that tracks them. | — |
+| `salesforce_client.py` | Upserts decided complaints to Salesforce by external ID, or writes the requests for review. | A dry run makes no network call. |
+| `service.py` | Exposes the four service operations (intake, match, review decision, export) that the reviewer app and other callers use without touching storage. | — |
+| `store.py` | Persists intake batches, match results, reviewer decisions and their audit trail in SQLite. | The only code that touches the database file. |
+| `uploads.py` | Reads an uploaded complaints file into a DataFrame. | — |
 
 ### `scripts/`
 
@@ -103,6 +130,33 @@ Contains standalone CLI scripts for benchmark evaluation, registry ingestion, pe
 | `profile_disambiguate.py` | Captures, profiles, and ablates address disambiguation execution to identify performance bottlenecks across registry scans. | `.venv/bin/python -u scripts/profile_disambiguate.py` |
 | `rekey_entity_ids.py` | Migrates legacy positional entity IDs in evaluation datasets and tests to deterministic content-derived hashes. | One-shot migration: reference file must not be rebuilt before running `PYTHONPATH=. .venv/bin/python scripts/rekey_entity_ids.py --apply`. |
 | `score_clusters.py` | Scores cluster predictions against frozen Tier B labels, reporting pairwise precision, recall, and determinism metrics. | `PYTHONPATH=. .venv/bin/python scripts/score_clusters.py --clusters <path>` |
+| `ai_feedback_report.py` | Reports how reviewers respond to the AI suggestion, as a drift signal. | — |
+| `bbl_activity.py` | Classifies BBL activities for the storefront and housing lanes, shared by the builders. | Unknown activities stop the build; blank ones are quarantined from both lanes. |
+| `build_business_locations.py` | Gives every registry business a MAR address point and tax parcel, written to `data/reference/dc_business_locations.csv`. | Writes only with `--write`. |
+| `build_contact_reference.py` | Builds the registered-agent and point-of-contact side table keyed by `entity_id`. | — |
+| `build_otr_owner_reference.py` | Builds dated owner-of-record relationships from OTR's tax extract for the residential lane. | — |
+| `build_rentregistry_reference.py` | Builds owner, property-manager and registered-agent relationships from RentRegistry registrations, keyed to the same property ids as the BBL builder. | — |
+| `build_stress_cases_150.py` | Builds the 150-row stress set by perturbing registry names and addresses. | — |
+| `build_stress_set_report.py` | Runs the pipeline over the stress set and records, per row, which route produced its confidence. | Read-only against every protected path. |
+| `clean_batch.py` | Cleans a large complaint export unattended from the command line. | — |
+| `diagnose_ordinal_guard.py` | Measures what an exact-ordinal identity guard would cost on the current code. | — |
+| `diagnose_tenant_cases.py` | Reports whether tenant-shaped complaints parse and where they land in the storefront and residential lanes. | Redacts individual parties from its output. |
+| `export_labelled_pairs.py` | Exports reviewer decisions as labelled pairs, split into train and held-out files. | Use the held-out file for final evaluation only, never for tuning. |
+| `fetch_layer_snapshot.py` | Snapshots a DC GIS layer (MAR, OTR ITSPE, CONDORELATE or DSLBD) and adopts it if it validates. | — |
+| `fetch_rentregistry.py` | Downloads the RentRegistry export when it is newer than the adopted one. | Exits 1 when the new file fails validation. |
+| `fs_shadow.py` | Runs the Fellegi-Sunter scorer beside the rules and writes a comparison report. | Changes no shipped outcome. |
+| `import_review_state.py` | Imports the JSON reviewer decisions into the SQLite store once. | — |
+| `llm_review_shadow.py` | Runs the LLM shortlist picker in shadow over held rows and writes a report. | Changes no shipped outcome; `--dry-run` skips the model calls. |
+| `measure_impact.py` | Runs the reviewer pipeline over one complaints file twice and reports how the decisions differ between two git refs or two environment settings. | — |
+| `migrate_approved_mapping.py` | Re-points `approved_entity_group_mapping.csv` at a rebuilt registry. | — |
+| `pin_generic_tokens.py` | Pins which registry words count as generic, writing `data/reference/generic_tokens.json`. | Reports what a candidate registry would change unless told to adopt. |
+| `policy_category_map.py` | Prints which confidence-policy rule and ceilings each Tier A test category reaches. | — |
+| `probe_residential_coverage.py` | Probes how often the residential lane finds the building a tenant means. | A probe, not a scorer: it reads no label file and writes nothing. |
+| `produce_cluster_eval.py` | Produces the clustered-pipeline CSV that the frozen Tier B scorer consumes. | Truth columns identify rows and are never passed to the pipeline. |
+| `registry_snapshot.py` | Command-line front end to `src/registry_snapshot.py`: fetch, status, import, adopt and roll back registry snapshots. | — |
+| `rekey_to_licence_ids.py` | Migrates content-hash `B` ids to DC licence-number `BL` ids through a crosswalk. | One-shot migration. |
+| `repoint_merge_controls.py` | Re-applies the merge-control table to a rebuilt registry. | — |
+| `salesforce_sync.py` | Sends a batch's decided complaints to Salesforce, or writes the requests for review. | Dry run by default; a live run needs `--live` and the SF credentials in the environment. |
 
 ### `tests/`
 
@@ -130,6 +184,63 @@ Contains automated pytest unit and regression test suites protecting the entity 
 | `test_reviewer_aliases.py` | Gates reviewer-taught aliases on the hostile case first: a deliberately wrong alias must never reach AUTO, proven against an ablation of both address nets. | — |
 | `test_review.py` | Protects review queue bucketing, decision persistence, export generation, candidate ordering, and jargon-free explanations. | — |
 | `test_suggestions.py` | Protects display-only brand branch suggestion ranking, direction conflict formatting, evidence serialization, and registry shuffle invariance. | — |
+| `conftest.py` | Provides the session-scoped registry indexes that tests needing the real registry share. | — |
+| `test_ai_feedback_report.py` | Covers `scripts/ai_feedback_report.py`: reviewer verdicts on the AI joined to their decisions. | — |
+| `test_app_legibility.py` | Guards the reviewer app's colour contrast, type size and line measure against WCAG 2.2. | — |
+| `test_bbl_housing_split.py` | Checks that BBL activity governs both lanes even when subtype is absent or contradictory. | — |
+| `test_build_reference_from_bbl.py` | Covers `scripts/build_reference_from_bbl.py`: dedup against prior BBL rows and placeholder cities. | — |
+| `test_build_rentregistry_reference.py` | Covers the RentRegistry relationship adapter. | — |
+| `test_business_locations.py` | Covers `scripts/build_business_locations.py`: durable location keys per business. | — |
+| `test_clean_batch.py` | Covers the headless large-file CLI on small fixtures. | — |
+| `test_column_mapping.py` | Covers `column_mapping.py`: differently-named export columns reach the pipeline. | — |
+| `test_commit_msg_hook.py` | Covers the commit-msg hook: protected edits need an `Owner-Decision` trailer. | — |
+| `test_confidence_ceilings_adversarial.py` | Checks the confidence ceilings against addresses written from the policy and found in no label set. | — |
+| `test_confidence_policy.py` | Checks that ceilings bound every output and that the rule table names every reason code and tier the pipeline produces. | — |
+| `test_config_claims.py` | Binds the document frequencies quoted in `src/config.py` comments to the registry they describe. | — |
+| `test_data_flow_claims.py` | Binds the data-flow claims made to IT reviewers to the files they describe. | — |
+| `test_decision.py` | Checks that each decision stage is pure and that stage order matches the rule table. | — |
+| `test_diagnose_tenant_cases.py` | Covers `scripts/diagnose_tenant_cases.py`, chiefly its redaction of individual parties. | — |
+| `test_eval_row.py` | Covers `scripts/eval_row.py`: the per-row diff and the scoreboard line it writes. | — |
+| `test_expired_lane.py` | Checks that the expired-licence lane is reviewer-triggered, capped and never displaces pass one. | — |
+| `test_fs_scorer.py` | Covers `src/fs_scorer.py` against pairs drawn from a known model. | — |
+| `test_generic_pin.py` | Checks that a pinned generic-token list keeps a registry refresh from flipping a word silently. | — |
+| `test_held_merges_ui.py` | Covers the batch review page's handling of held merges: list, approve, reject, and the next run's behaviour. | — |
+| `test_id_carryforward.py` | Covers `src/id_carryforward.py`: registry ids survive a refreshed source file. | — |
+| `test_intake.py` | Covers `src/intake.py`: messy uploads become the complaints table. | — |
+| `test_labels.py` | Checks that reviewer actions become labelled pairs with a fixed held-out split. | — |
+| `test_llm_review.py` | Covers the shadow shortlist picker with its HTTP seam replaced. | No network. |
+| `test_llm_review_claude.py` | Covers the Claude provider of the shadow picker against a mock HTTP transport. | No network. |
+| `test_llm_review_shadow.py` | Covers the pure parts of `scripts/llm_review_shadow.py`: routing copy and measurement functions. | — |
+| `test_mar_geocode.py` | Covers offline MAR geocoding, the generic layer snapshot, OTR owners and condo buildings. | No test touches the network or `data/raw`. |
+| `test_measure_impact.py` | Covers `scripts/measure_impact.py`: the diff and report logic, plus one end-to-end run. | — |
+| `test_multiple_business_names.py` | Sets precision gates for detecting several businesses in one respondent field. | — |
+| `test_produce_cluster_eval.py` | Covers `scripts/produce_cluster_eval.py`. | — |
+| `test_registry_dedup.py` | Covers `src/registry_dedup.py`: a BBL copy of a DSLBD row is dropped and the DSLBD row survives. | — |
+| `test_registry_search.py` | Covers the reviewer's manual registry search without Streamlit. | — |
+| `test_registry_snapshot.py` | Covers registry snapshot retrieval, validation, diff, adoption and rollback against a fake ArcGIS session. | No network. |
+| `test_rentregistry_snapshot.py` | Covers the RentRegistry fetcher: download only a new export and hold back one that lost columns or rows. | No network. |
+| `test_residential_evidence.py` | Covers the housing evidence step apart from any UI: routing, promotion and their combination. | — |
+| `test_residential_sources.py` | Covers the shared multi-source residential loader and its cache invalidation. | — |
+| `test_run_versioning.py` | Checks that the run, pipeline and reference version columns move when the thing they version moves and only then. | — |
+| `test_salesforce_client.py` | Covers the Salesforce client against a mocked HTTP seam only. | — |
+| `test_store_service.py` | Covers the SQLite store and the intake, match, decide, export service. | — |
+| `test_stress_set_report.py` | Binds the stress report script's replicated pre-nets to the pipeline's. | — |
+| `test_unified_search.py` | Covers the opt-in unified search over invented registry, housing and office-list fixtures. | — |
+
+### `ui/`
+
+Holds the reviewer app's presentation layer. An agent comes here to change how a mode, a control or a piece of evidence looks; queue and matching logic stay in `src/`.
+
+| File | Purpose | Gotcha |
+|------|---------|--------|
+| `ui/__init__.py` | Marks the reviewer app's presentation layer: styles, shared components and the three modes. | — |
+| `ui/bulk_clean.py` | Implements the mode that cleans a large file unattended and queues only the rows a person must decide. | — |
+| `ui/components.py` | Holds render helpers shared by the three modes, each drawing one piece of evidence or one control. | Every value interpolated into HTML goes through `_safe()`. |
+| `ui/data.py` | Provides paths, cached loaders and the cached pipeline run for the reviewer app. | — |
+| `ui/decision_controls.py` | Draws the decision panel for one queued row in the batch review mode. | — |
+| `ui/review_batch.py` | Implements the mode that uploads complaints, works the queue and exports a cleaned file. | — |
+| `ui/single_lookup.py` | Implements the mode that looks up one business. | — |
+| `ui/styles.py` | Defines the reviewer app's stylesheet and confidence colours. | `tests/test_app_legibility.py` parses `CUSTOM_CSS` and `CONFIDENCE_STYLE`. |
 
 ### `docs/tasks/`
 
@@ -216,21 +327,10 @@ Contains local, gitignored artifacts including raw government data downloads, re
 | `data/raw/DC_Certified_Business_Enterprise_-_DSLBD.csv` | Stores raw Certified Business Enterprise export records from DSLBD used to build local business reference entries. | External raw download; regenerable and excluded from version control. |
 | `data/raw/DC_Corporate_Registration_Registry.csv` | Stores raw corporate registration export records used as fallback reference data for businesses lacking basic business licenses. | External raw download; regenerable and excluded from version control. |
 | `data/cache/foursquare_cache.json` | Caches raw venue search results returned by the Foursquare Places API to avoid redundant outbound network requests. | Regenerable runtime cache; safe to delete when testing live API behavior. |
-| `data/cache/registry_embeddings_fingerprint.json` | Records row counts, SHA-256 corpus hash, and model metadata to validate the cached registry embeddings matrix. | Regenerable cache metadata; deleting or modifying triggers an embedding re-computation. |
-| `data/cache/registry_embeddings_ids.json` | Stores the ordered list of registry entity identifiers corresponding to rows in the cached embedding matrix. | Regenerable cache; parallel to embedding matrix rows and invalidated if the corpus changes. |
-| `data/cache/registry_embeddings.npy` | Stores the precomputed unit-normalized float32 embedding vector matrix for the normalized registry business names. | Regenerable cache; automatically rebuilt if the model or source registry changes. |
 | `output/api_log.csv` | Logs Foursquare API requests, recording timestamps, query inputs, cache hits, call status, and resolved entity identifiers. | Append-only diagnostic log; regenerable during pipeline API runs. |
-| `output/baseline_all.csv` | Stores baseline clustering predictions where all complaints are merged into a single cluster for Tier B benchmark scoring. | Generated evaluation baseline output; safe to overwrite or delete. |
-| `output/baseline_none.csv` | Stores baseline clustering predictions where each complaint row remains its own isolated cluster for Tier B benchmark scoring. | Generated evaluation baseline output; safe to overwrite or delete. |
-| `output/baseline_oracle.csv` | Stores oracle baseline clustering predictions matching perfect ground-truth labels to test the Tier B scoring harness. | Generated evaluation baseline output; safe to overwrite or delete. |
-| `output/baseline_stem.csv` | Stores baseline clustering predictions generated by exact brand stem matching without corporate suffixes or store numbers. | Generated evaluation baseline output; safe to overwrite or delete. |
-| `output/run1.csv` | Stores cluster predictions from an initial pipeline run for checking determinism against subsequent runs. | Temporary evaluation artifact; compared against run2 for byte-identical determinism checks. |
-| `output/run2.csv` | Stores cluster predictions from a duplicate pipeline run for checking determinism against prior runs. | Temporary evaluation artifact; compared against run1 for byte-identical determinism checks. |
-| `output/sample_cleaned.csv` | Stores standardized entity suggestions, confidence flags, reviewer leads, and alternate candidates for sample complaint inputs. | Generated pipeline output; safe to overwrite or delete. |
-| `output/stem_clusters.json` | Stores interim stem-based cluster groupings generated during baseline clustering evaluation. | Generated artifact; safe to overwrite or delete. |
-| `output/task_b_clusters.csv` | Stores brand and location sub-cluster assignments generated by the clustering pass over complaint evaluation rows. | Generated evaluation output; safe to overwrite or delete. |
-| `output/task_b_eval.csv` | Stores intermediate clustering output generated during evaluation scoring passes. | Generated evaluation output; safe to overwrite or delete. |
-| `output/task_b_resolved_clusters.csv` | Stores cluster predictions and resolved entity identifiers generated by running resolution over location sub-clusters. | Generated pipeline output; safe to overwrite or delete. |
+| `data/cache/llm_review_cache.json` | Caches the outside model's replies to the shadow shortlist picker so a repeat run makes no new call. | Regenerable runtime cache. |
+| `output/llm_review_log.csv` | Logs each call the shadow shortlist picker makes. | Append-only diagnostic log. |
+| `output/oag.sqlite` | Holds the SQLite store of batches, matches, reviewer decisions and audit trail. | Local reviewer state; the reviewer app writes it. |
 
 ### `.claude/`
 
@@ -240,8 +340,9 @@ Contains Claude subagent prompt definitions and agent configurations. Agents com
 |------|---------|--------|
 | `skills/verify-diagnosis/SKILL.md` | Pre-flight gate an agent runs before asserting or building on a claim about *why* a row lands where it does. Classifies each claim MEASURED / INHERITED / INFERRED, lists the eight recorded genesis patterns with their cheap checks, and gives the rules for reading nulls, zeros and green evals. | Fires on causal claims, not on ordinary code reading. Its evidence base is `docs/DIAGNOSIS_FAILURE_CATALOGUE.md`; the two files are meant to be read together. |
 | `agents/cluster-auditor.md` | Defines a read-only subagent prompt to audit clustering outputs for wrong business merges before appending scoreboard rows. | Read-only auditor; reports findings without modifying files and must never propose editing evaluation label files. |
-| `scheduled_tasks.lock` | Records the session ID and process holding the scheduled-task lock for one working copy. | Machine-local runtime state, not source; gitignored, and nothing in the repo should read or edit it. |
 | `settings.local.json` | Holds per-machine Claude Code settings for this working copy. | Gitignored; changes here affect only the local checkout. |
+| `run_reviewer.py` | Launches the reviewer app with the checkout's environment loaded, for the preview tooling. | — |
+| `launch.json` | Declares the dev-server configurations the preview tooling can start. | — |
 
 ### `docs/` (top level)
 
