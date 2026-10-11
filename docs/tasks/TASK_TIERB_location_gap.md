@@ -25,7 +25,7 @@ The commit between 6b3f7d6 and f17d574 is adjacent, so no further bisect was nee
 
 Per-row comparison of the Tier B outputs at 6b3f7d6 and f17d574, joined to `true_location_entity_id`:
 
-- 1461 rows correct before, 1322 after: 141 rows go right to wrong, 2 go wrong to right (net 139 of 1594 is 8.7 points; 82.25% is 1311/1594 on the scorer's judged set).
+- 1461 rows correct before, 1322 after: 141 rows go right to wrong, 2 go wrong to right (net 139 rows; 139/1594 is 8.7 points, matching the 8.72-point drop; these counts run over all 1605 label rows, while the scorer judges 1594).
 - Brand clusters did not move for any of the 141, so the loss is entirely in `entity_id`, not in clustering.
 - 137 of the 141 carry a label id that no longer exists in the September registry. Of the 1503 non-blank labels, 100% resolve in the July registry and 90.6% in the September one. 110 of the 137 now resolve to a different entity; 27 resolve to blank.
 - The four others: 3 have a label id still in the registry but a blank result, 1 has a label id absent from both files (a synthetic row). I did not diagnose these four.
@@ -42,7 +42,7 @@ Scoring consequence: the scorer compares `entity_id` to the label string exactly
 
 ## 4. Was a label re-point or registry change the cause?
 
-A registry change, not code and not a label edit. Labels were unchanged at the drop. The later label work (987d3d7 on 2026-09-24 and 4321d16 on 2026-10-07) re-pointed 13 and 5 rows and is part of why HEAD reads 84.15% rather than 82.25% (the 987d3d7 row 111 and row 131 figures are 84.13% and 84.00%). It did not recover the other roughly 120 rows.
+A registry change, not code and not a label edit. Labels were unchanged at the drop. The later label work (987d3d7 on 2026-09-24 and 4321d16 on 2026-10-07) re-pointed 13 and 5 rows and is part of why HEAD reads 84.15% rather than 82.25% (the 987d3d7 row 111 and row 131 figures are 84.13% and 84.00%). It did not recover the rest (not itemised here).
 
 Limit of the evidence: f17d574 also edited `src/config.py`. I did not ablate that edit. The 137/141 label-id absence accounts for the bulk of the loss without it, so I treat the config change as not load-bearing here, but that is INFERRED.
 
