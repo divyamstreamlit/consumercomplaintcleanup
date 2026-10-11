@@ -123,3 +123,25 @@ def test_the_cache_is_invalidated_when_the_registry_file_changes(tmp_path):
     assert after["entity_id"] == "BLTEST-QUZZLE"
     assert after == search_expired("quzzle harbor tea room", "9 quzzle place nw",
                                    load_expired_reference(str(path), no_lapsed))
+
+
+def test_the_expired_lane_does_not_load_the_approved_mapping():
+    """The mapping's ids live in the active registry, so the expired lane skips it.
+
+    Loading it against the expired table skipped six healthy entries and
+    emitted an ApprovedMappingLoadWarning on every cold build.
+    """
+    import warnings
+
+    from src import expired_lane
+    from src.entity_group_mapping import ApprovedMappingLoadWarning
+
+    expired_lane._PREPARED.clear()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        registry, indexes = expired_lane._prepared_expired(
+            expired_lane.EXPIRED_REFERENCE_PATH, expired_lane.LAPSED_DSLBD_PATH)
+    if registry is None:
+        pytest.skip("expired registry not built")
+    assert not [w for w in caught if issubclass(w.category, ApprovedMappingLoadWarning)]
+    assert indexes["approved_mapping"] == {}

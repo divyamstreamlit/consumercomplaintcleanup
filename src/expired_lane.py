@@ -31,7 +31,6 @@ from typing import Optional
 
 import pandas as pd
 
-from src.entity_group_mapping import DEFAULT_MAPPING_PATH
 from src.pipeline import build_reference_indexes, process_complaints
 
 #: Pass-one outcomes that entitle a reviewer to ask for this lane.
@@ -96,17 +95,17 @@ def _file_identity(path: str):
 
 def _prepared_expired(path: str, lapsed_path: str):
     """Return (registry, indexes) for the files at `path`, reusing the last build
-    while none of the three inputs (expired, lapsed, approved mapping) has changed.
+    while neither input (expired, lapsed) has changed. The approved mapping is not
+    loaded: its ids live in the active registry, so it cannot apply here.
     """
-    key = (_file_identity(path), _file_identity(lapsed_path),
-           _file_identity(DEFAULT_MAPPING_PATH))
+    key = (_file_identity(path), _file_identity(lapsed_path))
     with _PREPARED_LOCK:
         if _PREPARED.get("key") == key:
             return _PREPARED["registry"], _PREPARED["indexes"]
     registry = load_expired_reference(path, lapsed_path)
     if registry is None or registry.empty:
         return None, None
-    indexes = build_reference_indexes(registry, DEFAULT_MAPPING_PATH)
+    indexes = build_reference_indexes(registry, None)
     with _PREPARED_LOCK:
         _PREPARED.clear()
         _PREPARED.update(key=key, registry=registry, indexes=indexes)

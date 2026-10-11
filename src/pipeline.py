@@ -120,12 +120,13 @@ def reference_version(reference_df: pd.DataFrame) -> str:
 
 
 def build_reference_indexes(reference_df: pd.DataFrame,
-                            mapping_path: str = DEFAULT_MAPPING_PATH) -> dict:
+                            mapping_path: Optional[str] = DEFAULT_MAPPING_PATH) -> dict:
     """Build every once-per-run index `process_complaints` would build for `reference_df`.
 
     Returns the keyword arguments that function accepts, so a caller that runs
     many lookups against one unchanged registry (src/expired_lane.py) builds
-    them once and passes them to each call. Each builder is a pure function of
+    them once and passes them to each call. `mapping_path=None` skips the
+    approved mapping and returns an empty one. Each builder is a pure function of
     its inputs, so the output matches a run that builds its own indexes.
     """
     reference_by_id = {row.entity_id: row for row in reference_df.itertuples(index=False)}
@@ -143,7 +144,8 @@ def build_reference_indexes(reference_df: pd.DataFrame,
         "phrase_index": build_phrase_index(name_index),
         "overlap_index": build_overlap_index(reference_df, doc_freq, registry_tokens),
         "exact_token_entity_index": build_exact_token_entity_index(registry_tokens),
-        "approved_mapping": load_approved_mapping(mapping_path, reference_df),
+        "approved_mapping": ({} if mapping_path is None
+                             else load_approved_mapping(mapping_path, reference_df)),
     }
 
 
