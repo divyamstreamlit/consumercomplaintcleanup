@@ -11,7 +11,7 @@ I re-ran the clusterer at `6b3f7d6` (July registry), at `f17d574` (September reg
 | Category | Rows | Meaning |
 |---|---|---|
 | rekeyed | 83 | A current `dc_businesses.csv` row has the same normalised name, ZIP and address (STE/SUITE/UNIT/APT removed). The earlier note counted 81; the join here finds 2 more. |
-| no_successor | 54 | No current row matches. The earlier note counted 60 by taking all vanished ids, including 4 whose labels were already wrong or blank before the refresh and 2 more that do not regress. |
+| no_successor | 54 | No current row matches. The earlier note counted 60 over all 141 vanished ids. Four of those ids did not regress (the row was not correct at `6b3f7d6`), and the join here moves 2 into rekeyed. |
 | undiagnosed | 3 | The label id survives but the September output is blank. Two (R00021, R00826) were re-pointed later at HEAD. R00570 is correct again at HEAD. |
 
 The proposed ids are `BL` licence ids from the current registry, so the later re-key (D6) is already accounted for.
