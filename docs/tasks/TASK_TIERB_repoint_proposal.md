@@ -24,10 +24,12 @@ I scored a scratch copy of the labels in the session scratchpad (not in the repo
 
 The CSV column `suggested_action` follows AGENTS.md ("When a refresh disarms a guardrail row"). No row is relabelled to green.
 
-- 8 rows were already re-pointed at HEAD (987d3d7, 4321d16); no action.
+- 6 rows were already re-pointed at HEAD (987d3d7, 4321d16); no action.
 - 28 rows: HEAD's pipeline returns some other entity. The owner decides whether it is the same business; if so, re-point after an ablation, otherwise retire.
 - 18 rows: HEAD returns a blank and the business has no successor. Retire.
-- 2 rows: the business is in the expired registry. Retire.
+- 2 rows: the business is in the expired registry. Retire. (These two are not among the 6 above.)
+
+The four buckets sum to 54, matching the no-successor total in the table.
 
 These are INFERRED suggestions, not checked by ablation. Each re-point or retirement needs its ablation first, and a retirement also lowers the suite target in `eval/targets.json` in the same commit.
 
