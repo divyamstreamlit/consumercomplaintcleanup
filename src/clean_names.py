@@ -164,10 +164,6 @@ def normalize_name(raw: str) -> str:
     # both spellings collapse to the same plain-ASCII form before scoring.
     text = "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
     text = text.replace(".", "")  # fuse abbreviations like "C.V.S." -> "CVS"
-    # Fold apostrophes (straight, curly, modifier-letter) out, not into a space:
-    # the registry stores GREGORYS COFFEE, so a typed "Gregory's" has to reach
-    # that token. Applied on both sides of every join because both call this.
-    text = re.sub("['\u2019\u02bc]", "", text)
     text = _NUMBER_WORD_RE.sub(lambda m: _NUMBER_WORDS[m.group(1)], text)
     text = _DIGIT_SEPARATOR_RE.sub(" ", text)
     # A slash between non-digit tokens ("CVS/PHARMACY") is a run-together

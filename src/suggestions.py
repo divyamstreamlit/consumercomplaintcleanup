@@ -192,6 +192,24 @@ def _reason_text(
     return "; ".join(parts)
 
 
+def _fuse_unfiled_apostrophes(name: str, doc_freq: dict) -> str:
+    """Fuse a possessive's apostrophe when the registry files it fused.
+
+    The registry stores GREGORYS COFFEE; a typed "Gregory's Coffee" keeps
+    GREGORY'S, which neither equals GREGORYS nor, once the possessive is
+    stripped, GREGORY. The token is fused only when the registry has no token
+    spelled with the apostrophe and does have the fused one, so TRADER JOE'S
+    and SHAW'S keep their registry-side possessive handling.
+    """
+    fused = []
+    for token in normalize_name(name).split():
+        bare = token.replace("'", "").replace("\u2019", "")
+        if bare != token and token not in doc_freq and bare in doc_freq:
+            token = bare
+        fused.append(token)
+    return " ".join(fused)
+
+
 def suggest_for_row(
     lookup_name: str,
     entered_address: str,
@@ -229,6 +247,7 @@ def suggest_for_row(
     if not entered_alternatives:
         return []
 
+    lookup_name = _fuse_unfiled_apostrophes(lookup_name, doc_freq)
     input_tokens = _significant_tokens(lookup_name)
     if not input_tokens:
         return []

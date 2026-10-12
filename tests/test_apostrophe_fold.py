@@ -1,7 +1,7 @@
-"""Apostrophes fold out of names on both sides of the registry join.
+"""A typed possessive reaches a registry name filed without its apostrophe.
 
 Step 4 (Gregory's Coffee demo): the registry holds GREGORYS COFFEE, and
-normalize_name kept the apostrophe in a typed "Gregory's", so the typed name
+suggestion retrieval kept the apostrophe in a typed "Gregory's", so the typed name
 never equalled the registry token. At an address with no registry match the
 typed spellings returned different suggestions: three GREGORYS COFFEE rows for
 "Gregorys Coffee", three Gregory-person rows for "Gregory's Coffee".
@@ -12,20 +12,20 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from src.clean_names import normalize_name
+from src.suggestions import _fuse_unfiled_apostrophes
 from src.pipeline import build_reference_indexes, process_complaints
 
 EXPIRED = Path("data/reference/dc_businesses_expired.csv")
 
 
-@pytest.mark.parametrize("raw", ["Gregory's Coffee", "GREGORY’S COFFEE", "Gregoryʼs Coffee", "Gregorys Coffee"])
-def test_apostrophe_spellings_normalize_to_the_registry_form(raw):
-    assert normalize_name(raw) == "GREGORYS COFFEE"
-
-
-def test_apostrophe_is_folded_not_split():
-    # Dropping it, not replacing it with a space, is what reaches the registry token.
-    assert normalize_name("O'Brien's Pub") == "OBRIENS PUB"
+def test_fuse_only_when_the_registry_files_the_fused_token():
+    doc_freq = {"GREGORYS": 4, "COFFEE": 9, "JOE'S": 5, "JOES": 1}
+    assert _fuse_unfiled_apostrophes("Gregory's Coffee", doc_freq) == "GREGORYS COFFEE"
+    assert _fuse_unfiled_apostrophes("Gregory\u2019s Coffee", doc_freq) == "GREGORYS COFFEE"
+    # The registry files JOE'S with its apostrophe, so it keeps it.
+    assert _fuse_unfiled_apostrophes("Trader Joe's", doc_freq) == "TRADER JOE'S"
+    # Neither spelling is filed: leave the token alone.
+    assert _fuse_unfiled_apostrophes("Rita's", doc_freq) == "RITA'S"
 
 
 def test_apostrophe_and_plain_spellings_give_the_same_suggestions_at_an_unmatched_address():
