@@ -51,15 +51,20 @@ def _complaint_text(store: Store, batch_id, row_key) -> tuple[str, str]:
     return str(payload.get("entered_business_name") or ""), str(payload.get("entered_address") or "")
 
 
-def labelled_pairs(store: Store) -> pd.DataFrame:
+def latest_events(store: Store) -> dict[tuple[str, str], dict]:
+    """Each complaint's most recent decision-bearing audit event, keyed on
+    (dataset, row key). An event whose `after` is None cleared the decision."""
     latest: dict[tuple[str, str], dict] = {}
     for event in store.audit():
         if event["event"] == AI_FEEDBACK_EVENT:
             continue  # a verdict on the AI is not a decision about the complaint
         latest[(event["dataset"], event["row_key"])] = event
+    return latest
 
+
+def labelled_pairs(store: Store) -> pd.DataFrame:
     rows = []
-    for (dataset, row_key), event in sorted(latest.items()):
+    for (dataset, row_key), event in sorted(latest_events(store).items()):
         if event["after"] is None:
             continue
         decision = json.loads(event["after"])

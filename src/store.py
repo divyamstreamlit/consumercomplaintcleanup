@@ -31,6 +31,7 @@ import sqlite3
 from dataclasses import asdict, fields
 from datetime import datetime, timezone
 from typing import Iterable, Optional
+from urllib.request import pathname2url
 
 from src.review import Decision
 
@@ -170,9 +171,15 @@ def _as_json(value) -> Optional[str]:
 
 
 class Store:
-    def __init__(self, path: str):
+    def __init__(self, path: str, read_only: bool = False):
+        """With read_only the file is opened mode=ro: it must exist, is never
+        created, migrated or switched to WAL, and a store older than this
+        schema raises StoreCorruptError instead of being upgraded. Reports use
+        it so they cannot alter real data."""
         self.path = path
         existed = os.path.exists(path)
+        if read_only and not existed:
+            raise StoreCorruptError(f"{path} does not exist; a read-only open never creates a store")
         if existed and os.path.getsize(path) == 0:
             raise StoreCorruptError(f"{path} is empty; refusing to treat it as a new store")
         directory = os.path.dirname(path)
@@ -181,8 +188,15 @@ class Store:
         try:
             # One connection serves every Streamlit rerun thread; WAL and
             # per-call transactions keep the writes serialised.
-            self.conn = sqlite3.connect(path, check_same_thread=False)
+            if read_only:
+                uri = f"file:{pathname2url(os.path.abspath(path))}?mode=ro"
+                self.conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
+            else:
+                self.conn = sqlite3.connect(path, check_same_thread=False)
             self.conn.row_factory = sqlite3.Row
+            if read_only:
+                self._verify(migrate=False)
+                return
             if existed:
                 self._verify()
             self.conn.execute("PRAGMA journal_mode=WAL")
@@ -194,7 +208,7 @@ class Store:
         except sqlite3.DatabaseError as error:
             raise StoreCorruptError(f"{path} is not a readable store: {error}") from error
 
-    def _verify(self) -> None:
+    def _verify(self, migrate: bool = True) -> None:
         status = self.conn.execute("PRAGMA integrity_check").fetchone()[0]
         if status != "ok":
             raise StoreCorruptError(f"{self.path} failed its integrity check: {status}")
@@ -204,6 +218,9 @@ class Store:
         version = row[0] if row else None
         if version is None or not version.isdigit() or int(version) > int(SCHEMA_VERSION):
             raise StoreCorruptError(f"{self.path} has schema {version}, expected {SCHEMA_VERSION}")
+        if version != SCHEMA_VERSION and not migrate:
+            raise StoreCorruptError(
+                f"{self.path} has schema {version}, expected {SCHEMA_VERSION}; open it once read-write to migrate")
         while version != SCHEMA_VERSION:
             version = str(int(version) + 1)
             with self.conn:
