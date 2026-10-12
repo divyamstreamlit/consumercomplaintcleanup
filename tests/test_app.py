@@ -4,6 +4,7 @@ normalize_name() without importing it, invisible until a reviewer actually
 used this control since no test exercised it."""
 
 from io import BytesIO
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -710,6 +711,36 @@ def test_an_unscorable_party_does_not_put_a_traceback_on_the_page(residential_ap
     if address is None:
         pytest.skip("no unscorable party in the current residential snapshot")
 
+    at = _resolve(residential_app, _RESIDENTIAL_TEST_NAME, address)
+    assert not at.exception, (
+        f"resolving {_RESIDENTIAL_TEST_NAME!r} at {address!r} raised on the page: "
+        + str([str(e) for e in at.exception])
+    )
+    texts = [m.value for m in at.markdown]
+    assert any("Residential property records" in t for t in texts)
+
+
+def test_residential_picker_appttest_on_real_reference_files(residential_app):
+    """Live AppTest picker check against both real reference files.
+
+    The picker tests above monkeypatch `ui.data.residential_index`. This one
+    leaves the index alone: app.py builds it from the gitignored
+    `dc_residential_relationships.csv.gz` and `dc_rentregistry_relationships.csv.gz`
+    snapshots, resolves a real high-lead address, and checks the picker renders
+    the parties the index returned. Skips when either file is absent, since a
+    fresh clone legitimately lacks both.
+    """
+    required = (
+        "data/reference/dc_residential_relationships.csv.gz",
+        "data/reference/dc_rentregistry_relationships.csv.gz",
+    )
+    root = Path(__file__).resolve().parents[1]
+    missing = [path for path in required if not (root / path).exists()]
+    if missing:
+        pytest.skip(f"real reference files absent (gitignored): {missing}")
+
+    address = _high_lead_address()
+    assert address, "the real residential index has no addresses to resolve"
     at = _resolve(residential_app, _RESIDENTIAL_TEST_NAME, address)
     assert not at.exception, (
         f"resolving {_RESIDENTIAL_TEST_NAME!r} at {address!r} raised on the page: "
