@@ -374,3 +374,23 @@ same softened comparison to the RESOLVE-6 prior.
 > distinct causes (unit-noise key corruption, stored-range key mismatch,
 > genuine absence — two flavors). No `src/` change. Tier A 201/201, unaffected
 > by construction (0 residential rows). pytest 625 passed.
+
+## 9. Update 2026-10-11: T015 closed by a decision stage
+
+Re-measured on the current registry: T015 still reproduced (`MEDIUM`, entity
+`BL921126000001`, registered name containing "landlord"; the id differs from
+§2.1 because the registry has refreshed). The two open findings from §7, the
+unreachable guard and the address-assisted path that never consults
+`names_residential_rental`, share one cause, and one stage closes both.
+`rental_vocabulary_only` (R14a, `src/decision.py`) withdraws a resolved entity
+to `NO_MATCH` when the entered name is a residential-rental name and the only
+non-filler words it shares with the matched registered name are rental words.
+A shared brand word or an exact name identity keeps the match. The doc_freq
+distinctiveness gap in `disambiguate_by_address` is unchanged; the stage
+absorbs its output instead.
+
+Measured after the change: the 21 tenant-shaped Q1 rows are 21/21 `NO_MATCH`
+(was 20/21), and the 3 storefront controls stay `HIGH`. No label corpus under
+`data/synthetic/` or `data/eval/` holds a rental-worded name outside
+`tenant_cases_v1.csv`, so Tier A and Tier B cannot move; the orchestrator's
+gate confirms that. Tests: `tests/test_rental_vocabulary_only.py` (5).

@@ -32,11 +32,13 @@ from src.clean_addresses import (
     standardize_address,
 )
 from src.clean_names import (
+    name_tokens,
     names_multiple_businesses,
     names_non_business_content,
     names_residential_rental,
     normalize_name,
 )
+from src.config import RESIDENTIAL_RENTAL_WORDS
 from src.confidence_policy import apply_ceilings
 from src.disambiguate import (
     _is_exact_name_identity,
@@ -436,6 +438,36 @@ def non_business_name(d: Decision, ev: Evidence) -> Decision:
     )
 
 
+def rental_vocabulary_only(d: Decision, ev: Evidence) -> Decision:
+    """R14a. A residential-rental complaint cannot match a registry row on
+    rental vocabulary alone. The registry excludes housing licences, so a
+    word like "landlord" is rare in it only by construction. When it is the
+    one thing the entered name shares with the matched registered name, the
+    match is a coincidence of vocabulary, and a same-street address cannot
+    redeem it. A shared brand word or an exact name identity does.
+
+    The resolution phase never reaches ``junk_floor``'s residential test for
+    such a row, because address-assisted disambiguation had already assigned
+    an entity (TENANT-1, T015).
+    """
+    if d.entity_id is None or not ev.residential_rental or ev.exact_name_identity:
+        return d
+    registered = ev.ctx.reference_by_id[d.entity_id].registered_name
+    shared = set(name_tokens(ev.row.entered_business_name)) & set(name_tokens(registered))
+    shared -= _NON_BRAND_TOKENS
+    if not shared or not shared <= RESIDENTIAL_RENTAL_WORDS:
+        return d
+    return d.apply(
+        "rental_vocabulary_only",
+        suggested_entity_id=None,
+        entity_id=None,
+        suggested_name=ev.entered_name,
+        suggested_address=ev.entered_address,
+        resolution_note="rental_vocabulary_only",
+        confidence="NO_MATCH",
+    )
+
+
 def junk_floor(d: Decision, ev: Evidence) -> Decision:
     """R1 (floor). A REVIEW that survived every path can still be a
     coincidental tie on generic vocabulary ("the best" grazing unrelated
@@ -502,6 +534,7 @@ STAGES: tuple[Callable[[Decision, Evidence], Decision], ...] = (
     out_of_district,
     colocated_lead,
     non_business_name,
+    rental_vocabulary_only,
     junk_floor,
     multiple_businesses,
 )

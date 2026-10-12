@@ -208,6 +208,11 @@ RULES: tuple[Rule, ...] = (
     Rule("R14", "non_business_name", _t("NO_MATCH"),
          "The name field is contact details, a URL or keyboard mash, and nothing corroborates it.",
          "decision.py non_business_name"),
+    Rule("R14a", "rental_vocabulary_only", _t("NO_MATCH"),
+         "A residential-rental name matched a registry row only on rental words "
+         "(\"landlord\", \"apartments\"); the registry excludes housing, so the match "
+         "is a coincidence of vocabulary.",
+         "decision.py rental_vocabulary_only"),
     Rule("R15", "multiple_businesses_named", _t("REVIEW"),
          "One respondent field names several matchable businesses.",
          "decision.py multiple_businesses"),
