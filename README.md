@@ -218,6 +218,18 @@ reviewer app, and the Salesforce sync and `export_labelled_pairs` can find it.
 Running the same file again reuses the batch rather than adding it twice.
 Without the flag the store is never opened.
 
+### Drift report and spot-check queue
+
+`scripts/drift_report.py` reads the store read-only and prints the override
+rate for each registry snapshot: the share of reviewed complaints where the
+reviewer's entity differs from the one the pipeline proposed, with the same
+figure for rows the pipeline auto-accepted. `--spot-check-out FILE.csv` also
+writes the day's random sample of undecided auto-accepted rows (`--sample N`,
+default 25; `--day YYYY-MM-DD`, default today UTC). The sample is fixed for a
+given day. Reviewing a queued row removes it from later queues and counts it in
+the override rate. Export the reviewer decisions as labelled pairs with
+`scripts/export_labelled_pairs.py --out-dir DIR`.
+
 ### Unified search (opt-in trial)
 
 Off by default. Setting `OAG_UNIFIED_SEARCH=1` makes `process_complaints` add
