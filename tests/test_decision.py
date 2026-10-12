@@ -21,6 +21,7 @@ STAGE_CODES = {
     dec.out_of_district: ("out_of_district",),
     dec.colocated_lead: (),
     dec.non_business_name: ("non_business_name",),
+    dec.rental_vocabulary_only: ("rental_vocabulary_only",),
     dec.junk_floor: (),
     dec.multiple_businesses: ("multiple_businesses_named",),
 }
