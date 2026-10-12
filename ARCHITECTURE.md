@@ -299,7 +299,7 @@ That registry scores **182/200** on Tier A, and it was **not adopted**. The 18
 failures were measured, not assumed:
 
 - **Six rows** fail because four approved-mapping IDs vanished, and the
-  mapping loader disables the whole table when any ID is missing. Dropping the
+  mapping loader skips each entry whose ID is missing. Dropping the
   four entries restores all six. The same six failed the same way on
   September 16.
 - **Eight rows** expect `MAKETTO, LLC.` at 1351 H ST NE and now get
