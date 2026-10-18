@@ -2066,3 +2066,52 @@ def test_address_consistency_check_still_accepts_one_street_spelled_two_ways(
         )
         == "ok"
     )
+
+
+def test_typo_fallback_ignores_entered_tokens_the_registry_already_knows():
+    """INTELLIGENCE~TELLIGEN (ratio 80) is two different words, not a typo.
+
+    The fallback counts a fuzzy token pair as brand evidence only when the
+    entered token is absent from the registry (doc frequency 0), as every
+    Tier A typo is. Ablation: drop the `unknown_input` filter and the first
+    assertion flips to True.
+    """
+    doc_freq = {"INTELLIGENCE": 3, "TELLIGEN": 1}
+    assert _distinctive_overlap({"INTELLIGENCE"}, {"TELLIGEN"}, doc_freq) == (False, False)
+    # A misspelling the registry has never seen still earns the fallback.
+    doc_freq = {"STARBUCKS": 5}
+    assert _distinctive_overlap({"STARBUX"}, {"STARBUCKS"}, doc_freq) == (True, False)
+
+
+def test_typo_fallback_accepts_apostrophe_variants_of_a_known_word():
+    """SCHMIDT'S against SCHMIDTS is one word typed two ways, even when known."""
+    doc_freq = {"SCHMIDT'S": 2, "SCHMIDTS": 2}
+    assert _distinctive_overlap({"SCHMIDT'S"}, {"SCHMIDTS"}, doc_freq) == (True, False)
+
+
+from src.disambiguate import has_lone_word_overlap  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    "entered,registered,doc_freq,expected",
+    [
+        # One rare shared word, a distinctive remainder on each side.
+        ("US Department of the Treasury", "TREASURY HISTORICAL ASSOCIATION",
+         {"TREASURY": 1, "HISTORICAL": 7, "DEPARTMENT": 4}, True),
+        # A chain brand (frequency 2+) is the ordinary correct HIGH.
+        ("Walgreens Express Clinic", "WALGREENS BOOTS",
+         {"WALGREENS": 12, "EXPRESS": 6, "CLINIC": 5, "BOOTS": 3}, False),
+        # Nothing left over on the registry side.
+        ("Aequitas Capital Opportunities Fund", "AEQUITAS",
+         {"AEQUITAS": 1, "CAPITAL": 500, "OPPORTUNITIES": 400, "FUND": 300}, False),
+        # Two shared words are not a lone word.
+        ("Historical Treasury Society", "TREASURY HISTORICAL ASSOCIATION",
+         {"TREASURY": 1, "HISTORICAL": 1, "SOCIETY": 800}, False),
+    ],
+)
+def test_lone_word_overlap_requires_one_rare_word_and_a_remainder_on_each_side(
+    entered, registered, doc_freq, expected
+):
+    """Ablation: return True from has_lone_word_overlap and the False rows fail;
+    drop the `doc_freq > 1` clause and the Walgreens row fails."""
+    assert has_lone_word_overlap(entered, registered, doc_freq) is expected

@@ -662,7 +662,11 @@ def process_complaints_clustered(
         for pos, (_, s_row) in enumerate(sample_res_df.iterrows()):
             key = sample_row_to_key[pos]
             rep_entity = rep_res_map[key].get("entity_id")
-            if s_row.get("entity_id") != rep_entity:
+            sample_entity = s_row.get("entity_id")
+            # Unresolved rows carry NaN under pandas 3 string dtype, and
+            # nan != nan, so compare missing values as equal.
+            both_missing = pd.isna(sample_entity) and pd.isna(rep_entity)
+            if not both_missing and sample_entity != rep_entity:
                 disagreements.add(key)
 
     # Step 5: Assign results to all rows

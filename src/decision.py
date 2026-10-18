@@ -45,6 +45,7 @@ from src.disambiguate import (
     address_consistency_check,
     find_colocated_businesses,
     find_stronger_assignment_challenger,
+    has_lone_word_overlap,
     references_known_brand,
 )
 
@@ -186,6 +187,13 @@ class Evidence:
             self.ctx.suffix_index,
         )
 
+    def lone_word_overlap(self, entity_id) -> bool:
+        return has_lone_word_overlap(
+            self.row.entered_business_name,
+            self.ctx.reference_by_id[entity_id].registered_name,
+            self.ctx.doc_freq,
+        )
+
     def challenger(self, entity_id):
         c = self.ctx
         return find_stronger_assignment_challenger(
@@ -293,6 +301,21 @@ def address_consistency(d: Decision, ev: Evidence) -> Decision:
             resolution_note=d.resolution_note or verdict,
         )
     return dataclasses.replace(d, suggested_address=registry_address)
+
+
+def lone_word_overlap(d: Decision, ev: Evidence) -> Decision:
+    """R8a. Cap HIGH at MEDIUM when one rare shared word is the only name link.
+
+    Resolution grants HIGH for any distinctive-word overlap plus a matching
+    house number. When that word occurs in a single registry name and both
+    names carry other distinctive words, the number identifies a building and
+    the name may belong to a neighbour. A reviewer confirms the tenant."""
+    if d.entity_id is None or d.confidence != "HIGH":
+        return d
+    if not ev.lone_word_overlap(d.entity_id):
+        return d
+    return d.apply("lone_word_overlap", confidence="MEDIUM",
+                   resolution_note=d.resolution_note or "lone_word_overlap")
 
 
 def chain_location(d: Decision, ev: Evidence) -> Decision:
@@ -527,6 +550,7 @@ def multiple_businesses(d: Decision, ev: Evidence) -> Decision:
 
 STAGES: tuple[Callable[[Decision, Evidence], Decision], ...] = (
     address_consistency,
+    lone_word_overlap,
     stronger_challenger,
     chain_location,
     ceilings,

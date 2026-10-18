@@ -1310,8 +1310,12 @@ def test_c122_demotes_wrong_cross_ordinal_assignment_for_exact_challenger(regist
     result = process_complaints(complaints, reference_df, **registry_indexes).iloc[0]
     assert pd.isna(result["entity_id"]) or result["entity_id"] is None
     assert result["confidence"] == "REVIEW"
-    assert result["suggested_entity_id"] == "BL400313900791"
-    assert result["resolution_notes"] == "stronger_exact_challenger"
+    # Inverted: the typo fallback no longer admits the landlord, because the
+    # entered token 25TH is already a registry word (25TH~5TH is a different
+    # word, not a typo), so the stronger-challenger demotion has nothing to
+    # demote. The row stays REVIEW and Trader Joe's stays the first suggestion.
+    assert result["suggested_entity_id"] is None
+    assert result["resolution_notes"] == ""
     assert result["sugg_1_entity_id"] == "BL930817000011"
 
 
@@ -2367,3 +2371,30 @@ def test_clustered_placeholder_shares_the_blank_address_sub_cluster(maketto_refe
     result = process_complaints_clustered(complaints, maketto_reference_df)
     assert result.iloc[0]["sub_cluster"] == result.iloc[1]["sub_cluster"]
     assert result.iloc[0]["confidence"] == result.iloc[1]["confidence"]
+
+
+
+def test_unresolved_duplicates_do_not_flag_subcluster_disagreement():
+    """Two identical unresolved rows agree: both resolve to no entity.
+
+    Unresolved rows hold NaN entity ids, and NaN != NaN is true, so a plain
+    inequality flagged every such sub-cluster. Ablation: restore
+    `s_row.get("entity_id") != rep_entity` in process_complaints_clustered and
+    the notes read subcluster_disagreement.
+    """
+    reference_df = pd.read_csv("data/reference/dc_businesses.csv")
+    # The resolved Tatte pair makes the spot-check batch hold strings and
+    # missing values together, which pandas 3 stores as str dtype with NaN;
+    # a batch of only unresolved rows keeps None and never trips the bug.
+    rows = [("TATTE1", "Tatte Vaker", "Wisconsin Avenue"),
+            ("TATTE2", "Tatte Vaker", "Wisconsin Avenue")]
+    rows += [(f"NOMATCH{i}", "Zzqx Nonexistent Holdings", "999 Nowhere Pkwy")
+             for i in (1, 2, 3)]
+    complaints = pd.DataFrame(
+        [{"complaint_id": c, "entered_business_name": n, "entered_address": a}
+         for c, n, a in rows]
+    )
+    result = process_complaints_clustered(complaints, reference_df)
+    unresolved = result[result["complaint_id"].str.startswith("NOMATCH")]
+    assert unresolved["entity_id"].isna().all()
+    assert not (result["resolution_notes"] == "subcluster_disagreement").any()

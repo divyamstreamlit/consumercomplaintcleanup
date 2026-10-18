@@ -313,6 +313,45 @@ def _has_unaccounted_known_distinctive_token(
     return False
 
 
+def _explained_by(token: str, others: set) -> bool:
+    """True if some token in `others` accounts for `token`.
+
+    Accounts for means the same word after apostrophe folding, a prefix
+    abbreviation (DEPT for DEPARTMENT), or a fuzzy ratio of 80 or more.
+    """
+    folded = _apostrophe_folded(token)
+    for other in others:
+        o = _apostrophe_folded(other)
+        if folded == o:
+            return True
+        if min(len(folded), len(o)) >= 3 and (folded.startswith(o) or o.startswith(folded)):
+            return True
+        if fuzz.ratio(folded, o) >= 80:
+            return True
+    return False
+
+
+def has_lone_word_overlap(entered_name: str, registered_name: str, doc_freq: dict) -> bool:
+    """True when one rare shared word is the only link between two longer names.
+
+    "US Department of the Treasury" against "Historical Treasury Association"
+    share TREASURY and nothing else; each name carries a distinctive word the
+    other lacks. A matched house number then identifies the building, not the
+    business, so the caller caps HIGH at MEDIUM. The word must occur in at
+    most one registry name: a chain brand (frequency 2 or more) with a
+    registry remainder is the ordinary shape of a correct HIGH.
+    """
+    entered = {t for t in _significant_tokens(entered_name) if not is_generic_token(t, doc_freq)}
+    registered = {t for t in _significant_tokens(registered_name) if not is_generic_token(t, doc_freq)}
+    folded_registered = {_apostrophe_folded(t) for t in registered}
+    shared = {t for t in entered if _apostrophe_folded(t) in folded_registered}
+    if len(shared) != 1 or doc_freq.get(next(iter(shared)), 0) > 1:
+        return False
+    entered_left = {t for t in entered if not _explained_by(t, registered)}
+    registered_left = {t for t in registered if not _explained_by(t, entered)}
+    return bool(entered_left) and bool(registered_left)
+
+
 def _distinctive_overlap(
     input_tokens: set,
     ref_tokens: set,
@@ -405,9 +444,17 @@ def _distinctive_overlap(
                          else {t for t in input_tokens if not is_generic_token(t, doc_freq)})
     distinctive_ref = (ref_pre.distinctive if ref_pre is not None
                        else {t for t in ref_tokens if not is_generic_token(t, doc_freq)})
+    # A typo is a spelling the registry has never seen. An entered token that
+    # is already a registry word (INTELLIGENCE, DEMOCRATIC) is a different
+    # word, not a misspelling of its fuzzy neighbour. Apostrophe variants
+    # (SCHMIDT'S, SCHMIDTS) are the same word typed two ways.
+    unknown_input = {t for t in distinctive_input if doc_freq.get(t, 0) == 0}
+    folded_ref = {_apostrophe_folded(t) for t in distinctive_ref}
+    if any(_apostrophe_folded(a) in folded_ref for a in distinctive_input):
+        return True, False
     if any(
         fuzz.ratio(a, b) >= _TOKEN_TYPO_THRESHOLD
-        for a in distinctive_input
+        for a in unknown_input
         for b in distinctive_ref
     ):
         return True, False

@@ -154,6 +154,12 @@ NOTE_EXPLANATIONS = {
         "Right street, different building number. Usually a typo or an "
         "approximate address, occasionally a different branch."
     ),
+    "lone_word_overlap": (
+        "The building number matches, but the only thing the two names share "
+        "is one uncommon word, and each name has other distinctive words the "
+        "other lacks. The match may be a neighbouring business, so confirm "
+        "the tenant before accepting it."
+    ),
     "out_of_district": (
         "The address is in another jurisdiction — a Virginia or Maryland "
         "city or ZIP code, not DC. The DC registry only records businesses "

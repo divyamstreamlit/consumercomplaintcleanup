@@ -183,6 +183,11 @@ RULES: tuple[Rule, ...] = (
     Rule("R8", "suite_conflict", _t("MEDIUM"),
          "Right building, different suite.",
          "decision.py address_consistency"),
+    Rule("R8a", "lone_word_overlap", _t("MEDIUM"),
+         "One rare word shared with the registry name is the only name link, "
+         "and both names carry other distinctive words, so a matching house "
+         "number cannot make the row HIGH.",
+         "decision.py lone_word_overlap"),
     Rule("R9", "stronger_exact_challenger", _t("REVIEW"),
          "Another registry entity is independently better supported.",
          "decision.py stronger_challenger"),

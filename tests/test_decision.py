@@ -14,6 +14,7 @@ STAGE_CODES = {
         "street_name_mismatch", "suffix_conflict", "registry_address_unverifiable",
         "house_number_mismatch", "suite_conflict",
     ),
+    dec.lone_word_overlap: ("lone_word_overlap",),
     dec.stronger_challenger: ("stronger_exact_challenger",),
     dec.chain_location: ("chain_branch_by_zip", "chain_without_location"),
     dec.ceilings: ("no_house_number", "intersection_address"),
@@ -40,6 +41,7 @@ class StubEvidence:
             names_no_street=False, out_of_district=False, colocated_lead="",
             non_business_name=False, residential_rental=False, street_without_number=False,
             exact_name_identity=False, references_known_brand=False, multiple_businesses=False,
+            lone_word=False,
         )
         defaults.update(facts)
         for k, v in defaults.items():
@@ -53,6 +55,9 @@ class StubEvidence:
 
     def challenger(self, entity_id):
         return self._challenger
+
+    def lone_word_overlap(self, entity_id):
+        return self.lone_word
 
 
 def resolved(confidence="HIGH", note=""):
@@ -211,3 +216,19 @@ def test_street_only_entry_keeps_its_unit():
 def test_registry_unit_wins_over_entered_unit():
     got = _unit_evidence("1629 K St NW Suite 400", registry_line="1629 K St NW Suite 300").registry_address("E1")
     assert "300" in got and "400" not in got
+
+
+def test_lone_word_overlap_caps_high_at_medium():
+    """R8a: a HIGH built on one rare shared word becomes MEDIUM, entity kept.
+
+    Ablation: delete `lone_word_overlap` from STAGES and the tier stays HIGH.
+    """
+    d = decide(resolved(), StubEvidence(lone_word=True))
+    assert (d.entity_id, d.confidence, d.resolution_note) == ("E1", "MEDIUM", "lone_word_overlap")
+    assert "lone_word_overlap" in d.fired
+
+
+def test_lone_word_overlap_leaves_medium_and_unresolved_rows_alone():
+    ev = StubEvidence(lone_word=True)
+    assert dec.lone_word_overlap(resolved("MEDIUM"), ev).fired == ()
+    assert dec.lone_word_overlap(unresolved(), ev).fired == ()
