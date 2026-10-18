@@ -197,6 +197,15 @@ RULES: tuple[Rule, ...] = (
     Rule("R9b", "chain_without_location", _t("REVIEW"),
          "A chain name with no street, and no ZIP that picks a single branch.",
          "decision.py chain_location"),
+    Rule("R9c", "partial_name_no_address", _t("REVIEW"),
+         "Owner-approved extension of C1: no address and a partial name (the "
+         "registry name holds an unexplained distinctive word, or only a fuzzy "
+         "token pair links the names) is withheld as a suggestion.",
+         "decision.py partial_name_no_address"),
+    Rule("R9d", "partial_name_wrong_number", _t("REVIEW"),
+         "Right street, different house number, and the registry name holds an "
+         "unexplained distinctive word: withheld as a suggestion.",
+         "decision.py partial_name_wrong_number"),
     Rule("R10", "no_house_number", _t("MEDIUM"),
          "Ceiling C1 (D10): no house number, so the row cannot be HIGH.",
          "decision.py ceilings"),

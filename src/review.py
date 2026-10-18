@@ -160,6 +160,16 @@ NOTE_EXPLANATIONS = {
         "other lacks. The match may be a neighbouring business, so confirm "
         "the tenant before accepting it."
     ),
+    "partial_name_no_address": (
+        "The complaint gives no street address, and the name matches only "
+        "part of the registered business name. Without an address nothing "
+        "else supports the match, so it is held as a suggestion for review."
+    ),
+    "partial_name_wrong_number": (
+        "The street agrees but the building number does not, and the "
+        "registered name contains words the complaint never mentions. "
+        "The match is held as a suggestion for review."
+    ),
     "out_of_district": (
         "The address is in another jurisdiction — a Virginia or Maryland "
         "city or ZIP code, not DC. The DC registry only records businesses "

@@ -2115,3 +2115,49 @@ def test_lone_word_overlap_requires_one_rare_word_and_a_remainder_on_each_side(
     """Ablation: return True from has_lone_word_overlap and the False rows fail;
     drop the `doc_freq > 1` clause and the Walgreens row fails."""
     assert has_lone_word_overlap(entered, registered, doc_freq) is expected
+
+
+from src.disambiguate import partial_name_evidence  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    "entered,registered,expected",
+    [
+        ("White House", "WHITE HOUSE FELLOWS FOUNDATION", (True, False)),
+        ("Tesla, Inc.", "TESLA, INC.", (False, False)),
+        # Text before dba is ignored, so the trading name explains the match.
+        ("Acme Bakery", "SMITH HOLDINGS DBA ACME BAKERY", (False, False)),
+        # A prefix abbreviation and a facility word are explained.
+        ("Dept Labor", "DEPARTMENT LABOR BLDG", (False, False)),
+        # Only a fuzzy pair links the names.
+        ("Biden", "BEN CRUMP ENTERPRISES", (True, True)),
+    ],
+)
+def test_partial_name_evidence(entered, registered, expected):
+    """Ablation: return (False, False) always and the leftover rows fail."""
+    doc_freq = {"WHITE": 3, "HOUSE": 4, "FELLOWS": 1, "FOUNDATION": 3, "TESLA": 1,
+                "ACME": 1, "BAKERY": 2, "SMITH": 5, "HOLDINGS": 5, "LABOR": 2,
+                "DEPARTMENT": 4, "BIDEN": 0, "BEN": 1, "CRUMP": 1, "ENTERPRISES": 3}
+    assert partial_name_evidence(entered, registered, doc_freq) == expected
+
+
+from types import SimpleNamespace  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    "entered,registered,doc_freq,vetoed",
+    [
+        # Two-letter brand: the registered name leads the entered one in full.
+        ("WP Company LLC dba Washington Post", "WP COMPANY LLC",
+         {"COMPANY": 40, "LLC": 900, "WASHINGTON": 300, "POST": 20}, False),
+        # A registered name made only of generic words earns no escape.
+        ("Smoke Shop LLC Georgetown Branch", "SMOKE SHOP LLC",
+         {"SMOKE": 30, "SHOP": 400, "LLC": 900, "GEORGETOWN": 50, "BRANCH": 20}, True),
+        # Unrelated names stay vetoed.
+        ("Washington Post", "WP COMPANY LLC", {"COMPANY": 40, "LLC": 900, "WASHINGTON": 300, "POST": 20}, True),
+    ],
+)
+def test_veto_escape_when_registered_name_leads_the_entered_name(entered, registered, doc_freq, vetoed):
+    """Ablation: delete the escape block and the WP row is vetoed."""
+    row = SimpleNamespace(registered_name=registered)
+    assert lacks_distinctive_name_evidence(entered, row, doc_freq) is vetoed

@@ -17,6 +17,8 @@ STAGE_CODES = {
     dec.lone_word_overlap: ("lone_word_overlap",),
     dec.stronger_challenger: ("stronger_exact_challenger",),
     dec.chain_location: ("chain_branch_by_zip", "chain_without_location"),
+    dec.partial_name_no_address: ("partial_name_no_address",),
+    dec.partial_name_wrong_number: ("partial_name_wrong_number",),
     dec.ceilings: ("no_house_number", "intersection_address"),
     dec.no_street: ("address_names_no_street",),
     dec.out_of_district: ("out_of_district",),
@@ -41,7 +43,7 @@ class StubEvidence:
             names_no_street=False, out_of_district=False, colocated_lead="",
             non_business_name=False, residential_rental=False, street_without_number=False,
             exact_name_identity=False, references_known_brand=False, multiple_businesses=False,
-            lone_word=False,
+            lone_word=False, partial=(False, False), exact_identity=False,
         )
         defaults.update(facts)
         for k, v in defaults.items():
@@ -58,6 +60,15 @@ class StubEvidence:
 
     def lone_word_overlap(self, entity_id):
         return self.lone_word
+
+    def partial_name(self, entity_id):
+        return self.partial
+
+    def chain_branches(self, entity_id):
+        return {}
+
+    def exact_identity_with(self, entity_id):
+        return self.exact_identity
 
 
 def resolved(confidence="HIGH", note=""):
@@ -232,3 +243,49 @@ def test_lone_word_overlap_leaves_medium_and_unresolved_rows_alone():
     ev = StubEvidence(lone_word=True)
     assert dec.lone_word_overlap(resolved("MEDIUM"), ev).fired == ()
     assert dec.lone_word_overlap(unresolved(), ev).fired == ()
+
+
+NO_ADDRESS = ""
+
+
+def test_partial_name_without_address_is_withheld_not_medium():
+    """R9c: blank address plus a registry leftover withholds the entity.
+
+    Ablation: delete `partial_name_no_address` from STAGES and the row stays MEDIUM.
+    """
+    d = dec.partial_name_no_address(resolved("MEDIUM"), StubEvidence(NO_ADDRESS, partial=(True, False)))
+    assert (d.entity_id, d.suggested_entity_id, d.confidence) == (None, "E1", "REVIEW")
+    assert d.resolution_note == "partial_name_no_address"
+
+
+def test_typo_only_evidence_without_address_is_withheld():
+    d = dec.partial_name_no_address(resolved("MEDIUM"), StubEvidence(NO_ADDRESS, partial=(False, True)))
+    assert d.confidence == "REVIEW"
+
+
+def test_partial_name_rule_spares_exact_identity_and_addressed_rows():
+    exact = StubEvidence(NO_ADDRESS, partial=(True, True), exact_identity=True)
+    assert dec.partial_name_no_address(resolved("MEDIUM"), exact).fired == ()
+    addressed = StubEvidence("1600 Pennsylvania Ave NW", partial=(True, True))
+    assert dec.partial_name_no_address(resolved("MEDIUM"), addressed).fired == ()
+    assert dec.partial_name_no_address(resolved("MEDIUM"), StubEvidence(NO_ADDRESS)).fired == ()
+
+
+def test_wrong_number_with_registry_leftover_is_withheld():
+    """R9d. Ablation: delete the stage and the MEDIUM stands."""
+    ev = StubEvidence(partial=(True, False))
+    d = dec.partial_name_wrong_number(resolved("MEDIUM", "house_number_mismatch"), ev)
+    assert (d.entity_id, d.suggested_entity_id, d.confidence) == (None, "E1", "REVIEW")
+    clean = dec.partial_name_wrong_number(
+        resolved("MEDIUM", "house_number_mismatch"), StubEvidence(partial=(False, False)))
+    assert clean.fired == ()
+    other = dec.partial_name_wrong_number(resolved("MEDIUM", "no_house_number"), ev)
+    assert other.fired == ()
+
+
+def test_decide_runs_both_partial_name_stages():
+    """Ablation: remove either stage from STAGES and the matching row stays MEDIUM."""
+    no_addr = decide(resolved("MEDIUM"), StubEvidence(NO_ADDRESS, partial=(True, False), references_known_brand=True))
+    assert no_addr.confidence == "REVIEW" and no_addr.suggested_entity_id == "E1"
+    wrong_num = decide(resolved("HIGH"), StubEvidence(verdict="house_number_mismatch", partial=(True, False), references_known_brand=True))
+    assert wrong_num.confidence == "REVIEW" and wrong_num.resolution_note == "partial_name_wrong_number"

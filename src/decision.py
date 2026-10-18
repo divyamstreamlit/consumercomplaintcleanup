@@ -46,6 +46,7 @@ from src.disambiguate import (
     find_colocated_businesses,
     find_stronger_assignment_challenger,
     has_lone_word_overlap,
+    partial_name_evidence,
     references_known_brand,
 )
 
@@ -192,6 +193,19 @@ class Evidence:
             self.row.entered_business_name,
             self.ctx.reference_by_id[entity_id].registered_name,
             self.ctx.doc_freq,
+        )
+
+    def partial_name(self, entity_id) -> tuple[bool, bool]:
+        return partial_name_evidence(
+            self.row.entered_business_name,
+            self.ctx.reference_by_id[entity_id].registered_name,
+            self.ctx.doc_freq,
+        )
+
+    def exact_identity_with(self, entity_id) -> bool:
+        return _is_exact_name_identity(
+            self.row.entered_business_name,
+            self.ctx.reference_by_id[entity_id].registered_name,
         )
 
     def challenger(self, entity_id):
@@ -353,6 +367,36 @@ def chain_location(d: Decision, ev: Evidence) -> Decision:
         confidence="REVIEW",
         resolution_note="chain_without_location",
     )
+
+
+def partial_name_no_address(d: Decision, ev: Evidence) -> Decision:
+    """R9c (owner-approved 2026-10-18, extends C1/D10). A partial name with no
+    address never reaches MEDIUM. When the complaint gives no street, only the
+    name can identify the business, so a match whose registry name holds an
+    unexplained distinctive word, or rests on a fuzzy token pair alone, is
+    withheld as a suggestion. An exact name identity is exempt."""
+    if d.entity_id is None or d.confidence not in ("HIGH", "MEDIUM"):
+        return d
+    if not names_no_location(ev.row.entered_address) or ev.exact_identity_with(d.entity_id):
+        return d
+    leftover, typo_only = ev.partial_name(d.entity_id)
+    if not (leftover or typo_only):
+        return d
+    return _withhold(d, ev, "partial_name_no_address", "partial_name_no_address")
+
+
+def partial_name_wrong_number(d: Decision, ev: Evidence) -> Decision:
+    """R9d. A MEDIUM that survived only because the house number differs is
+    withheld when the registry name holds an unexplained distinctive word: the
+    street is the only agreement, and nothing else says this is the business."""
+    if d.entity_id is None or d.confidence != "MEDIUM" or d.resolution_note != "house_number_mismatch":
+        return d
+    if ev.exact_identity_with(d.entity_id):
+        return d
+    leftover, _ = ev.partial_name(d.entity_id)
+    if not leftover:
+        return d
+    return _withhold(d, ev, "partial_name_wrong_number", "partial_name_wrong_number")
 
 
 def stronger_challenger(d: Decision, ev: Evidence) -> Decision:
@@ -553,6 +597,8 @@ STAGES: tuple[Callable[[Decision, Evidence], Decision], ...] = (
     lone_word_overlap,
     stronger_challenger,
     chain_location,
+    partial_name_no_address,
+    partial_name_wrong_number,
     ceilings,
     no_street,
     out_of_district,

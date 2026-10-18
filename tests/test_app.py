@@ -1103,12 +1103,17 @@ def test_expired_result_never_carries_over_to_the_next_lookup():
 
     _single_lookup(at, "Gregory's Coffee", "443 7th st nw")
     next(b for b in at.button if b.label == "Search expired licences").click().run()
-    assert any("expired licence, capped" in m.value for m in at.markdown), (
+    # The expired lane once resolved this entry to the wrong business (Gregg's
+    # Barber Shop, MEDIUM). The partial-name rules now withhold that match, so
+    # the precondition reads the suggested GREGORYS COFFEE rows instead of the
+    # "expired licence, capped" line.
+    assert any("GREGORYS COFFEE" in m.value for m in at.markdown), (
         "precondition: the expired search returned a result for the first entry"
     )
 
     _single_lookup(at, "Zzqx Widgetry", "12 Nowhere Pl NE")
-    shown = [m.value for m in at.markdown if "expired licence" in m.value]
+    shown = [m.value for m in at.markdown
+             if "expired licence" in m.value or "GREGORYS COFFEE" in m.value]
     assert shown == [], shown
 
 

@@ -328,7 +328,16 @@ def _explained_by(token: str, others: set) -> bool:
             return True
         if fuzz.ratio(folded, o) >= 80:
             return True
+        short, long_ = sorted((folded, o), key=len)
+        if len(short) >= 3 and short[0] == long_[0] and _is_subsequence(short, long_):
+            return True
     return False
+
+
+def _is_subsequence(short: str, long_: str) -> bool:
+    """True if `short` is `long_` with letters removed (DEPT within DEPARTMENT)."""
+    remaining = iter(long_)
+    return all(ch in remaining for ch in short)
 
 
 def has_lone_word_overlap(entered_name: str, registered_name: str, doc_freq: dict) -> bool:
@@ -350,6 +359,43 @@ def has_lone_word_overlap(entered_name: str, registered_name: str, doc_freq: dic
     entered_left = {t for t in entered if not _explained_by(t, registered)}
     registered_left = {t for t in registered if not _explained_by(t, entered)}
     return bool(entered_left) and bool(registered_left)
+
+
+_FACILITY_TOKENS = frozenset({"BLDG", "BUILDING", "BLD", "DEPT", "OFFICE", "SUITE", "STE"})
+_ALIAS_MARKERS = (" DBA ", " T/A ", " D/B/A ", " TA ")
+
+
+def _after_alias_marker(registered_name: str) -> str:
+    """The trading name after a dba/t/a marker, else the whole name."""
+    upper = f" {registered_name.upper()} "
+    for marker in _ALIAS_MARKERS:
+        if marker in upper:
+            return upper.split(marker, 1)[1].strip()
+    return registered_name
+
+
+def partial_name_evidence(entered_name: str, registered_name: str, doc_freq: dict) -> tuple[bool, bool]:
+    """Return (registry_leftover, typo_only) for a resolved name match.
+
+    registry_leftover: the registry name holds a distinctive word that the
+    entered name does not explain (digits, facility words and anything before
+    a dba marker are ignored; prefixes, apostrophe variants and ratio >= 80
+    count as explained). typo_only: the only link between the names is a fuzzy
+    token pair, with no shared word.
+    """
+    entered_tokens = _significant_tokens(entered_name)
+    registered_tokens = _significant_tokens(_after_alias_marker(registered_name))
+    distinctive_registered = {
+        t for t in registered_tokens
+        if not is_generic_token(t, doc_freq)
+        and t not in _FACILITY_TOKENS
+        and not any(ch.isdigit() for ch in t)
+    }
+    distinctive_entered = {t for t in entered_tokens if not is_generic_token(t, doc_freq)}
+    leftover = any(not _explained_by(t, entered_tokens) for t in distinctive_registered)
+    shared = {t for t in distinctive_entered
+              if _apostrophe_folded(t) in {_apostrophe_folded(r) for r in distinctive_registered}}
+    return leftover, not shared
 
 
 def _distinctive_overlap(
@@ -1143,6 +1189,19 @@ def lacks_distinctive_name_evidence(name: str, reference_row, doc_freq: dict) ->
     earlier, by classify_match's TIE_SCORE_GAP guard.
     """
     if _is_exact_name_identity(name, reference_row.registered_name):
+        return False
+    # The whole registered name, led by a brand word, opens the entered name:
+    # "WP Company LLC dba Washington Post" starts with the registry's WP
+    # COMPANY LLC. _significant_tokens drops a two-letter brand like WP, so
+    # the overlap test below cannot see it. A registered name that is only
+    # generic words ("Smoke Shop LLC") does not earn this escape.
+    registered = reference_row.registered_name
+    registered_words = [t for t in normalize_name(registered).split() if t not in _NAME_STOPWORDS]
+    if (
+        len(registered_words) >= 2
+        and any(not is_generic_token(t, doc_freq) for t in registered_words)
+        and _name_leads_candidate(registered, name)
+    ):
         return False
     input_tokens = _significant_tokens(name)
     ref_tokens = _significant_tokens(reference_row.registered_name)

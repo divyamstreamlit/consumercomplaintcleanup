@@ -145,17 +145,22 @@ def test_hostile_same_street_target_resolves_medium_into_verify(
     `house_number_mismatch`, which src/pipeline.py demotes HIGH -> MEDIUM by
     design rather than vetoing, on the grounds that the building corroborates
     the name. With a reviewer-invented name it corroborates nothing, so the
-    row is resolved to a wrong entity_id and reaches the export as a "verify"
-    row. That is inherited behaviour, not something this feature introduced --
-    the curated table has always had it. This test exists so a change to
-    either treatment is noticed here rather than discovered in an export.
+    row used to resolve to a wrong entity_id and reach the export as a
+    "verify" row. R9d (partial_name_wrong_number) now withholds it. This test
+    exists so a change to either treatment is noticed here rather than
+    discovered in an export.
     """
     aliases.install_reviewer_aliases({"ABH PARTNERS LLC": [HOSTILE_NAME]})
     row = resolve(HOSTILE_NAME, HOSTILE_ADDRESS, registry_df, registry_indexes)
 
-    assert row["entity_id"] == "Df828e4336b1e"
-    assert row["confidence"] == "MEDIUM"
-    assert classify_row(row) == BUCKET_VERIFY
+    # Inverted: partial_name_wrong_number (R9d) now withholds this match.
+    # The invented name leaves the registry name ABH PARTNERS LLC with an
+    # unexplained distinctive word, so the row stays REVIEW with the entity
+    # as a suggestion instead of reaching the export as a wrong "verify" row.
+    assert row["entity_id"] is None
+    assert row["suggested_entity_id"] == "Df828e4336b1e"
+    assert row["confidence"] == "REVIEW"
+    assert classify_row(row) != BUCKET_VERIFY
 
 
 # --------------------------------------------------------------------------
