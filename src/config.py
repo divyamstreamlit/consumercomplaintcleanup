@@ -218,9 +218,27 @@ DC_NEIGHBORHOOD_WORDS = {
 # REFRESH DRIFT 2026-10-06, superseded figures left readable. The live DSLBD
 # list (19,036 rows) moves STREET 193 -> 191, HOME 138 -> 139, WORKS 37 -> 36
 # and, in the neighborhood block, WASHINGTON 301 -> 300. No entry changes side.
+# Financial-services vocabulary: a declared category, like the rental words
+# below, and not a tuned threshold (owner approved 2026-10-18, REAL_DATA_FIX_SCOPE
+# group 7, option B). The registry holds storefront licences, so these words are
+# rare in it, and the CFPB complaint names (credit bureaus, lenders, collectors)
+# used them as "known brand" evidence: 686 of 1,004 names reached REVIEW on a
+# word like CREDIT or BANK alone. A word on this list names an industry, never
+# a business. MEASURED on 2026-10-18: Tier A 200/200 with 0 rows moved; CFPB
+# REVIEW rows with no suggestion fell and NO_MATCH rose (scoreboard row 151).
+# Left out on purpose, because storefront brands use them: CARD, CASH, MONEY, TITLE.
+FINANCIAL_SERVICES_WORDS = frozenset({
+    "CREDIT", "CREDITORS", "MORTGAGE", "MORTGAGES", "BANK", "BANKING", "FINANCE",
+    "FINANCIAL", "COLLECTION", "COLLECTIONS", "PORTFOLIO", "BUREAU", "LOAN",
+    "LOANS", "LENDING", "LENDER", "LENDERS", "ASSET", "ASSETS", "DEBT", "FUNDING",
+    "ACQUISITION", "ACQUISITIONS", "RESOLUTION", "RECOVERY", "SERVICING",
+    "SETTLEMENT", "SETTLEMENTS", "REPORTING", "RECEIVABLES", "BROKERAGE",
+    "PAYDAY",
+})
+
 COMMON_NONBRAND_WORDS = {
     "STREET", "AVENUE", "PLACE", "WORK", "WORKS", "HOME", "HOUSE",
-}
+} | FINANCIAL_SERVICES_WORDS
 
 # Residential-rental-premises vocabulary: the pipeline's side of the registry's
 # scope boundary.

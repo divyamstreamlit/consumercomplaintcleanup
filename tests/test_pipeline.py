@@ -2398,3 +2398,19 @@ def test_unresolved_duplicates_do_not_flag_subcluster_disagreement():
     unresolved = result[result["complaint_id"].str.startswith("NOMATCH")]
     assert unresolved["entity_id"].isna().all()
     assert not (result["resolution_notes"] == "subcluster_disagreement").any()
+
+
+@pytest.mark.parametrize("name", ["Midland Credit Management, Inc.", "Ocwen Mortgage Servicing"])
+def test_financial_services_vocabulary_alone_is_not_brand_evidence(name):
+    """CREDIT and MORTGAGE are rare in a storefront registry but name an
+    industry. With a blank address and no other brand word, the row is
+    NO_MATCH, not a REVIEW row with nothing to review.
+
+    Ablation: empty FINANCIAL_SERVICES_WORDS and both rows return to REVIEW.
+    """
+    reference_df = pd.read_csv("data/reference/dc_businesses.csv")
+    frame = pd.DataFrame([{"complaint_id": "FIN1", "entered_business_name": name,
+                           "entered_address": ""}])
+    result = process_complaints(frame, reference_df).iloc[0]
+    assert result["confidence"] == "NO_MATCH"
+    assert pd.isna(result["entity_id"]) or result["entity_id"] is None
