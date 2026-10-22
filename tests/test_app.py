@@ -266,7 +266,10 @@ def test_verify_bucket_row_has_no_suggestion_section(batch_app):
     batch_app.run()
     assert not batch_app.exception, [str(e) for e in batch_app.exception]
 
-    entered = [m.value for m in batch_app.markdown if "CVS Pharmacy" in m.value]
+    # The complaint's name is drawn with st.html (the h2 and the decision
+    # pane's card), so the row is found there as well as in Markdown.
+    shown = [m.value for m in batch_app.markdown] + [h.proto.body for h in batch_app.get("html")]
+    entered = [text for text in shown if "CVS Pharmacy" in text]
     assert entered, "must actually be viewing the CVS Pharmacy (BUCKET_VERIFY) row"
 
     sugg_rows = [m.value for m in batch_app.markdown if 'class="sugg-row"' in m.value]

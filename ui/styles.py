@@ -325,7 +325,8 @@ div[data-testid="stAlertContainer"] {
 
 /* Streamlit sets inline code at 0.75em, which is 10.5px inside a caption;
    no text on the page goes below 14px. */
-[data-testid="stMarkdownContainer"] code {
+[data-testid="stMarkdownContainer"] code,
+div[data-testid="stCaptionContainer"] code {
     font-size: 0.875rem;
 }
 
@@ -722,7 +723,16 @@ div[data-testid="stAlertContainer"]:has([data-testid="stAlertContentError"]) {
     gap: 1rem;
 }
 
-@media (min-width: 768px) {
+/* The page body is a size container, so the two panes respond to the room
+   they actually have: an open sidebar takes 320px the viewport width does
+   not show. */
+[data-testid="stMainBlockContainer"] {
+    container-type: inline-size;
+}
+
+/* Side by side while the evidence keeps at least 400px beside the 320px
+   rail and the 24px gap. */
+@container (min-width: 744px) {
     [data-testid="stColumn"]:has(.decision-rail-marker) {
         flex: 0 0 320px;
         max-width: 320px;
@@ -734,11 +744,11 @@ div[data-testid="stAlertContainer"]:has([data-testid="stAlertContentError"]) {
     }
 }
 
-/* Under a tablet width, which is also a 1440px window at 200% zoom, the
-   decision pane drops below the evidence at full width instead of
-   squeezing into a third of it. It no longer sticks: below the evidence
-   there is nothing left for it to stay beside. */
-@media (max-width: 767px) {
+/* Narrower than that -- a 1440px window at 200% zoom, or 1024px with the
+   sidebar open -- the decision pane drops below the evidence at full width
+   instead of squeezing it. It no longer sticks: below the evidence there is
+   nothing left for it to stay beside. */
+@container (max-width: 743px) {
     [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .decision-rail-marker) {
         flex-wrap: wrap;
     }
@@ -828,13 +838,15 @@ div[data-testid="stAlertContainer"]:has([data-testid="stAlertContentError"]) {
 }
 
 .rail-label {
+    font-family: var(--oag-font);
+    padding: 0;
     font-size: 0.875rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.5px;
     line-height: 1.5;
     color: var(--oag-text-secondary);
-    margin-bottom: 0.25rem;
+    margin: 0 0 0.25rem;
 }
 
 .rail-name {

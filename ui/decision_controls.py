@@ -360,14 +360,15 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
 
         # The complaint, repeated here. This is the point of the whole pane:
         # the evidence column is long enough to scroll the complaint off the
-        # top, and it is what the decision is about.
-        st.markdown(
+        # top, and it is what the decision is about. The card labels are h3,
+        # the section level under the complaint's h2; st.html rather than
+        # st.markdown keeps Streamlit's anchor link off them.
+        st.html(
             '<div class="rail-card">'
-            '<div class="rail-label">Complaint says</div>'
+            '<h3 class="rail-label">Complaint says</h3>'
             f'<div class="rail-name">{_safe(row.get("entered_business_name") or "(no name given)")}</div>'
             f'<div class="rail-address">{_safe(row.get("entered_address") or "(no address given)")}</div>'
             "</div>",
-            unsafe_allow_html=True,
         )
 
         # What Confirm would write, spelled out next to the button. The old
@@ -380,22 +381,20 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
                 if selected_role
                 else ""
             )
-            st.markdown(
+            st.html(
                 '<div class="rail-card rail-card--active">'
-                '<div class="rail-label">Will record</div>'
+                '<h3 class="rail-label">Will record</h3>'
                 f'<div class="rail-name">{_safe(selected_name)}</div>'
                 f"{role_line}"
                 f'<div class="rail-address">{_safe(selected_address or "no address on file")}</div>'
                 "</div>",
-                unsafe_allow_html=True,
             )
         else:
-            st.markdown(
+            st.html(
                 '<div class="rail-card rail-card--empty">'
-                '<div class="rail-label">Will record</div>'
+                '<h3 class="rail-label">Will record</h3>'
                 '<div class="rail-address">Nothing picked yet.</div>'
                 "</div>",
-                unsafe_allow_html=True,
             )
 
         note = st.text_input(

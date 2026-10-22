@@ -97,6 +97,27 @@ def test_the_it_data_flow_page_quotes_the_config_it_describes(streamlit_config):
     )
 
 
+def test_the_bundled_font_is_served_by_the_app_itself(streamlit_config):
+    """docs/IT_DATA_FLOW.md says the app makes no outside requests. The
+    design's typeface, Public Sans, would most easily come from a font host;
+    it is bundled under static/ instead, and this keeps it that way."""
+    faces = streamlit_config["theme"].get("fontFaces", [])
+    assert faces, "the theme loads no font faces; Public Sans is the design's type"
+    assert streamlit_config["server"].get("enableStaticServing") is True
+    for face in faces:
+        url = face["url"]
+        assert url.startswith("app/static/"), f"{url} is not served by this app"
+        assert (Path("static") / url.removeprefix("app/static/")).is_file(), url
+
+
+def test_the_stylesheet_fetches_nothing_from_outside():
+    """No @import or url() in CUSTOM_CSS reaches another host."""
+    from ui.styles import CUSTOM_CSS
+
+    assert "@import" not in CUSTOM_CSS
+    assert not re.search(r"url\(\s*['\"]?(https?:)?//", CUSTOM_CSS)
+
+
 BBL_EXPORT_PATH = Path("data/raw/incoming_2026-09-16/DC_Basic_Business_Licenses.csv")
 FLUENCY_PATH = Path("docs/FLUENCY.md")
 README_PATH = Path("README.md")
