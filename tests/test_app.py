@@ -1038,7 +1038,11 @@ def test_a_decision_is_blocked_until_the_reviewer_names_themselves(tmp_path, own
     """Regression. The sidebar name box started empty and nothing required it,
     so every decision in output/oag.sqlite (40 of 40) was saved with a blank
     reviewer. While the name is empty the decision buttons stay disabled and
-    say why; once a name is typed, Confirm records that name on the row."""
+    say why; once a name is typed, Confirm records that name on the row.
+
+    The reason is a line directly under Confirm plus an error under the name
+    field, as docs/design/OPTION_B_HANDOFF.md specifies, rather than the
+    warning box that used to sit above the button."""
     if AppTest is None:
         pytest.skip("streamlit.testing.v1.AppTest is not available")
     import sqlite3
@@ -1059,7 +1063,12 @@ def test_a_decision_is_blocked_until_the_reviewer_names_themselves(tmp_path, own
     assert name_box.value == "", "the name box starts empty, so nothing is pre-filled for the reviewer"
     decision_buttons = [b for b in at.button if b.label.startswith(("Confirm", "No match", "Dismiss"))]
     assert decision_buttons and all(b.disabled for b in decision_buttons)
-    assert any("Enter your name" in w.value for w in at.warning), "the block must say why"
+    assert any(
+        "Add your reviewer name to enable Confirm." in m.value for m in at.markdown
+    ), "the block must say why, next to Confirm"
+    assert any(
+        "Required before you can decide" in m.value for m in at.sidebar.markdown
+    ), "the name field must show its error state"
 
     name_box.set_value("Ana")
     at.run()

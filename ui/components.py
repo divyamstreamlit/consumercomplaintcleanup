@@ -41,18 +41,16 @@ def _safe(value) -> str:
     return escape(str(value))
 
 
-REVIEWER_REQUIRED_MESSAGE = (
-    "Enter your name in the sidebar before recording a decision. "
-    "Every decision is saved with the reviewer's name."
-)
-
-
-def require_reviewer(reviewer: str) -> bool:
-    """True when a reviewer name is entered. When it is not, shows the reason
-    where the decision button is, so the disabled button is never unexplained."""
+def require_reviewer(reviewer: str, action: str = "Confirm") -> bool:
+    """True when a reviewer name is entered. When it is not, says so directly
+    under the disabled button, so the button is never unexplained. Call it
+    after drawing the button it explains."""
     if reviewer:
         return True
-    st.warning(REVIEWER_REQUIRED_MESSAGE)
+    st.markdown(
+        f'<div class="disabled-reason">Add your reviewer name to enable {_safe(action)}.</div>',
+        unsafe_allow_html=True,
+    )
     return False
 
 
@@ -77,10 +75,11 @@ def render_field(label: str, value):
 def render_entered(row):
     name = row.get("entered_business_name") or "(no name given)"
     address = row.get("entered_address") or "(no address given)"
-    st.markdown(
-        f'<div class="entered-card"><div class="entered-name">{_safe(name)}</div>'
-        f'<div class="entered-address">{_safe(address)}</div></div>',
-        unsafe_allow_html=True,
+    # st.html rather than st.markdown: Markdown would turn the h2 into one of
+    # Streamlit's anchored headings, with a link icon beside the name.
+    st.html(
+        f'<div class="entered-card"><h2 class="entered-name">{_safe(name)}</h2>'
+        f'<div class="entered-address">{_safe(address)}</div></div>'
     )
 
 

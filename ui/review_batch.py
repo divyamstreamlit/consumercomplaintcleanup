@@ -32,17 +32,32 @@ from ui.data import (
 from ui.decision_controls import decision_controls
 
 
-def pick_source():
-    """Let the reviewer upload a complaints file or pick a bundled one."""
-    uploaded = st.sidebar.file_uploader("Complaints file (CSV, Excel or JSON)", type=UPLOAD_TYPES)
+def pick_source(slot=None):
+    """Let the reviewer upload a complaints file or pick a bundled one.
+
+    Drawn into `slot`, a sidebar container app.py places under the rule, or
+    at the end of the sidebar when no slot is given. The label and hint are
+    drawn above the uploader, whose own label is hidden, so the hint sits
+    between the label and the Upload button.
+    """
+    slot = slot if slot is not None else st.sidebar
+    with slot:
+        st.markdown(
+            '<div class="field-heading">Complaints file</div>'
+            '<div class="field-hint">CSV, Excel or JSON · up to 200MB</div>',
+            unsafe_allow_html=True,
+        )
+        uploaded = st.file_uploader(
+            "Complaints file", type=UPLOAD_TYPES, label_visibility="collapsed"
+        )
     if uploaded is not None:
         return uploaded.getvalue(), uploaded.name
 
     samples = sorted(glob.glob(SAMPLE_GLOB))
     if not samples:
         return None, None
-    st.sidebar.caption("…or try one of the example files:")
-    choice = st.sidebar.selectbox(
+    slot.caption("…or try one of the example files:")
+    choice = slot.selectbox(
         "Example file",
         ["(none)"] + [os.path.basename(path) for path in samples],
         label_visibility="collapsed",
@@ -133,8 +148,8 @@ def render_held_merges(payload, source_name, reviewer, alias_fingerprint=""):
                     st.rerun()
 
 
-def review_batch(reference_df, reviewer):
-    payload, source_name = pick_source()
+def review_batch(reference_df, reviewer, source_slot=None, name_error_slot=None):
+    payload, source_name = pick_source(source_slot)
     if payload is None:
         st.info(
             "Upload a complaints CSV in the sidebar to begin. It needs an "
@@ -201,15 +216,15 @@ def review_batch(reference_df, reviewer):
     metrics = queue_metrics(result_df)
     decided, total = progress(result_df, store)
 
-    # One line rather than three st.metric blocks. The page's problem is
-    # height, and these three numbers are orientation, not the work.
+    # Three equal boxes. The last count is the work left for a person, so it
+    # is the one drawn in red.
     st.markdown(
         '<div class="metric-strip">'
         f'<div class="metric-item"><span class="metric-value">{metrics["total"]}</span>'
         '<span class="metric-label">complaints</span></div>'
         f'<div class="metric-item"><span class="metric-value">{metrics["auto_matched"]}</span>'
         '<span class="metric-label">matched automatically</span></div>'
-        f'<div class="metric-item"><span class="metric-value">{metrics["needs_review"]}</span>'
+        f'<div class="metric-item metric-item--alert"><span class="metric-value">{metrics["needs_review"]}</span>'
         '<span class="metric-label">need a person</span></div>'
         "</div>",
         unsafe_allow_html=True,
@@ -218,8 +233,10 @@ def review_batch(reference_df, reviewer):
     if total:
         st.progress(decided / total, text=f"{decided} of {total} reviewed")
 
-    render_brand_groups(result_df)
-    render_held_merges(payload, source_name, reviewer, alias_store.fingerprint())
+    # Keyed so CUSTOM_CSS can set the 8px gap between the two expanders.
+    with st.container(key="queue-panels"):
+        render_brand_groups(result_df)
+        render_held_merges(payload, source_name, reviewer, alias_store.fingerprint())
 
     if queue.empty:
         st.success("Every complaint in this file was matched automatically. Nothing to review.")
@@ -233,12 +250,17 @@ def review_batch(reference_df, reviewer):
         if not pending:
             st.success("You've made a decision on every row in this queue.")
 
+        if not reviewer and name_error_slot is not None:
+            name_error_slot.markdown(
+                '<div class="field-error">✕ Required before you can decide</div>',
+                unsafe_allow_html=True,
+            )
+
         row = queue.iloc[cursor]
         st.markdown(
             f'<div class="bucket-blurb">{_safe(BUCKET_BLURBS[row["review_bucket"]])}</div>',
             unsafe_allow_html=True,
         )
-        st.divider()
         # Row position, movement, and the raw-row dump all live inside the
         # two panes now: navigation belongs beside the decision, not above a
         # screen of evidence the reviewer has to scroll back up through.
@@ -251,11 +273,13 @@ def review_batch(reference_df, reviewer):
             & (~queue["row_key"].isin(store.decisions))
         ]
         if not quick.empty:
-            st.divider()
-            st.markdown(f"**Shortcut:** {len(quick)} rows are already matched and only need a glance.")
-            if st.checkbox(f"I've reviewed these {len(quick)} rows and they look right"):
-                named = require_reviewer(reviewer)
-                if st.button(f"Confirm all {len(quick)}", disabled=not named):
+            shortcut = st.container(key="shortcut")
+            shortcut.markdown(f"**Shortcut:** {len(quick)} rows are already matched and only need a glance.")
+            if shortcut.checkbox(f"I've reviewed these {len(quick)} rows and they look right"):
+                named = bool(reviewer)
+                confirm_all = st.button(f"Confirm all {len(quick)}", disabled=not named)
+                require_reviewer(reviewer, f"Confirm all {len(quick)}")
+                if confirm_all:
                     for _, quick_row in quick.iterrows():
                         store.record(
                             Decision(
@@ -270,7 +294,6 @@ def review_batch(reference_df, reviewer):
                         )
                     st.rerun()
 
-    st.divider()
     # Collapsed: export is a once-per-session action, but it was rendering at
     # full height underneath every row the reviewer worked, adding a screen of
     # scroll to each decision. One click away, and out of the way.

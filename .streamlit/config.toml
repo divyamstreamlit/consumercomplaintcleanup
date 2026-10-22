@@ -5,36 +5,49 @@
 [theme]
 base = "light"
 
-# Off-white rather than pure white. A #FFFFFF page at full brightness is the
-# usual complaint after an hour of review work.
-backgroundColor = "#FCFCFB"
-secondaryBackgroundColor = "#EFEFEB"
-textColor = "#1C2024"
+# Option B ("Docket") tokens: docs/design/OPTION_B_HANDOFF.md, based on the US
+# Web Design System. White page, grey sidebar and banner, near-black text.
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F0F0F0"
+textColor = "#1B1B1B"
 
 # Blue, not Streamlit's default red. The primary colour lands on Confirm --
 # the button that commits a reviewer's decision -- and red reads there as a
 # warning about the action rather than as the ordinary way forward.
-primaryColor = "#1F6FB2"
+# 6.7:1 against white text.
+primaryColor = "#005EA2"
+linkColor = "#005EA2"
+
+# Public Sans when it is installed on the machine, the system sans otherwise.
+# It is never fetched from a font host: docs/IT_DATA_FLOW.md says the app
+# makes no outside requests.
+font = "'Public Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif"
+headingFont = "'Public Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif"
+headingFontWeights = 700
 
 # Type size, pinned at Streamlit's own default so a later change to the app
 # cannot shrink the reading text unnoticed.
 baseFontSize = 16
 
-# Alert text and tint. Streamlit's light-theme defaults put st.success text at
-# 4.39:1 and st.warning at 4.48:1 against their own tints -- both under the
-# 4.5:1 that WCAG 1.4.3 asks for. These are darker text colours on the same
-# pale tints, written as solid colours (the tint of each alert colour at 10%
-# over the page) so they read the same in the sidebar. The same keys colour
-# links (blue) and inline code (green).
+# Control borders at 4.5:1 on white, so inputs, buttons and expanders clear
+# the 3:1 that WCAG 1.4.11 asks of a control's edge. Square-ish corners.
+borderColor = "#71767A"
+showWidgetBorder = true
+baseRadius = "2px"
+buttonRadius = "2px"
+
+# Alert text and tint, each pair from the design's spec sheet. The tints are
+# solid colours so they read the same on the page and in the sidebar. The
+# info alert carries body-coloured text; links take linkColor instead.
 # tests/test_app_legibility.py holds every pair to 4.5:1.
-greenTextColor = "#0F6A2C"
-greenBackgroundColor = "#E6F6EA"
-blueTextColor = "#0054A3"
-blueBackgroundColor = "#E6F0F8"
-yellowTextColor = "#6B4F00"
-yellowBackgroundColor = "#FCF7E6"
-redTextColor = "#A8353A"
-redBackgroundColor = "#FCEAE9"
+greenTextColor = "#216E1F"
+greenBackgroundColor = "#ECF3EC"
+blueTextColor = "#1B1B1B"
+blueBackgroundColor = "#E7F6F8"
+yellowTextColor = "#5C4809"
+yellowBackgroundColor = "#FAF3D1"
+redTextColor = "#8B0A03"
+redBackgroundColor = "#F4E3DB"
 
 # Telemetry, off explicitly rather than by assumption.
 #
@@ -55,3 +68,8 @@ gatherUsageStats = false
 # complaints in it.
 [server]
 address = "127.0.0.1"
+
+# The app draws its own banner and header (app.py). Streamlit's toolbar --
+# Deploy, Rerun, Settings -- is for developers, so the reviewer sees none of it.
+[client]
+toolbarMode = "minimal"

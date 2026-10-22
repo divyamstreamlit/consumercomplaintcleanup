@@ -32,7 +32,7 @@ correctly.
 import streamlit as st
 
 from ui.bulk_clean import bulk_clean
-from ui.components import render_taught_nicknames_sidebar
+from ui.components import _safe, render_taught_nicknames_sidebar
 from ui.data import load_reference, residential_reference_version
 from ui.review_batch import review_batch
 from ui.single_lookup import single_lookup
@@ -61,10 +61,24 @@ from ui.data import (  # noqa: F401
 from ui.styles import CONFIDENCE_STYLE  # noqa: F401
 
 
+def render_masthead(reviewer: str):
+    """The banner and navy header from the Option B design, pinned across the
+    full window by CUSTOM_CSS. The title is the page's only h1."""
+    shown = _safe(reviewer) if reviewer else "not set"
+    st.html(
+        '<div class="oag-masthead">'
+        '<div class="oag-banner"><strong>OAG internal tool</strong>'
+        " · Authorized reviewers only · Data stays on this machine</div>"
+        '<header class="oag-header">'
+        '<h1 class="oag-title">Consumer Complaint Entity Cleaner</h1>'
+        f'<div class="oag-reviewer">Reviewer: {shown}</div>'
+        "</header></div>"
+    )
+
+
 def main():
     st.set_page_config(page_title="OAG Entity Cleaner", page_icon=None, layout="wide")
     st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
-    st.title("Consumer Complaint Entity Cleaner")
 
     reference_df = load_reference()
 
@@ -76,10 +90,18 @@ def main():
     # survives reruns. Every decision is recorded under this name, and the
     # decision buttons stay disabled until it is non-empty (ui/components.py).
     reviewer = st.sidebar.text_input(
-        "Reviewer name", key="reviewer_name", placeholder="required: recorded with each decision"
+        "Reviewer name", key="reviewer_name", placeholder="Recorded with each decision"
     ).strip()
+    # Filled by review_batch with the field's error message while a queue is
+    # open and the name is blank; CUSTOM_CSS then draws the field in red.
+    name_error_slot = st.sidebar.empty()
+    render_masthead(reviewer)
 
     st.sidebar.divider()
+    # The complaints-file picker goes here, between the rule and the source
+    # note, in the mode that uses it. The source note closes the sidebar.
+    source_slot = st.sidebar.container()
+    render_taught_nicknames_sidebar()
     if residential_reference_version() == "missing":
         st.sidebar.warning(
             "Residential property source not built. Housing complaints can be "
@@ -88,15 +110,12 @@ def main():
     else:
         st.sidebar.caption("Residential property source loaded (reviewer leads only).")
 
-    render_taught_nicknames_sidebar()
-
     if mode == "Review a batch":
-        review_batch(reference_df, reviewer)
+        review_batch(reference_df, reviewer, source_slot=source_slot, name_error_slot=name_error_slot)
     elif mode == "Look up one business":
         single_lookup(reference_df)
     else:
         bulk_clean(reference_df)
-
 
 if __name__ == "__main__":
     main()

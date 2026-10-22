@@ -40,7 +40,15 @@ TEXT_SELECTORS = [
     ".rail-address",
     ".rail-position",
     ".metric-label",
+    ".field-heading",
+    ".field-hint",
+    ".field-error",
+    ".disabled-reason",
+    ".oag-banner",
 ]
+
+# Text drawn on the navy header bar rather than on the page or sidebar.
+HEADER_TEXT_SELECTORS = [".oag-title", ".oag-reviewer"]
 
 
 # --- colour arithmetic ------------------------------------------------------
@@ -176,14 +184,16 @@ def test_no_text_rule_fades_its_text_with_opacity(rules):
         assert float(rules[selector].get("opacity", 1)) == 1.0, selector
 
 
-def test_streamlit_default_caption_would_fail():
-    """The measured Streamlit default really is below the bar. If this stops
-    holding, the opacity override above is no longer doing anything."""
-    text = parse_colour("#1C2024")
-    for ground in ("#FCFCFB", "#EFEFEB"):
-        background = parse_colour(ground)
+def test_streamlit_default_caption_would_fail(theme):
+    """The measured Streamlit default really is below the bar on at least one
+    ground of the current theme (with Option B's colours, the sidebar). If this
+    stops holding, the opacity override above is no longer doing anything."""
+    text = parse_colour(theme["textColor"])
+    ratios = []
+    for background in grounds(theme).values():
         painted = over((*text[:3], STREAMLIT_CAPTION_OPACITY), background)
-        assert contrast(painted, background) < MIN_CONTRAST
+        ratios.append(contrast(painted, background))
+    assert min(ratios) < MIN_CONTRAST
 
 
 @pytest.mark.parametrize("kind", ["green", "blue", "yellow", "red"])
@@ -195,17 +205,41 @@ def test_alert_text_meets_aa_on_its_tint(kind, theme):
     assert ratio >= MIN_CONTRAST, f"{kind} alert: {ratio:.2f}:1"
 
 
-@pytest.mark.parametrize("kind", ["green", "blue"])
+@pytest.mark.parametrize("key", ["linkColor", "greenTextColor"])
 @pytest.mark.parametrize("ground", ["page", "sidebar"])
-def test_link_and_inline_code_colours_meet_aa(kind, ground, theme):
-    """blueTextColor colours links and greenTextColor inline code; code sits on
+def test_link_and_inline_code_colours_meet_aa(key, ground, theme):
+    """linkColor colours links and greenTextColor inline code; code sits on
     the midpoint of the page and sidebar grounds."""
     page, sidebar = grounds(theme)["page"], grounds(theme)["sidebar"]
     background = page if ground == "page" else sidebar
-    if kind == "green":
+    if key == "greenTextColor":
         background = tuple((p + s) / 2 for p, s in zip(page[:3], sidebar[:3]))
-    text = parse_colour(theme[f"{kind}TextColor"])
+    text = parse_colour(theme[key])
     assert contrast(text[:3], background) >= MIN_CONTRAST
+
+
+@pytest.mark.parametrize("selector", HEADER_TEXT_SELECTORS)
+def test_header_text_meets_aa_on_navy(selector, rules):
+    """The title and the reviewer's name sit on the navy header bar."""
+    variables = css_variables(rules)
+    navy = parse_colour(resolve(rules[".oag-header"]["background"], variables))
+    colour = parse_colour(resolve(rules[selector]["color"], variables))
+    assert contrast(colour[:3], navy[:3]) >= MIN_CONTRAST
+
+
+def test_control_border_meets_non_text_contrast(rules, theme):
+    """WCAG 1.4.11 asks 3:1 of a control's edge, on both grounds."""
+    border = parse_colour(resolve(rules[":root"]["--oag-control-border"], css_variables(rules)))
+    assert parse_colour(theme["borderColor"])[:3] == border[:3]
+    for background in grounds(theme).values():
+        assert contrast(border[:3], background) >= 3.0
+
+
+def test_focus_ring_meets_non_text_contrast(rules, theme):
+    """The 3px navy ring must stand out on the page and on the grey sidebar."""
+    ring = rules[":root"]["--oag-focus-ring"].split()[-1]
+    for background in grounds(theme).values():
+        assert contrast(parse_colour(ring)[:3], background) >= 3.0
 
 
 def test_body_text_meets_aa(theme):

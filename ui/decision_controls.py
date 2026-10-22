@@ -18,6 +18,7 @@ from src.review import (
     ACTION_DISCARD,
     ACTION_LABELS,
     ACTION_UNRESOLVED,
+    BUCKET_CONFIRM,
     BUCKET_DISCARD,
     BUCKET_LABELS,
     Decision,
@@ -66,12 +67,24 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
     # The decision log records what the reviewer was shown (step 3 labels).
     store.show(key, residential_candidates if residential_routed else candidates)
 
-    evidence, rail = st.columns([2, 1], gap="large")
+    # CUSTOM_CSS sets the rail to 320px and the gap to 24px above a tablet
+    # width; the ratio is what applies below it.
+    evidence, rail = st.columns([2.3, 1], gap="medium")
 
     with evidence:
+        # Empty by design: CUSTOM_CSS keys the evidence card on this marker.
+        st.markdown('<div class="evidence-pane-marker"></div>', unsafe_allow_html=True)
         st.markdown(f'<div class="bucket-heading">{BUCKET_LABELS[row["review_bucket"]]}</div>', unsafe_allow_html=True)
         render_entered(row)
-        st.info(explain_row(row, context))
+        callout_title = (
+            "Why this was held back"
+            if row["review_bucket"] == BUCKET_CONFIRM
+            else "Why this needs a person"
+        )
+        st.info(
+            f"**{callout_title}**  \n{explain_row(row, context)}",
+            icon=":material/info:",
+        )
 
         for lead in text_leads(row):
             st.caption(lead)
@@ -337,11 +350,11 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
         )
         nav_prev, nav_next = st.columns(2)
         with nav_prev:
-            if st.button("← Prev", disabled=cursor == 0, key=f"prev-{key}", width="stretch"):
+            if st.button("‹ Prev", disabled=cursor == 0, key=f"prev-{key}", width="stretch"):
                 st.session_state.cursor = cursor - 1
                 st.rerun()
         with nav_next:
-            if st.button("Next →", disabled=cursor >= queue_len - 1, key=f"next-{key}", width="stretch"):
+            if st.button("Next ›", disabled=cursor >= queue_len - 1, key=f"next-{key}", width="stretch"):
                 st.session_state.cursor = cursor + 1
                 st.rerun()
 
@@ -393,11 +406,13 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
         )
 
         # Every decision button needs a reviewer name, because the store writes
-        # it on the row and the audit log. require_reviewer shows why when it is blank.
-        named = require_reviewer(reviewer)
+        # it on the row and the audit log. require_reviewer says why under
+        # Confirm when it is blank.
+        named = bool(reviewer)
         disabled = not selected_id or not named
         label = "Confirm" if selected_id else "Confirm (pick one first)"
-        if st.button(label, type="primary", disabled=disabled, key=f"confirm-{key}", width="stretch"):
+        buttons = st.container(key="decision-buttons")
+        if buttons.button(label, type="primary", disabled=disabled, key=f"confirm-{key}", width="stretch"):
             # A branch pick is the reviewer supplying the answer on a row the
             # tool left blank -- same standing as a search hit, so: correct.
             action = ACTION_CORRECT if residential_pick is not None or sugg_pick is not None or chosen == "__none__" or (
@@ -420,6 +435,42 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
             )
             advance()
             st.rerun()
+        with buttons:
+            require_reviewer(reviewer)
+
+        none_action = (
+            ACTION_UNRESOLVED
+            if residential_routed
+            else (
+                ACTION_DISCARD
+                if row["review_bucket"] == BUCKET_DISCARD
+                else ACTION_UNRESOLVED
+            )
+        )
+        if residential_routed:
+            none_label = "No responsible party found"
+        else:
+            none_label = "Dismiss — not a business" if none_action == ACTION_DISCARD else "No match in registry"
+        if buttons.button(none_label, key=f"nomatch-{key}", disabled=not named, width="stretch"):
+            store.record(
+                Decision(row_key=key, action=none_action, note=note, reviewer=reviewer)
+            )
+            advance()
+            st.rerun()
+
+        if buttons.button("Skip", key=f"skip-{key}", width="stretch"):
+            advance()
+            st.rerun()
+
+        if existing is not None:
+            st.success(
+                f"Recorded: {ACTION_LABELS[existing.action]}"
+                + (f" — {existing.name}" if existing.name else ""),
+                icon=":material/check:",
+            )
+            if st.button("Undo this decision", key=f"undo-{key}", width="stretch"):
+                store.clear(key)
+                st.rerun()
 
         # Teach the nickname. Offered only where it can pay: the reviewer has
         # named an entity, and the tool did not already get there from what
@@ -474,40 +525,6 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
                                 f"Saved: “{alias_text}” now looks up “{canonical_text}”."
                             )
                             st.rerun()
-
-        none_action = (
-            ACTION_UNRESOLVED
-            if residential_routed
-            else (
-                ACTION_DISCARD
-                if row["review_bucket"] == BUCKET_DISCARD
-                else ACTION_UNRESOLVED
-            )
-        )
-        if residential_routed:
-            none_label = "No responsible party found"
-        else:
-            none_label = "Dismiss — not a business" if none_action == ACTION_DISCARD else "No match in registry"
-        if st.button(none_label, key=f"nomatch-{key}", disabled=not named, width="stretch"):
-            store.record(
-                Decision(row_key=key, action=none_action, note=note, reviewer=reviewer)
-            )
-            advance()
-            st.rerun()
-
-        if st.button("Skip", key=f"skip-{key}", width="stretch"):
-            advance()
-            st.rerun()
-
-        if existing is not None:
-            st.success(
-                f"Recorded: {ACTION_LABELS[existing.action]}"
-                + (f" — {existing.name}" if existing.name else "")
-            )
-            if st.button("Undo this decision", key=f"undo-{key}", width="stretch"):
-                store.clear(key)
-                st.rerun()
-
 
 def advance():
     st.session_state.cursor = st.session_state.get("cursor", 0) + 1
