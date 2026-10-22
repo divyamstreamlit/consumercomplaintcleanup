@@ -118,6 +118,15 @@ def test_the_stylesheet_fetches_nothing_from_outside():
     assert not re.search(r"url\(\s*['\"]?(https?:)?//", CUSTOM_CSS)
 
 
+def test_the_inline_script_loads_nothing_from_outside():
+    """The accessibility script in ui/styles.py runs inline; it has no src
+    and names no other host."""
+    from ui.styles import ICON_ARIA_SCRIPT
+
+    assert "src=" not in ICON_ARIA_SCRIPT
+    assert not re.search(r"https?://", ICON_ARIA_SCRIPT)
+
+
 BBL_EXPORT_PATH = Path("data/raw/incoming_2026-09-16/DC_Basic_Business_Licenses.csv")
 FLUENCY_PATH = Path("docs/FLUENCY.md")
 README_PATH = Path("README.md")

@@ -148,6 +148,7 @@ html, body, [class*="css"] {
 /* The element containers that hold the stylesheet and the masthead render
    nothing in the flow, so they give back the gap they would leave. */
 [data-testid="stElementContainer"]:has(> [data-testid="stHtml"] .oag-masthead),
+[data-testid="stElementContainer"]:has(> [data-testid="stHtml"] .oag-a11y-hook),
 [data-testid="stElementContainer"]:has(style) {
     margin-bottom: -1.5rem;
 }
@@ -515,12 +516,15 @@ button[data-testid^="stBaseButton"]:disabled p {
     color: var(--oag-disabled-text);
 }
 
-/* The expander header is named with its test id because Streamlit's own
-   rule for it, a class selector, removes the outline. */
+/* The expander header and the sidebar's open and close buttons are named
+   with their test ids because Streamlit's own rules for them, class
+   selectors, remove the outline. */
 button:focus-visible,
 button[data-testid^="stBaseButton"]:focus-visible,
 summary:focus-visible,
 [data-testid="stExpander"] summary:focus-visible,
+[data-testid="stExpandSidebarButton"]:focus-visible,
+[data-testid="stSidebarCollapseButton"] button:focus-visible,
 a:focus-visible {
     outline: var(--oag-focus-ring);
     outline-offset: 2px;
@@ -894,4 +898,45 @@ div[data-testid="stAlertContainer"]:has([data-testid="stAlertContentError"]) {
     border-top: 1px solid var(--oag-container-border);
 }
 </style>
+"""
+
+
+# Streamlit draws its icons (the expander chevron, alert icons, the upload
+# glyph, the sidebar's open and close buttons) as Material Symbols ligatures:
+# the icon is literal text such as "keyboard_arrow_right", and a screen reader
+# announces it before every expander's label. CSS cannot take text out of the
+# accessibility tree, so this marks each icon aria-hidden as Streamlit draws
+# it. A button whose only content is an icon would then have no name, so it
+# gets one: the sidebar buttons by purpose, any other from the icon's words.
+# Inline, so it adds no outside request.
+ICON_ARIA_SCRIPT = """
+<div class="oag-a11y-hook"></div>
+<script>
+(() => {
+    if (window.__oagIconObserver) return;
+    const NAMES = {
+        stExpandSidebarButton: "Open sidebar",
+        "stBaseButton-headerNoPadding": "Close sidebar",
+    };
+    const fix = () => {
+        document
+            .querySelectorAll('[data-testid="stIconMaterial"]:not([aria-hidden])')
+            .forEach((icon) => {
+                const control = icon.closest("button, summary, a, [role=button]");
+                if (control && !control.getAttribute("aria-label")) {
+                    const rest = control.textContent.replace(icon.textContent, "").trim();
+                    if (!rest) {
+                        const name = NAMES[control.dataset.testid]
+                            || icon.textContent.replace(/_/g, " ").trim();
+                        control.setAttribute("aria-label", name);
+                    }
+                }
+                icon.setAttribute("aria-hidden", "true");
+            });
+    };
+    fix();
+    window.__oagIconObserver = new MutationObserver(fix);
+    window.__oagIconObserver.observe(document.body, { childList: true, subtree: true });
+})();
+</script>
 """

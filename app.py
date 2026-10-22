@@ -36,7 +36,7 @@ from ui.components import _safe, render_taught_nicknames_sidebar
 from ui.data import load_reference, residential_reference_version
 from ui.review_batch import review_batch
 from ui.single_lookup import single_lookup
-from ui.styles import CUSTOM_CSS
+from ui.styles import CUSTOM_CSS, ICON_ARIA_SCRIPT
 
 # Names that lived in this file before the split, kept importable from `app`
 # for tests/test_app.py, tests/test_app_legibility.py and any script that
@@ -79,6 +79,7 @@ def render_masthead(reviewer: str):
 def main():
     st.set_page_config(page_title="OAG Entity Cleaner", page_icon=None, layout="wide")
     st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
+    st.html(ICON_ARIA_SCRIPT, unsafe_allow_javascript=True)
 
     reference_df = load_reference()
 
