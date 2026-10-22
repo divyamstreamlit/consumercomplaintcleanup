@@ -515,19 +515,29 @@ button[data-testid^="stBaseButton"]:disabled p {
     color: var(--oag-disabled-text);
 }
 
+/* The expander header is named with its test id because Streamlit's own
+   rule for it, a class selector, removes the outline. */
 button:focus-visible,
 button[data-testid^="stBaseButton"]:focus-visible,
 summary:focus-visible,
+[data-testid="stExpander"] summary:focus-visible,
 a:focus-visible {
     outline: var(--oag-focus-ring);
     outline-offset: 2px;
     box-shadow: none;
 }
 
+/* Streamlit makes the page body a tab stop so the keyboard can scroll it;
+   it gets the same ring, drawn inside its edge. */
+[data-testid="stMain"]:focus-visible {
+    outline: var(--oag-focus-ring);
+    outline-offset: -3px;
+}
+
 [data-testid="stTextInputRootElement"],
 [data-testid="stTextAreaRootElement"],
 [data-testid="stNumberInputContainer"],
-[data-testid="stSelectbox"] [data-baseweb="select"] > div {
+[data-testid="stSelectbox"] [role="group"] {
     min-height: 44px;
     background: #FFFFFF;
     border: 1px solid var(--oag-control-border);
@@ -535,14 +545,14 @@ a:focus-visible {
 }
 
 [data-testid="stTextInputRootElement"] input,
-[data-testid="stSelectbox"] [data-baseweb="select"] input {
+[data-testid="stSelectbox"] [role="group"] input {
     background: #FFFFFF;
 }
 
 [data-testid="stTextInputRootElement"]:focus-within,
 [data-testid="stTextAreaRootElement"]:focus-within,
 [data-testid="stNumberInputContainer"]:focus-within,
-[data-testid="stSelectbox"] [data-baseweb="select"] > div:focus-within {
+[data-testid="stSelectbox"] [role="group"]:focus-within {
     outline: var(--oag-focus-ring);
     outline-offset: 2px;
     border-color: var(--oag-control-border);
