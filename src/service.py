@@ -32,6 +32,7 @@ from src.review import (
     duplicate_complaint_ids,
     row_key,
 )
+from src.config import demo_mode
 from src.llm_review import STATUS_OK
 from src.brand_merge_decisions import DEFAULT_DECISIONS_PATH, combine_decisions, load_merge_decisions
 from src.store import Store
@@ -349,7 +350,11 @@ def import_legacy_decisions(store: Store, directory: str = LEGACY_DECISIONS_DIR,
 
 def store_path() -> str:
     """OAG_STORE_PATH if set, else output/oag.sqlite. Read on each call so a
-    test can point the app at a temporary store."""
+    test can point the app at a temporary store. Demo mode has no shared
+    store: each session opens its own (ui/data.py review_service), so asking
+    for the shared path there is an error."""
+    if demo_mode():
+        raise RuntimeError("demo mode keeps decisions in a per-session temporary store")
     return os.environ.get("OAG_STORE_PATH", DEFAULT_STORE_PATH)
 
 
@@ -358,5 +363,6 @@ def open_service(reference_df: pd.DataFrame, reference_path: str, path: Optional
     """Open the store, run the one-time JSON import, and bind a service to the
     registry file's snapshot id."""
     store = Store(path or store_path())
-    import_legacy_decisions(store)
+    if not demo_mode():
+        import_legacy_decisions(store)
     return Service(store, reference_df, reference_snapshot_id(reference_path), matcher)

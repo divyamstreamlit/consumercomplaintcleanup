@@ -47,6 +47,8 @@ the twenty figures had drifted by the time that guard was written; each is
 corrected in place below with its original value left readable.
 """
 
+import os
+
 # rapidfuzz match-score cutoffs (0-100 scale) for classify_match in clean_names.py
 HIGH_SCORE_THRESHOLD = 92
 MEDIUM_SCORE_THRESHOLD = 80
@@ -61,6 +63,19 @@ TIE_SCORE_GAP = 3
 # An environment variable, so the eval scripts, which a caller may not edit,
 # can run with it on.
 UNIFIED_SEARCH_ENV = "OAG_UNIFIED_SEARCH"
+
+# Public demo deployment. Set this environment variable to 1 to run the
+# reviewer app on synthetic complaints only: no file uploads, no outside
+# services (the AI review, Foursquare and Salesforce all refuse in code, not
+# merely for want of a key), and decisions kept in a per-session temporary
+# directory instead of output/. Unset, nothing changes.
+DEMO_MODE_ENV = "OAG_DEMO_MODE"
+
+
+def demo_mode() -> bool:
+    """True when OAG_DEMO_MODE is 1/true/yes/on. Read on each call, so a test
+    can switch it with monkeypatch.setenv."""
+    return os.environ.get(DEMO_MODE_ENV, "").strip().lower() in ("1", "true", "yes", "on")
 
 DEFAULT_STATE = "DC"
 DEFAULT_CITY = "Washington"

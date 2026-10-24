@@ -6,6 +6,7 @@ import os
 import streamlit as st
 
 from src.aliases import install_reviewer_aliases
+from src.config import demo_mode
 from src.review import (
     ACTION_ACCEPT,
     BUCKET_BLURBS,
@@ -32,10 +33,41 @@ from ui.data import (
 from ui.decision_controls import decision_controls
 
 EXAMPLE_CHOICE_KEY = "example_file_choice"
+DEMO_DEFAULT_SAMPLE = "sample_complaints.csv"
+
+
+def pick_demo_source(slot):
+    """Demo mode's picker: a list of the bundled synthetic files, with no
+    upload. The default is sample_complaints.csv; the choice is kept under
+    EXAMPLE_CHOICE_KEY so it survives a switch of mode."""
+    samples = sorted(glob.glob(SAMPLE_GLOB))
+    if not samples:
+        return None, None
+    names = [os.path.basename(path) for path in samples]
+    kept = st.session_state.get(EXAMPLE_CHOICE_KEY, DEMO_DEFAULT_SAMPLE)
+    if kept not in names:
+        kept = DEMO_DEFAULT_SAMPLE if DEMO_DEFAULT_SAMPLE in names else names[0]
+    with slot:
+        st.markdown(
+            '<div class="field-heading">Complaints file</div>'
+            '<div class="field-hint">Synthetic example complaints</div>',
+            unsafe_allow_html=True,
+        )
+        choice = st.selectbox(
+            "Complaints file",
+            names,
+            index=names.index(kept),
+            label_visibility="collapsed",
+            key="example_file_widget",
+            on_change=_keep_example_choice,
+        )
+    with open(samples[names.index(choice)], "rb") as handle:
+        return handle.read(), choice
 
 
 def pick_source(slot=None):
-    """Let the reviewer upload a complaints file or pick a bundled one.
+    """Let the reviewer upload a complaints file or pick a bundled one. Demo
+    mode offers only the bundled synthetic files (pick_demo_source).
 
     Drawn into `slot`, a sidebar container app.py places under the rule, or
     at the end of the sidebar when no slot is given. The label and hint are
@@ -43,6 +75,8 @@ def pick_source(slot=None):
     between the label and the Upload button.
     """
     slot = slot if slot is not None else st.sidebar
+    if demo_mode():
+        return pick_demo_source(slot)
     with slot:
         st.markdown(
             '<div class="field-heading">Complaints file</div>'

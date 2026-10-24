@@ -8,6 +8,7 @@ the reviewer's alias store.
 """
 
 import os
+import tempfile
 
 import pandas as pd
 import streamlit as st
@@ -15,6 +16,7 @@ import streamlit as st
 from src import llm_review
 from src.brand_merge_decisions import DEFAULT_DECISIONS_PATH, undecided
 from src.clean_names import normalize_name
+from src.config import demo_mode
 from src.expired_lane import EXPIRED_REFERENCE_PATH, load_expired_reference
 from src.pipeline import process_complaints_with_clusters
 from src.registry_search import normalized_name_index, search_registry_names
@@ -49,7 +51,21 @@ RESIDENTIAL_REFERENCE_PATH = RESIDENTIAL_SOURCE_PATHS[0]
 DEFAULT_REVIEWER_ALIASES_PATH = "output/reviewer_aliases.json"
 
 
+def demo_session_dir() -> str:
+    """This visitor's private scratch directory in demo mode, made on first
+    use and held in session_state. Everything a demo session writes (the
+    decision store, the alias table) lives here, never under output/, so
+    visitors share nothing and a server restart discards it all."""
+    path = st.session_state.get("demo_dir")
+    if path is None or not os.path.isdir(path):
+        path = tempfile.mkdtemp(prefix="oag-demo-")
+        st.session_state.demo_dir = path
+    return path
+
+
 def reviewer_aliases_path() -> str:
+    if demo_mode():
+        return os.path.join(demo_session_dir(), "reviewer_aliases.json")
     return os.environ.get("OAG_REVIEWER_ALIASES_PATH", DEFAULT_REVIEWER_ALIASES_PATH)
 
 
@@ -75,12 +91,30 @@ def load_contact_reference():
 
 
 @st.cache_resource
-def review_service() -> Service:
-    """The decision and evidence store (src/service.py), opened once per
-    process. The first open imports the JSON decisions in
-    output/review_decisions/; a corrupt store stops the app with an error
-    rather than opening empty."""
+def _process_review_service() -> Service:
     return open_service(load_reference(), REFERENCE_PATH)
+
+
+def review_service() -> Service:
+    """The decision and evidence store (src/service.py).
+
+    Normally one per process: the first open imports the JSON decisions in
+    output/review_decisions/, and a corrupt store stops the app with an error
+    rather than opening empty. In demo mode each session gets its own store in
+    its own temporary directory, held in session_state, so one visitor's
+    decisions never reach another's and nothing is written under output/."""
+    if not demo_mode():
+        return _process_review_service()
+    service = st.session_state.get("demo_service")
+    if service is None:
+        path = os.path.join(demo_session_dir(), "oag.sqlite")
+        service = open_service(load_reference(), REFERENCE_PATH, path=path)
+        st.session_state.demo_service = service
+    return service
+
+
+# Callers clear the process-wide store through the public name.
+review_service.clear = _process_review_service.clear
 
 
 @st.cache_data
@@ -167,7 +201,12 @@ def brand_merge_decisions_version() -> str:
         csv_part = str(os.stat(DEFAULT_DECISIONS_PATH).st_mtime_ns)
     else:
         csv_part = "missing"
-    return f"{csv_part}:{review_service().brand_merge_version()}"
+    version = f"{csv_part}:{review_service().brand_merge_version()}"
+    if demo_mode():
+        # Each session's store counts its decisions from 1, so the count alone
+        # would let two visitors share one cached run.
+        version = f"{os.path.basename(demo_session_dir())}:{version}"
+    return version
 
 
 @st.cache_data(show_spinner=False)

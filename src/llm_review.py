@@ -61,6 +61,7 @@ from datetime import datetime, timezone
 
 import pandas as pd
 
+from src.config import demo_mode
 from src.residential import candidates_from_json, is_individual_party
 from src.review import NOTE_EXPLANATIONS, ReviewContext, candidates_for_row, explain_row
 
@@ -911,6 +912,10 @@ ALLOW_EXTERNAL_AI_ENV = "OAG_ALLOW_EXTERNAL_AI"
 
 
 def external_ai_allowed() -> bool:
+    """False in demo mode whatever the environment says: a public deployment
+    never sends a visitor's text to an outside model."""
+    if demo_mode():
+        return False
     return os.environ.get(ALLOW_EXTERNAL_AI_ENV, "").strip() == "1"
 
 

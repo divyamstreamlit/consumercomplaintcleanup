@@ -34,6 +34,7 @@ import pandas as pd
 from src.aliases import expand_business_alias
 from src.clustering import cluster_records
 from src.confidence_policy import apply_ceilings
+from src.config import demo_mode
 from src.decision import Context, Decision, Evidence, decide
 from src.clean_addresses import (
     normalize_entered_address,
@@ -897,9 +898,10 @@ def enhance_with_api(result_df: pd.DataFrame, reference_df: pd.DataFrame, api_ke
     Strictly additive and opt-in — with no api_key, this is a no-op, so the
     deterministic pipeline's output is never affected by whether this is
     called. Imports api_resolve lazily so `requests` is not a hard
-    dependency for every test/run that doesn't use this path.
+    dependency for every test/run that doesn't use this path. Demo mode
+    (OAG_DEMO_MODE) makes it a no-op even with a key.
     """
-    if not api_key:
+    if not api_key or demo_mode():
         return result_df
 
     from src.api_resolve import resolve_via_foursquare
@@ -1002,7 +1004,9 @@ def main():
 
     if args.use_foursquare:
         api_key = os.environ.get("FOURSQUARE_API_KEY")
-        if not api_key:
+        if demo_mode():
+            print("--use-foursquare set but demo mode (OAG_DEMO_MODE) is on; skipping API pass.")
+        elif not api_key:
             print("--use-foursquare set but FOURSQUARE_API_KEY is not set; skipping API pass.")
         else:
             before = result["confidence"].isin(["REVIEW", "NO_MATCH"]).sum()

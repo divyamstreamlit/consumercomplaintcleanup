@@ -48,6 +48,8 @@ from urllib.parse import quote
 
 import pandas as pd
 
+from src.config import demo_mode
+
 log = logging.getLogger(__name__)
 
 API_VERSION = "v66.0"
@@ -295,6 +297,8 @@ class Credentials:
 
     @classmethod
     def from_env(cls, environ=None) -> "Credentials":
+        if demo_mode():
+            raise SalesforceError("Salesforce is switched off in demo mode (OAG_DEMO_MODE)")
         env = os.environ if environ is None else environ
         names = ("SF_LOGIN_URL", "SF_CLIENT_ID", "SF_CLIENT_SECRET")
         missing = [n for n in names if not env.get(n)]

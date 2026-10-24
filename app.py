@@ -31,6 +31,7 @@ correctly.
 
 import streamlit as st
 
+from src.config import demo_mode
 from ui.bulk_clean import bulk_clean
 from ui.components import _safe, render_taught_nicknames_sidebar
 from ui.data import load_reference, residential_reference_version
@@ -74,6 +75,20 @@ def render_masthead(reviewer: str):
     )
 
 
+MODE_REVIEW = "Review a batch"
+MODE_LOOKUP = "Look up one business"
+MODE_BULK = "Clean a large file"
+
+DEMO_BANNER = "Demo on synthetic complaints and public DC registry data."
+
+
+def sidebar_modes() -> list[str]:
+    """The modes the sidebar offers. The large-file mode takes an upload, so
+    demo mode leaves it out."""
+    modes = [MODE_REVIEW, MODE_LOOKUP, MODE_BULK]
+    return [m for m in modes if not (demo_mode() and m == MODE_BULK)]
+
+
 def main():
     st.set_page_config(page_title="OAG Entity Cleaner", page_icon=None, layout="wide")
     st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
@@ -81,10 +96,9 @@ def main():
 
     reference_df = load_reference()
 
-    mode = st.sidebar.radio(
-        "What do you want to do?",
-        ["Review a batch", "Look up one business", "Clean a large file"],
-    )
+    if demo_mode():
+        st.sidebar.caption(DEMO_BANNER)
+    mode = st.sidebar.radio("What do you want to do?", sidebar_modes())
     # Keyed, so the name lives in st.session_state["reviewer_name"] and
     # survives reruns. Every decision is recorded under this name, and the
     # decision buttons stay disabled until it is non-empty (ui/components.py).
@@ -109,9 +123,9 @@ def main():
     else:
         st.sidebar.caption("Residential property source loaded (reviewer leads only).")
 
-    if mode == "Review a batch":
+    if mode == MODE_REVIEW:
         review_batch(reference_df, reviewer, source_slot=source_slot, name_error_slot=name_error_slot)
-    elif mode == "Look up one business":
+    elif mode == MODE_LOOKUP:
         single_lookup(reference_df)
     else:
         bulk_clean(reference_df)

@@ -11,6 +11,7 @@ import pandas as pd
 import streamlit as st
 
 from column_mapping import missing_required_columns
+from src.config import demo_mode
 from src.pipeline import process_complaints
 from src.review import add_review_columns, split_auto_review
 from src.uploads import read_uploaded_csv
@@ -38,6 +39,11 @@ def bulk_progress_text(done: int, total: int, elapsed: float) -> str:
 
 
 def bulk_clean(reference_df):
+    if demo_mode():
+        # The sidebar does not offer this mode in demo mode; this keeps an
+        # upload from rendering if the page is reached some other way.
+        st.info("Cleaning a large file is not available in the demo.")
+        return
     st.subheader("Clean a large file")
     st.caption(
         "Upload a full export and this runs the same matching used in "
