@@ -44,7 +44,6 @@ TEXT_SELECTORS = [
     ".field-hint",
     ".field-error",
     ".disabled-reason",
-    ".oag-banner",
 ]
 
 # Text drawn on the navy header bar rather than on the page or sidebar.
@@ -216,6 +215,22 @@ def test_link_and_inline_code_colours_meet_aa(key, ground, theme):
         background = tuple((p + s) / 2 for p, s in zip(page[:3], sidebar[:3]))
     text = parse_colour(theme[key])
     assert contrast(text[:3], background) >= MIN_CONTRAST
+
+
+def test_stylesheet_has_no_banner_strip():
+    """The owner removed the grey "OAG internal tool" strip above the header,
+    so the masthead is the header alone: 16 + 36 + 16 px."""
+    assert ".oag-banner" not in app.CUSTOM_CSS
+    assert "--oag-masthead-height: 68px;" in app.CUSTOM_CSS
+
+
+def test_masthead_markup_has_no_banner_strip(monkeypatch):
+    drawn = []
+    monkeypatch.setattr(app.st, "html", drawn.append)
+    app.render_masthead("A Reviewer")
+    assert "oag-banner" not in drawn[0]
+    assert "OAG internal tool" not in drawn[0]
+    assert "Reviewer: A Reviewer" in drawn[0]
 
 
 @pytest.mark.parametrize("selector", HEADER_TEXT_SELECTORS)

@@ -42,8 +42,8 @@ CUSTOM_CSS = """
     --oag-disabled-fill: #E0E0E0;
     --oag-disabled-text: #454545;
     --oag-font: "Public Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-    /* Banner (8 + 21 + 8) plus header (16 + 36 + 16). */
-    --oag-masthead-height: 105px;
+    /* Header (16 + 36 + 16). */
+    --oag-masthead-height: 68px;
     --oag-focus-ring: 3px solid #162E51;
 }
 
@@ -51,7 +51,7 @@ html, body, [class*="css"] {
     font-family: var(--oag-font);
 }
 
-/* --- Banner and header ------------------------------------------------
+/* --- Header -------------------------------------------------------
    Drawn by app.py and pinned across the full window, above the sidebar as
    well as the page. The app body starts below them. */
 .oag-masthead {
@@ -61,21 +61,6 @@ html, body, [class*="css"] {
     right: 0;
     z-index: 999992;
     font-family: var(--oag-font);
-}
-
-.oag-banner {
-    background: var(--oag-surface);
-    color: var(--oag-text);
-    font-size: 0.875rem;
-    line-height: 1.5;
-    padding: 8px 48px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.oag-banner strong {
-    font-weight: 700;
 }
 
 .oag-header {
@@ -114,7 +99,7 @@ html, body, [class*="css"] {
 }
 
 /* Streamlit sizes the main column to 100dvh; below the masthead that would
-   run 105px past the window and scroll the whole app under the header. */
+   run 68px past the window and scroll the whole app under the header. */
 [data-testid="stAppViewContainer"] > div:has(> [data-testid="stMain"]),
 [data-testid="stMain"] {
     height: calc(100dvh - var(--oag-masthead-height));
@@ -177,14 +162,10 @@ html, body, [class*="css"] {
         height: 60px;
     }
 
-    .oag-banner,
     .oag-header {
         padding-left: 16px;
         padding-right: 16px;
         white-space: normal;
-    }
-
-    .oag-header {
         flex-wrap: wrap;
     }
 

@@ -62,13 +62,11 @@ from ui.styles import CONFIDENCE_STYLE  # noqa: F401
 
 
 def render_masthead(reviewer: str):
-    """The banner and navy header from the Option B design, pinned across the
-    full window by CUSTOM_CSS. The title is the page's only h1."""
+    """The navy header from the Option B design, pinned across the full
+    window by CUSTOM_CSS. The title is the page's only h1."""
     shown = _safe(reviewer) if reviewer else "not set"
     st.html(
         '<div class="oag-masthead">'
-        '<div class="oag-banner"><strong>OAG internal tool</strong>'
-        " · Authorized reviewers only · Data stays on this machine</div>"
         '<header class="oag-header">'
         '<h1 class="oag-title">Consumer Complaint Entity Cleaner</h1>'
         f'<div class="oag-reviewer">Reviewer: {shown}</div>'
