@@ -1215,3 +1215,64 @@ def test_unified_list_is_a_read_only_expander_when_the_switch_is_on(monkeypatch)
 
 def test_batch_review_has_no_unified_expander_with_the_switch_off(batch_app):
     assert not [e for e in batch_app.expander if e.label == "Other places this could be"]
+
+
+def _html_bodies(at):
+    return [element.proto.body for element in at.get("html")]
+
+
+def _batch_session(reviewer=""):
+    at = AppTest.from_file("app.py", default_timeout=180)
+    at.run()
+    at.sidebar.radio[0].set_value("Review a batch")
+    at.sidebar.text_input(key="reviewer_name").set_value(reviewer)
+    at.run()
+    at.sidebar.file_uploader[0].set_value(("fixture.csv", _FIXTURE_CSV, "text/csv"))
+    at.run()
+    assert not at.exception, [str(e) for e in at.exception]
+    return at
+
+
+def test_a_decided_row_shows_its_decision_and_undo_at_the_top_of_the_rail():
+    """Coming back to a decided row, the rail's first card names the decision
+    and Undo sits under it, in place of the empty "Will record" card that
+    read as though the row were undecided.
+
+    The decision is recorded in one session and read back in a second one:
+    after a decision button's st.rerun, AppTest keeps the previous row's
+    radio in its tree and every later run fails on that radio's missing key.
+    A browser drops it (checked by hand with Prev in the running app)."""
+    if AppTest is None:
+        pytest.skip("streamlit.testing.v1.AppTest is not available")
+    first = _batch_session("Test Reviewer")
+    assert any("Nothing picked yet." in body for body in _html_bodies(first))
+    next(b for b in first.button if b.label == "No match in registry").click().run()
+
+    at = _batch_session("Test Reviewer")
+    bodies = _html_bodies(at)
+    assert any("rail-card--recorded" in body and "No match found" in body for body in bodies)
+    assert not any("Nothing picked yet." in body for body in bodies)
+
+    next(b for b in at.button if b.label == "Undo this decision").click().run()
+    bodies = _html_bodies(at)
+    assert not any("rail-card--recorded" in body for body in bodies)
+    assert any("Nothing picked yet." in body for body in bodies)
+
+
+def test_example_file_choice_survives_a_trip_to_another_mode():
+    """Streamlit drops a widget's state while another mode is drawn; the
+    example file the reviewer picked comes back with the batch mode."""
+    if AppTest is None:
+        pytest.skip("streamlit.testing.v1.AppTest is not available")
+    at = AppTest.from_file("app.py", default_timeout=180)
+    at.run()
+    at.sidebar.radio[0].set_value("Review a batch")
+    at.run()
+    at.sidebar.selectbox(key="example_file_widget").set_value("eval_dirty_cases_3.csv")
+    at.run()
+    at.sidebar.radio[0].set_value("Look up one business")
+    at.run()
+    at.sidebar.radio[0].set_value("Review a batch")
+    at.run()
+    assert not at.exception, [str(e) for e in at.exception]
+    assert at.sidebar.selectbox(key="example_file_widget").value == "eval_dirty_cases_3.csv"

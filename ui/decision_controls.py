@@ -375,6 +375,32 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
         # layout carried this by naming the business in the button label; the
         # rail is too narrow for a long name to survive that, so the card does
         # the same job with room to render the address as well.
+        # A row decided earlier says so here, at the top of the rail, with its
+        # Undo beside it. Below the buttons it fell under the fold, and the
+        # empty "Will record" card read as though the row were undecided.
+        if existing is not None:
+            recorded_name = (
+                f'<div class="rail-name">{_safe(existing.name)}</div>' if existing.name else ""
+            )
+            recorded_address = (
+                f'<div class="rail-address">{_safe(existing.address)}</div>' if existing.address else ""
+            )
+            replacing = (
+                '<div class="rail-address">Pick and confirm below to replace it.</div>'
+                if selected_id
+                else ""
+            )
+            st.html(
+                '<div class="rail-card rail-card--recorded">'
+                '<h3 class="rail-label">Recorded</h3>'
+                f'<div class="rail-name">{_safe(ACTION_LABELS[existing.action])}</div>'
+                f"{recorded_name}{recorded_address}{replacing}"
+                "</div>",
+            )
+            if st.button("Undo this decision", key=f"undo-{key}", width="stretch"):
+                store.clear(key)
+                st.rerun()
+
         if selected_id:
             role_line = (
                 f'<div class="rail-address">{_safe(plain_role(selected_role, capitalize=True))}</div>'
@@ -389,7 +415,7 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
                 f'<div class="rail-address">{_safe(selected_address or "no address on file")}</div>'
                 "</div>",
             )
-        else:
+        elif existing is None:
             st.html(
                 '<div class="rail-card rail-card--empty">'
                 '<h3 class="rail-label">Will record</h3>'
@@ -460,16 +486,6 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
         if buttons.button("Skip", key=f"skip-{key}", width="stretch"):
             advance()
             st.rerun()
-
-        if existing is not None:
-            st.success(
-                f"Recorded: {ACTION_LABELS[existing.action]}"
-                + (f" — {existing.name}" if existing.name else ""),
-                icon=":material/check:",
-            )
-            if st.button("Undo this decision", key=f"undo-{key}", width="stretch"):
-                store.clear(key)
-                st.rerun()
 
         # Teach the nickname. Offered only where it can pay: the reviewer has
         # named an entity, and the tool did not already get there from what

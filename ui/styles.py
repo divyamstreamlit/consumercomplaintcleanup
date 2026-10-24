@@ -35,6 +35,7 @@ CUSTOM_CSS = """
     --oag-blue-dark: #1A4480;
     --oag-navy: #162E51;
     --oag-alert-red: #B50909;
+    --oag-success: #008817;
     --oag-surface: #F0F0F0;
     --oag-control-border: #71767A;
     --oag-container-border: #A9AEB1;
@@ -825,6 +826,11 @@ div[data-testid="stAlertContainer"]:has([data-testid="stAlertContentError"]) {
 
 .rail-card--active .rail-label {
     color: var(--oag-blue-dark);
+}
+
+/* A decision already on the row, edged green so it reads as done. */
+.rail-card--recorded {
+    border: 2px solid var(--oag-success);
 }
 
 .rail-card--empty {

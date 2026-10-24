@@ -31,6 +31,8 @@ from ui.data import (
 )
 from ui.decision_controls import decision_controls
 
+EXAMPLE_CHOICE_KEY = "example_file_choice"
+
 
 def pick_source(slot=None):
     """Let the reviewer upload a complaints file or pick a bundled one.
@@ -57,16 +59,28 @@ def pick_source(slot=None):
     if not samples:
         return None, None
     slot.caption("…or try one of the example files:")
+    # Streamlit drops a widget's state while it is not drawn, so switching to
+    # another mode would reset this to "(none)". The choice is kept under a
+    # key of its own and handed back as the index when the widget returns.
+    options = ["(none)"] + [os.path.basename(path) for path in samples]
+    kept = st.session_state.get(EXAMPLE_CHOICE_KEY, "(none)")
     choice = slot.selectbox(
         "Example file",
-        ["(none)"] + [os.path.basename(path) for path in samples],
+        options,
+        index=options.index(kept) if kept in options else 0,
         label_visibility="collapsed",
+        key="example_file_widget",
+        on_change=_keep_example_choice,
     )
     if choice == "(none)":
         return None, None
     path = next(p for p in samples if os.path.basename(p) == choice)
     with open(path, "rb") as handle:
         return handle.read(), choice
+
+
+def _keep_example_choice():
+    st.session_state[EXAMPLE_CHOICE_KEY] = st.session_state["example_file_widget"]
 
 
 HELD_RULE_LABELS = {
