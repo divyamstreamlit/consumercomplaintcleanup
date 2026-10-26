@@ -1,0 +1,10 @@
+row,date,wrong_merge_pct,missed_merge_pct,count_exact_pct,source,change
+2,2026-07-26,0.01,14.31,95.76,EVAL_ARCHIVE.md row 2,"Stem-only baseline on the rebuilt label file (the bar, not a clusterer)"
+3,2026-07-27,0.58,13.28,95.16,EVAL_ARCHIVE.md row 3,Clusterer measured against the stem bar
+4,2026-07-27,0.98,4.55,89.26,EVAL_ARCHIVE.md row 4,"Review fixes; owner-approved trade of wrong-merge (ceiling 1.10%) for missed-merge"
+5,2026-07-28,0.95,0.32,89.11,EVAL_ARCHIVE.md row 5,Missed-merge nearly closed
+16,2026-08-15,0.47,0.98,98.03,EVAL_ARCHIVE.md row 16,Merge veto: narrow-margin merges go to review
+135,2026-10-10,0.43,0.98,98.94,EVAL.md row 135,Stage 0a structural veto
+137,2026-10-10,0.02,0.90,98.64,EVAL.md row 137,Stem and admission guard
+138,2026-10-10,0.00,0.90,99.24,EVAL.md row 138,Guard branch merged to main
+151,2026-10-18,0.00,0.90,99.24,EVAL.md row 151 (re-run live 2026-10-24),Latest row; Tier B reproduced by eval_row.py --tier-b

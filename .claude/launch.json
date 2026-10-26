@@ -10,6 +10,16 @@
       ],
       "port": 8501,
       "autoPort": false
+    },
+    {
+      "name": "reviewer-demo",
+      "runtimeExecutable": "/bin/sh",
+      "runtimeArgs": [
+        "-c",
+        "exec env OAG_DEMO_MODE=1 PYTHONPATH=. .venv/bin/python -m streamlit run app.py --server.headless true --server.port 8599 --server.address 127.0.0.1"
+      ],
+      "port": 8599,
+      "autoPort": false
     }
   ]
 }
