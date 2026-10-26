@@ -14,6 +14,7 @@ import pytest
 import app
 from src import llm_review, pipeline, salesforce_client, service
 from src.config import DEMO_MODE_ENV, demo_mode
+from ui.review_batch import DEMO_SAMPLES
 
 try:
     from streamlit.testing.v1 import AppTest
@@ -150,8 +151,7 @@ def test_demo_app_serves_synthetic_files_with_no_uploader_and_a_private_store(de
 
     picker = next(s for s in at.sidebar.selectbox if s.label == "Complaints file")
     assert picker.value == "sample_complaints.csv"
-    assert "(none)" not in picker.options
-    assert all(o.endswith(".csv") for o in picker.options)
+    assert list(picker.options) == list(DEMO_SAMPLES)
     assert len(at.main.dataframe) >= 1  # the default file was run and reviewed
 
     # Decisions go to this session's temporary directory, never to output/.
@@ -159,6 +159,14 @@ def test_demo_app_serves_synthetic_files_with_no_uploader_and_a_private_store(de
     assert _under(session_dir, str(demo_on))
     assert not _under(session_dir, REPO_OUTPUT)
     assert os.path.exists(os.path.join(session_dir, "oag.sqlite"))
+
+
+def test_every_demo_sample_exists_and_maps_its_columns_automatically():
+    """A demo file whose headers need the column-mapping screen would greet a
+    visitor with a form that guesses wrong (eval_stress_cases_v1_150.csv did)."""
+    for name in DEMO_SAMPLES:
+        header = pd.read_csv(os.path.join("data", "synthetic", name), nrows=0).columns
+        assert {"complaint_id", "entered_business_name", "entered_address"} <= set(header), name
 
 
 def test_two_demo_sessions_do_not_share_a_directory(demo_on):

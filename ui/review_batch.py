@@ -34,13 +34,25 @@ from ui.decision_controls import decision_controls
 
 EXAMPLE_CHOICE_KEY = "example_file_choice"
 DEMO_DEFAULT_SAMPLE = "sample_complaints.csv"
+# The files demo mode offers, in picker order. Each one's headers map
+# automatically, so no column-mapping screen appears. eval_stress_cases_v1_150.csv
+# is left out because its case_id/entered_name headers do not.
+DEMO_SAMPLES = (
+    DEMO_DEFAULT_SAMPLE,
+    "eval_dirty_cases_1.csv",
+    "eval_dirty_cases_2.csv",
+    "eval_dirty_cases_3.csv",
+    "api_test_cases.csv",
+    "tenant_cases_v1.csv",
+)
 
 
 def pick_demo_source(slot):
-    """Demo mode's picker: a list of the bundled synthetic files, with no
-    upload. The default is sample_complaints.csv; the choice is kept under
+    """Demo mode's picker: the curated DEMO_SAMPLES files, with no upload.
+    The default is sample_complaints.csv; the choice is kept under
     EXAMPLE_CHOICE_KEY so it survives a switch of mode."""
-    samples = sorted(glob.glob(SAMPLE_GLOB))
+    present = {os.path.basename(path): path for path in glob.glob(SAMPLE_GLOB)}
+    samples = [present[name] for name in DEMO_SAMPLES if name in present]
     if not samples:
         return None, None
     names = [os.path.basename(path) for path in samples]
