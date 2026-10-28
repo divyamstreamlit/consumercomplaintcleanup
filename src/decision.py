@@ -547,12 +547,16 @@ def junk_floor(d: Decision, ev: Evidence) -> Decision:
     - an exact name identity is the strongest name evidence there is
       (C668/C670);
     - brand evidence, except for a residential rental name, whose words are
-      rare in the registry only because the builder excludes housing
-      licences (scoreboard row 27);
-    - a co-located lead, except for a residential rental complaint, which
-      the registry excluded by category and so cannot be its subject
+      rare in the storefront registry because housing licences are kept out
+      of it (D7; scoreboard row 27);
+    - a co-located lead, except for a residential rental complaint, whose
+      subject is a housing property the storefront registry does not hold
       (scoreboard row 28). Dropping the lead conjunct outright moves 30 of
       486 rows and costs about 13 Tier A rows.
+
+    A rental row's NO_MATCH here is the storefront lane's answer only. The
+    residential step that runs after the pipeline still resolves its property
+    and may name a party (src/residential_evidence.py, D7).
 
     The brand check runs last and only for rows that reach it: it builds a
     possessive-canonical index and is expensive (PERF track, EVAL_ARCHIVE.md).

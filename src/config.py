@@ -267,6 +267,13 @@ COMMON_NONBRAND_WORDS = {
 #   real registered housing organisations under it (`JUBILEE HOUSING`,
 #   `TRANSITIONAL HOUSING CORPORATION`, `NATIONAL FAIR HOUSING ALLIANCE INC.`,
 #   `HOUSING COUNSELING SERVICES INC`).
+#
+# The listed words were checked the same way (MEASURED 2026-10-27, 18,965
+# rows). They do occur in registered names: APARTMENTS 8 (`WOODNER
+# APARTMENTS`), RESIDENTIAL 20 (`ARIA RESIDENTIAL LLC.`), TENANT 3 (`2300
+# Master Tenant`), LANDLORD 1, the rest 0. Those are real businesses, so a
+# complaint sharing only such a word with one is a coincidence of vocabulary,
+# which is what rental_vocabulary_only in src/decision.py vetoes.
 RESIDENTIAL_RENTAL_WORDS = {
     "APARTMENT", "APARTMENTS", "RESIDENTIAL",
     "TENANT", "TENANTS", "LANDLORD",

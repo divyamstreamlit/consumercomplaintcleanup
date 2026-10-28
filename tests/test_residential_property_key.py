@@ -89,3 +89,10 @@ def test_unrouted_row_gets_a_key_but_never_a_party():
                                                           routed=False, confidence="REVIEW")]))
     assert out.iloc[0].property_id == "mar:77271"
     assert out.iloc[0].confidence == "REVIEW"
+
+
+def test_property_without_a_party_says_so_and_keeps_its_tier():
+    out = resolve_residential_property(pd.DataFrame([_row("my landlord", [_candidate("KLASCO LLC")])]))
+    row = out.iloc[0]
+    assert row.resolution_notes == "residential_property_only"
+    assert row.confidence == "NO_MATCH"

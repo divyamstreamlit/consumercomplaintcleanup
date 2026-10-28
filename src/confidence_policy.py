@@ -250,6 +250,11 @@ RULES: tuple[Rule, ...] = (
          "App pass (D7): a routed tenant row whose address resolves to one property and "
          "whose name names one corporate party there rises to MEDIUM. Never sets an entity.",
          "residential_evidence.py resolve_residential_property"),
+    Rule("R24", "residential_property_only", _t("NO_MATCH", "REVIEW"),
+         "App pass (D7): a routed tenant row whose address resolves to one property but "
+         "whose name names no corporate party there. The tier is unchanged; the note "
+         "says the property is identified.",
+         "residential_evidence.py resolve_residential_property"),
     Rule("R21", "office_nickname", _t("MEDIUM"),
          "Opt-in unified search: an office nickname found in the entered name points "
          "to one storefront business that clears the address vetoes. Capped at MEDIUM.",

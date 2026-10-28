@@ -49,6 +49,9 @@ STOREFRONT_MISS_CONFIDENCE = {"REVIEW", "NO_MATCH"}
 # `classify_row` to have weighed the address against, so a name/address
 # coincidence there is weaker evidence than the same coincidence on a REVIEW
 # row the storefront matcher already found *something* worth surfacing for.
+# MEASURED 2026-10-27 over 2,077 rows (Tier A, both tenant sets, the stress
+# set and 1,698 public DC complaints): 4 unrouted NO_MATCH rows carry address
+# leads and none clears both name bars, so the exclusion costs nothing seen.
 RESIDENTIAL_RECLASSIFY_NAME_SCORE = MEDIUM_SCORE_THRESHOLD
 
 # `name_score` is WRatio, which scores any substring containment 90 whatever
@@ -323,6 +326,12 @@ def resolve_residential_property(result_df: pd.DataFrame) -> pd.DataFrame:
             out.at[idx, "suggested_name"] = party.party_name
             out.at[idx, "suggested_address"] = party.premise_address
             out.at[idx, "resolution_notes"] = "residential_party_match"
+        elif property_id and routed and not _has_resolved_entity(row) \
+                and not str(row.get("resolution_notes") or ""):
+            # The storefront answer stays NO_MATCH or REVIEW, but the row is
+            # not empty: it names a property. Saying so keeps a reviewer from
+            # reading the storefront tier as "nothing found".
+            out.at[idx, "resolution_notes"] = "residential_property_only"
         property_ids.append(property_id)
         kinds.append(_property_kind(property_id))
         party_ids.append(party.party_id if party is not None else "")
