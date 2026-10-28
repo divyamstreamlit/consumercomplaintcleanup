@@ -94,6 +94,16 @@ shown side by side but not merged." Unified search (`src/unified_search.py`)
 lists both lanes in one candidate list and links a storefront and a property
 that share a MAR ID or SSL; a housing candidate never sets `entity_id`.
 
+For a tenant complaint the identified thing is the property: its MAR ID,
+else its SSL, else the safe address key. The owner ruled on 2026-10-27 to
+"keep D7's model and let them meet halfway". A routed row therefore carries
+the property key as its result. It may also carry a named party at MEDIUM,
+never HIGH, but only when the entered name distinctively matches a
+corporate party on file at that property. A generic phrase ("my landlord")
+or a natural person never earns the party. Housing licences stay out of the
+storefront registry; `scripts/diagnose_housing_pool.py` shows the matcher
+would tolerate them, but D7 does not need them there.
+
 Office nicknames follow three rulings from the same day. A nickname match
 never earns HIGH. A nickname that reaches a housing property or party raises
 an unresolved row to MEDIUM, with the party as the suggestion. The intake
