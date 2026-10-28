@@ -398,6 +398,30 @@ def partial_name_evidence(entered_name: str, registered_name: str, doc_freq: dic
     return leftover, not shared
 
 
+def _drop_street_echo_candidates(
+    candidates: list, input_tokens: set, entered_parsed: dict, doc_freq: dict, registry_tokens: dict
+) -> list:
+    """Drop candidates whose only name evidence is the street the complainant typed.
+
+    "Safeway Corcoran" at "Corcoran St NW & 17th" names CORCORAN twice, once as
+    the street. A housing licence called "1339 Corcoran" on Corcoran St NW then
+    shares a distinctive word and a street with Safeway #923, and the address
+    tie leaves the row unresolved. A candidate is dropped only when the entered
+    name has a non-street word and some other candidate shares one, so "Corcoran
+    Cafe" on Corcoran St still finds the businesses named after the street.
+    """
+    street_tokens = _significant_tokens(str(entered_parsed.get("StreetName", "")))
+    echo = input_tokens & street_tokens
+    rest = input_tokens - echo
+    if not echo or not rest or len(candidates) < 2:
+        return candidates
+    kept = [
+        candidate for candidate in candidates
+        if _distinctive_overlap(rest, registry_tokens[candidate[0].entity_id], doc_freq)[0]
+    ]
+    return kept or candidates
+
+
 def _distinctive_overlap(
     input_tokens: set,
     ref_tokens: set,
@@ -1514,6 +1538,9 @@ def disambiguate_by_address(
         )
         if has_distinctive:
             brand_candidates.append((reference_by_id[entity_id], is_exact))
+    brand_candidates = _drop_street_echo_candidates(
+        brand_candidates, input_tokens, entered_parsed, doc_freq, registry_tokens
+    )
     if not brand_candidates:
         # No distinctive-name candidate — but an all-generic name ("Georgetown
         # Cafe") whose entered address pins down exactly one registry business

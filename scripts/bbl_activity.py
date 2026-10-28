@@ -7,21 +7,7 @@ CATEGORYSERVICETYPE is a diagnostic cross-check, never a classification input.
 import warnings
 import pandas as pd
 
-HOUSING_ACTIVITIES = frozenset({
-    'Apartment',
-    'Bed and Breakfast',
-    'Boarding House',
-    'Cooperative Association',
-    'Hotel',
-    'Inn And Motel',
-    'Inn and Motel',
-    'One Family Rental',
-    'Rooming House',
-    'Short Term Rental',
-    'Short Term Vacation Rental Exemption',
-    'Two Family Rental',
-    'Vacation Rental',
-})
+from src.registry_lanes import HOUSING_ACTIVITIES
 
 NONHOUSING_ACTIVITIES = frozenset({
     'Ambulance',

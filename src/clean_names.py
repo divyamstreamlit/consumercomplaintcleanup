@@ -420,6 +420,12 @@ def _strip_numeric_tokens(name: str) -> str:
 
 
 def _distinct_names(reference_df) -> set:
+    # Housing licences are mostly LLC and building names. Counting them would
+    # push words like STATION past the generic floor and re-key the pin, so
+    # word statistics describe the storefront rows only.
+    from src.registry_lanes import storefront_rows
+
+    reference_df = storefront_rows(reference_df)
     return {_strip_numeric_tokens(normalize_name(name)) for name in reference_df["registered_name"]}
 
 
