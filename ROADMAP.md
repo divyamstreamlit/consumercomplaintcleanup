@@ -208,12 +208,18 @@ Why it is dropped, in the order the reasons actually weigh:
 2. **It was tried and it regressed the thing that does work.** Landed and
    reverted the same day, 2026-07-28: Tier A fell 44/45, 45/45, 21/21, 84/90,
    46/50 → 29/45, 25/45, 14/21, 60/90, 32/50.
-3. **Its real blocker is a different project.** The regression was *not*
-   housing-specific. Direct tracing showed WRatio candidate ranking losing to
-   short/generic-shaped names in the larger, heterogeneous 57,516-row pool
-   regardless of subtype (`"Target on 14th"` ranked `Bet on Gaming Holdings DC,
-   LLC` above Target). Doing item 3 properly means first fixing candidate
-   ranking at scale — a matching-quality project, not a data-loading one.
+3. **The matching blocker is closed; the scope decision is not.** Against
+   current `main`, the 42,318-row registry with housing (built by
+   `scripts/diagnose_housing_pool.py`) scores Tier A 200/200 with 0 rows
+   moved (scoreboard row 153). Two fixes produced that: word statistics and
+   the generic-word pin read storefront rows only, and address
+   disambiguation ignores a candidate whose only shared word is the entered
+   street. The July "WRatio ranking" diagnosis does not reproduce; the July
+   pool also carried ~16,000 duplicate rows from a builder defect since fixed.
+   `docs/research/LARGE_POOL_MATCHING.md` holds the per-row causes. What
+   remains is D7: the owner ruled on 2026-10-07 that housing and storefronts
+   are shown side by side, not merged, and Tier A holds no tenant-shaped rows
+   to show that a merged registry serves tenants.
 4. **The trade is bad.** It regresses measured, demonstrable behavior to add a
    capability the demo cannot demonstrate.
 
@@ -226,8 +232,8 @@ this tool to OAG without saying so would misrepresent its coverage.
 
 Consequences: item 4 is dropped too (below). The registry stays at 18,048 rows
 and `GENERIC_TOKEN_MIN_ROWS` stays 15. Reopen only on an explicit scope change
-from the project owner — and if it is reopened, reason 3 is the starting point,
-not the data load. Full numbers for the attempt: `EVAL.md` scoreboard blocks
+from the project owner. If it is reopened, the matcher is ready (reason 3);
+the open questions are D7 and a tenant-shaped label set. Full numbers for the attempt: `EVAL.md` scoreboard blocks
 3–4 and row 6.
 
 **Note, 2026-09-01 — separate residential lane.** This decision still stands:

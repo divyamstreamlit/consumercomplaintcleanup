@@ -18,9 +18,10 @@ Response. Residential rental housing remains deliberately excluded from the
 `BUSINESSACTIVITY`; on September's export it excludes 37,007 of 70,429 active
 business licences (52.5%). July's shipped subtype filter excluded 36,999 of
 68,205 (54.2%).
-Adding them to the storefront matcher regressed Tier A matching broadly in the
-2026-07-28 experiment, so that mixed-registry approach was dropped on
-2026-08-15 (see `ROADMAP.md` item 3 and `data/reference/SOURCE.md`).
+They stay out of the storefront registry by scope decision (`ROADMAP.md`
+item 3, `ARCHITECTURE.md` D7). The matcher no longer blocks that decision:
+with housing added, Tier A still scores 200/200
+(`scripts/diagnose_housing_pool.py`).
 
 | September measurement | Housing licences | Active Business Licences | Share |
 |---|---:|---:|---:|

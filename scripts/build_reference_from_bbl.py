@@ -43,15 +43,10 @@ What this does, and why (see data/reference/SOURCE.md for the full narrative):
   premises (10,407); only 353 are lost to unreadable source data (250 zips
   that are not a readable 5-digit code, 103 addresses with fewer than four
   comma-separated parts). Nothing DC-shaped is being silently discarded.
-  ROADMAP item 3 tried including these 2026-07-28 and reverted the same day
-  — see `ROADMAP.md` and `EVAL_ARCHIVE.md` scoreboard block 3/4 — the ~3x larger,
-  more heterogeneous registry it produced degraded WRatio candidate ranking
-  across the board (e.g. "Target on 14th" no longer ranking Target in its
-  top 3), not just on housing-shaped queries. **Item 3 was dropped outright
-  2026-08-15**: this exclusion is now a settled scope decision, not a
-  temporary filter awaiting reinclusion. Removing it is a scope change that
-  needs the project owner, and would need the candidate-ranking problem above
-  solved first.
+  Housing stays out by scope decision (ROADMAP item 3, ARCHITECTURE D7).
+  The matcher tolerates it: scripts/diagnose_housing_pool.py adds the
+  housing lane and Tier A still scores 200/200. Removing the exclusion is
+  a scope change that needs the project owner.
 - Prefers ENTITYTRADENAME (the consumer-facing DBA name) over ENTITYNAME
   (the legal name, which has confirmed typo variants like "STARBUCK
   CORPORATION" vs "STARBUCKS CORPORATION" in the raw data).

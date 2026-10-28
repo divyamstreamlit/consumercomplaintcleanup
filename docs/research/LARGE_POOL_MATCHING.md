@@ -28,35 +28,35 @@ residential lane offers property-scoped leads instead.
 
 ## 2. What we know, and how well
 
-**INHERITED, and in need of re-measurement.** `ROADMAP.md` says the regression
-was not housing-specific. It blames WRatio candidate ranking in the larger
-pool, and gives one trace: "Target on 14th" ranked *Bet on Gaming Holdings DC,
-LLC* above Target.
+**MEASURED 2026-10-27.** `scripts/diagnose_housing_pool.py` builds the housing
+lane with the shipped builder's parsing, dedup and licence ids. It adds
+23,353 housing rows to the 18,965-row registry, a 42,318-row pool, and runs
+every Tier A suite against both. Before the fixes below, the pool cost 3 of
+200 rows, all in `eval_dirty_cases_1`. No lost row picked a housing licence.
+Each cause was confirmed by ablation:
 
-**MEASURED 2026-10-27, against today's scorers.** On normalized strings, WRatio
-now ranks Target first:
+| Row | Entered | Cause |
+|---|---|---|
+| C007 | Starbucks at the train station | Housing names push STATION past the generic floor, so the row resolves HIGH where REVIEW is expected |
+| C030 | Speedy Tax and Accounting | Any registry change re-keys the generic-word pin and switches it off |
+| C011 | Safeway Corcoran, Corcoran St NW & 17th | The housing licence "1339 Corcoran" on Corcoran St NW qualifies on the street name and ties Safeway #923 |
 
-| Entered | Candidate | WRatio | token_set | token_sort |
-|---|---|---:|---:|---:|
-| TARGET ON 14TH | BET ON GAMING HOLDINGS DC | 85.5 | 35.9 | 25.6 |
-| TARGET ON 14TH | TARGET | 90.0 | 100.0 | 60.0 |
+Two fixes close all three (scoreboard row 153). Word statistics and the pin
+hash read storefront rows only (`src/registry_lanes.py`,
+`_distinct_names` in `src/clean_names.py`). Address disambiguation drops a
+candidate whose only shared word is the entered street
+(`_drop_street_echo_candidates` in `src/disambiguate.py`). The pool now
+scores 200/200, and the shipped registry moved 0 rows.
 
-This does not refute the July trace. The July run used different
-normalization, and the containment guard did not exist yet. What it shows is
-that the trace cannot be re-used as evidence today. Before building anything,
-rebuild the 57,516-row pool and re-run Tier A against current `main`. The
-July drop may since have shrunk, moved, or changed cause. This repo's
-diagnosis catalogue (`docs/DIAGNOSIS_FAILURE_CATALOGUE.md`) records 32 cases
-where a confident mechanism claim was wrong, so run the `verify-diagnosis`
-skill on any cause you find.
+The July drop (240/251 to 160/251) does not reproduce. Its pool held 57,516
+rows, about 16,000 of them duplicates from a builder defect fixed
+2026-09-05. Its "WRatio ranking" trace does not reproduce on today's
+scorers either: WRatio ranks Target first for "Target on 14th".
 
-One more observation from the measurement deserves weight. The two scores
-are separated by only 4.5 points, which falls inside the band between
-`MEDIUM_SCORE_THRESHOLD` (80) and `HIGH_SCORE_THRESHOLD` (92) in
-`src/config.py`. A bigger pool adds more candidates in that band, so a
-near-tie becomes more likely even when the right answer still ranks first.
-That is INFERRED, and it points at margin rules (§5.4) as much as at
-ranking.
+Adding expired licences as well costs 14 rows: 11 from expired storefronts,
+none from expired housing. None of the 14 picks an expired row; most fall
+to REVIEW. Expired licences therefore stay in the reviewer-triggered lane
+(`src/expired_lane.py`).
 
 ## 3. How the matcher works today
 
@@ -151,10 +151,12 @@ stacked suffixes, so check that our normalizer handles stacking too.
 
 ## 5. Experiments, in order
 
-Each step lists what it would show. Run them in this order, because each one
-makes the next one measurable.
+Each step lists what it would show. Step 5.1 is done and §2 holds its
+result; with the pool at 200/200, steps 5.3–5.5 have no measured loss to
+fix. The open work is a tenant-shaped label set, without which no step can
+show that housing helps tenants.
 
-### 5.1 Build the shadow suite first
+### 5.1 Build the shadow suite first (done)
 
 Add a script that runs Tier A against the storefront registry plus housing,
 the July setup, and reports per-suite counts. It should be a diagnostic, not a

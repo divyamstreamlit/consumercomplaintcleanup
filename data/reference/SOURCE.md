@@ -29,12 +29,10 @@ evaluated and removed — no address field, never usable for this pipeline.)
   `LICENSESUBTYPE` rule excluded `Housing: Residential` / `Housing: Transient`
   and removed 36,999 of 68,205 (54.2%); September's export no longer
   publishes those subtype fields, so the old mechanism is provenance rather
-  than current behaviour. **ROADMAP item 3 tried removing this exclusion
-  2026-07-28 and reverted it the same day** — see `ROADMAP.md` and
-  `EVAL.md` scoreboard blocks 3/4; the larger, more heterogeneous registry
-  it produced degraded WRatio candidate ranking broadly, not just on
-  housing-shaped queries. **That item was dropped outright 2026-08-15**, so
-  this exclusion is a settled scope boundary rather than a pending TODO —
+  than current behaviour. **The exclusion is a scope decision (ROADMAP item 3,
+  ARCHITECTURE D7), not a matching limit:** with the housing lane added,
+  Tier A scores 200/200 (`scripts/diagnose_housing_pool.py`, scoreboard
+  row 153). The exclusion stays until the owner changes that scope —
   the consequence, stated plainly because the sponsor's office is Consumer
   and *Tenant* Response: tenant/rental complaints are outside this
   registry's coverage and will not resolve. Notably does **not** filter on `PREMISEINDC` —
