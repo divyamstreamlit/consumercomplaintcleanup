@@ -230,6 +230,12 @@ NOTE_EXPLANATIONS = {
         "name/address come from the rental registry, not the business "
         "registry, so confirm the party's role before using it."
     ),
+    "residential_party_match": (
+        "A tenant complaint. Its address resolves to one property, and the "
+        "name typed names one company on file there. Promoted to MEDIUM on "
+        "that agreement; the property is the result and the company is a "
+        "party to it, so confirm the party's role before using it."
+    ),
 }
 
 

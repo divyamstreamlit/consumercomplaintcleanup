@@ -246,6 +246,10 @@ RULES: tuple[Rule, ...] = (
     Rule("R20", "residential_address_match", _t("MEDIUM"),
          "App pass: a REVIEW row whose name the rental registry confirms rises to MEDIUM.",
          "residential_evidence.py promote_residential_matches"),
+    Rule("R23", "residential_party_match", _t("MEDIUM"),
+         "App pass (D7): a routed tenant row whose address resolves to one property and "
+         "whose name names one corporate party there rises to MEDIUM. Never sets an entity.",
+         "residential_evidence.py resolve_residential_property"),
     Rule("R21", "office_nickname", _t("MEDIUM"),
          "Opt-in unified search: an office nickname found in the entered name points "
          "to one storefront business that clears the address vetoes. Capped at MEDIUM.",

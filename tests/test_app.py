@@ -55,6 +55,9 @@ def test_residential_index_returns_none_for_missing_version():
 
 
 def test_attach_residential_evidence_is_property_first_and_reviewer_only(monkeypatch):
+    """The entered name is the licensee's alias, so under the owner's
+    2026-10-27 D7 ruling the routed row rises to MEDIUM with the party. It
+    stayed NO_MATCH before that ruling. entity_id is still never set."""
     relationship = {column: "" for column in RELATIONSHIP_COLUMNS}
     relationship.update(
         {
@@ -95,7 +98,8 @@ def test_attach_residential_evidence_is_property_first_and_reviewer_only(monkeyp
     candidate = candidates_from_json(enriched.loc[0, "residential_candidates"])[0]
     assert candidate.party_id == "dc-corp:C-123"
     assert enriched.loc[0, "entity_id"] == ""
-    assert enriched.loc[0, "confidence"] == "NO_MATCH"
+    assert enriched.loc[0, "confidence"] == "MEDIUM"
+    assert enriched.loc[0, "property_id"] == "MAR:123"
 
 
 # --------------------------------------------------------------------------

@@ -20,16 +20,20 @@ The residential index is a parameter, never a global, so this module needs no
 Streamlit and no knowledge of where the index is cached.
 """
 
+import re
+
 import pandas as pd
 from rapidfuzz import fuzz
 
-from src.clean_names import normalize_name
+from src.clean_names import name_tokens, normalize_name
 from src.config import MEDIUM_SCORE_THRESHOLD
 from src.pipeline import NUM_ALTERNATES
+from src.registry_dedup import _name_dedup_key
 from src.plain_labels import plain_role, plain_source
 from src.residential import (
     candidates_from_json,
     candidates_to_json,
+    is_individual_party,
     is_residential_complaint,
 )
 
@@ -67,6 +71,22 @@ PROMOTION_COLUMNS = (
     "residential_reclassified",
     "residential_registered_businesses",
 )
+PROPERTY_COLUMNS = (
+    "property_id",
+    "property_key_kind",
+    "residential_party_id",
+)
+
+# A comma- or bracket-separated clause made only of these words describes the
+# respondent instead of naming it: "C.B. Thornton Realty, my landlord". The
+# clause is dropped before a party is scored, so it neither dilutes a real name
+# nor earns a party on its own. Interior words are never removed, so
+# "Skyline Apartments Management" keeps APARTMENTS.
+TENANT_FILLER_WORDS = frozenset({
+    "MY", "OUR", "THE", "A", "LANDLORD", "LANDLORDS", "APARTMENT", "APARTMENTS",
+    "BUILDING", "MANAGEMENT", "MANAGER", "COMPANY", "PROPERTY", "LEASING",
+    "OFFICE", "RENTAL", "OWNER",
+})
 
 
 def _has_resolved_entity(row) -> bool:
@@ -234,11 +254,91 @@ def promote_residential_matches(result_df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def attach_residential_evidence(result_df: pd.DataFrame, index) -> pd.DataFrame:
-    """Attach reviewer-only property leads, then promote confirmed REVIEW rows.
+def strip_tenant_filler(entered_name) -> str:
+    """Drop clauses that only describe the respondent ("my landlord")."""
+    clauses = re.split(r"[,;()\[\]]", str(entered_name or ""))
+    kept = [
+        c for c in clauses
+        if c.strip() and not set(name_tokens(c)) <= TENANT_FILLER_WORDS
+    ]
+    return ", ".join(c.strip() for c in kept)
 
-    Routing first, promotion second: the promotion reads the leads the routing
-    step wrote. This is the full behaviour the reviewer app applies to every
-    batch.
+
+def _property_kind(property_id: str) -> str:
+    return property_id.split(":", 1)[0] if ":" in property_id else ""
+
+
+def _named_party(entered_name, candidates) -> object | None:
+    """The one corporate party the entered name distinctively names, or None.
+
+    Names are compared with legal suffixes dropped, as the registry dedups
+    them, so "Klasco" names "KLASCO LLC" and two spellings of one LLC are one
+    party. Both bars the REVIEW promotion uses must clear: WRatio, and its
+    whole-string components alone. A natural person never qualifies (D7), and
+    two distinct parties that both qualify cancel out.
     """
-    return promote_residential_matches(attach_residential_routing(result_df, index))
+    typed = _name_dedup_key(strip_tenant_filler(entered_name))
+    if not typed:
+        return None
+    qualifying = {}
+    for candidate in candidates:
+        if is_individual_party(candidate.entity_type, candidate.party_name):
+            continue
+        for other in (_name_dedup_key(n) for n in (candidate.party_name, *candidate.party_aliases)):
+            if not other:
+                continue
+            full = max(fuzz.ratio(typed, other), 0.95 * fuzz.token_sort_ratio(typed, other))
+            if (fuzz.WRatio(typed, other) >= RESIDENTIAL_RECLASSIFY_NAME_SCORE
+                    and full >= RESIDENTIAL_RECLASSIFY_FULL_NAME_SCORE):
+                qualifying.setdefault(_name_dedup_key(candidate.party_name), candidate)
+                break
+    return next(iter(qualifying.values())) if len(qualifying) == 1 else None
+
+
+def resolve_residential_property(result_df: pd.DataFrame) -> pd.DataFrame:
+    """Record the complaint's property key, and its named party at MEDIUM (D7).
+
+    A row whose residential candidates or address leads sit on exactly one
+    property gets that `property_id` (MAR, else SSL, else address key) and its
+    kind. A routed row with no resolved entity is then raised to MEDIUM, never
+    HIGH, when its entered name distinctively names one corporate party at that
+    property. `entity_id` is never set: the property is the result.
+    """
+    out = result_df.copy()
+    property_ids, kinds, party_ids = [], [], []
+    for idx, row in out.iterrows():
+        routed = bool(row.get("residential_routed"))
+        candidates = candidates_from_json(
+            row["residential_candidates"] if routed else row["residential_address_leads"]
+        )
+        properties = {c.property_id for c in candidates}
+        property_id = next(iter(properties)) if len(properties) == 1 else ""
+        party = None
+        if property_id and routed and not _has_resolved_entity(row) \
+                and str(row.get("confidence", "")) in STOREFRONT_MISS_CONFIDENCE:
+            entered = row.get("entered_business_name", row.get("business_name", ""))
+            party = _named_party(entered, candidates)
+        if party is not None:
+            out.at[idx, "confidence"] = "MEDIUM"
+            out.at[idx, "suggested_name"] = party.party_name
+            out.at[idx, "suggested_address"] = party.premise_address
+            out.at[idx, "resolution_notes"] = "residential_party_match"
+        property_ids.append(property_id)
+        kinds.append(_property_kind(property_id))
+        party_ids.append(party.party_id if party is not None else "")
+    out["property_id"] = property_ids
+    out["property_key_kind"] = kinds
+    out["residential_party_id"] = party_ids
+    return out
+
+
+def attach_residential_evidence(result_df: pd.DataFrame, index) -> pd.DataFrame:
+    """Attach reviewer-only property leads, promote confirmed REVIEW rows, then
+    record the property key and any named party.
+
+    Each step reads what the one before it wrote. This is the full behaviour
+    the reviewer app applies to every batch.
+    """
+    return resolve_residential_property(
+        promote_residential_matches(attach_residential_routing(result_df, index))
+    )

@@ -496,6 +496,22 @@ def render_ai_feedback(batch_id: str, row_key: str, record: dict, reviewer: str,
         st.caption(f"Recorded: you marked this suggestion {dict(verdicts)[stored['verdict']]}.")
 
 
+_PROPERTY_KEY_LABELS = {"mar": "MAR address ID", "ssl": "SSL parcel", "address": "Address key"}
+
+
+def render_property_key(latest: dict):
+    """Show the property this complaint resolved to (D7: the property is the result)."""
+    property_id = str(latest.get("property_id") or "")
+    if not property_id:
+        return
+    kind = _PROPERTY_KEY_LABELS.get(str(latest.get("property_key_kind") or ""), "Property")
+    value = property_id.split(":", 1)[-1]
+    st.markdown(
+        f'<div class="sugg-row">Property: {_safe(kind)} {_safe(value)}</div>',
+        unsafe_allow_html=True,
+    )
+
+
 def render_residential_address_leads(latest: dict):
     """Show residential-source parties at this address for a storefront miss.
 
@@ -525,6 +541,7 @@ def render_residential_address_leads(latest: dict):
         '<div class="field-label">Rental registry records at this address</div>',
         unsafe_allow_html=True,
     )
+    render_property_key(latest)
     if reclassified:
         st.caption(
             "The top record's name matched closely enough to promote this to "
@@ -646,6 +663,12 @@ def render_residential_records(latest: dict):
     if not candidates:
         st.caption(residential_empty_reason(latest))
         return
+    render_property_key(latest)
+    if latest.get("resolution_notes") == "residential_party_match":
+        st.caption(
+            "The entered name names one company on file at this property, so "
+            "it is suggested above at MEDIUM. Confirm its role before use."
+        )
     for candidate in candidates:
         role = plain_role(candidate.party_role, capitalize=True)
         score = (

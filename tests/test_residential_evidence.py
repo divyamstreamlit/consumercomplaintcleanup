@@ -22,6 +22,7 @@ from src.residential_evidence import (
     attach_residential_routing,
     full_name_score,
     promote_residential_matches,
+    resolve_residential_property,
 )
 
 
@@ -147,11 +148,15 @@ def test_the_full_step_gives_what_the_old_app_function_gave(index):
     assert _pinned_view(attach_residential_evidence(_batch(), index)) == PINNED
 
 
-def test_the_full_step_is_routing_then_promotion(index):
+def test_the_full_step_is_routing_then_promotion_then_property(index):
+    """The owner's 2026-10-27 D7 ruling added a third step: the property key
+    and any named party. It was routing then promotion alone before that."""
     batch = _batch()
     pd.testing.assert_frame_equal(
         attach_residential_evidence(batch, index),
-        promote_residential_matches(attach_residential_routing(batch, index)),
+        resolve_residential_property(
+            promote_residential_matches(attach_residential_routing(batch, index))
+        ),
     )
 
 
