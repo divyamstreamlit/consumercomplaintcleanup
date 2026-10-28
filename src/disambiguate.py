@@ -58,9 +58,10 @@ _MIN_IDENTITY_TOKENS = 2
 
 # A house number is independent evidence at an ordinary storefront, but at an
 # extreme shared premise it identifies only the building.  Measured over the
-# live 18,048-row registry (2026-08-27), exactly six range-aware premise groups
-# carry at least 50 registrations (50, 50, 60, 71, 73, 281); the next group has
-# 46.  This is deliberately a guard against applying the stricter name test
+# 18,965-row registry (2026-10-27), exactly six range-aware premise groups
+# carry at least 50 registrations (50, 51, 64, 75, 80, 306); the next group has
+# 49, so one more registration at that premise moves it across.
+# tests/test_dense_premise_claim.py re-derives these figures.  This is deliberately a guard against applying the stricter name test
 # everywhere, not the mechanism that decides whether two names describe the
 # same tenant -- _name_leads_candidate does that below.
 _DENSE_PREMISE_MIN_BUSINESSES = 50

@@ -24,11 +24,9 @@ What the pass does, per row
 
 Ranking
 -------
-INHERITED (ROADMAP.md item 3, EVAL_ARCHIVE.md rows 5-6; not re-run here): on
-2026-07-28 the registry was rebuilt with 36,999 housing licences, and Tier A
-fell from 44/45 45/45 21/21 84/90 46/50 to 29/45 25/45 14/21 60/90 32/50.
-ROADMAP traces it to WRatio ranking short or generic names above the right
-one in a larger, mixed pool, and calls it not housing-specific.
+Housing stays out of the storefront pool by scope (ARCHITECTURE.md D7), not
+because the matcher fails with it: scripts/diagnose_housing_pool.py adds the
+housing lane and Tier A still scores 200/200 (scoreboard row 153).
 
 MEASURED here (`fuzz.WRatio("MAKETTO", "A") == 90`): WRatio scores any
 containment at 90, and 75 registry names have three letters or fewer. A score

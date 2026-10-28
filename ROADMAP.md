@@ -230,8 +230,8 @@ and will not. This is now a **stated limitation of the demo, not a gap being
 worked** — item 7's writeup is required to name it in those terms. Presenting
 this tool to OAG without saying so would misrepresent its coverage.
 
-Consequences: item 4 is dropped too (below). The registry stays at 18,048 rows
-and `GENERIC_TOKEN_MIN_ROWS` stays 15. Reopen only on an explicit scope change
+Consequences: item 4 is dropped too (below). `GENERIC_TOKEN_MIN_ROWS` stays 15,
+guarded by `tests/test_config_claims.py`. Reopen only on an explicit scope change
 from the project owner. If it is reopened, the matcher is ready (reason 3);
 the open questions are D7 and a tenant-shaped label set. Full numbers for the attempt: `EVAL.md` scoreboard blocks
 3–4 and row 6.

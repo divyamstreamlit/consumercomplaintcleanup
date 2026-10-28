@@ -3,48 +3,20 @@
 Threshold values were originally written as placeholders pending empirical
 tuning against a labeled evaluation set.
 
-CAUTION (verified 2026-07-26): every figure quoted in the comments below was
-measured against an earlier ~2,000-row registry. The registry in
-data/reference/dc_businesses.csv has since grown by roughly an order of
-magnitude. Each block below has been corrected in place; the *values* have not
-been changed. Do not trust a document-frequency claim in this file that is not
-dated 2026-07-26 or later.
+No threshold here has been calibrated by a sweep; the values are the
+originals, kept because no measurement has moved a Tier A or Tier B row.
+The document-frequency figures in the comments below are dated, and every
+one marked `[df-claims]` is re-derived from data/reference/dc_businesses.csv
+by tests/test_config_claims.py, so a registry rebuild that moves one fails a
+test instead of leaving the comment stale. The current registry holds
+18,965 rows; figures quoted at 18,048, 19,036 or 19,053 rows name the
+registry they were measured on.
 
-STATUS 2026-08-15: recalibration is **no longer a scheduled roadmap item**.
-ROADMAP item 4 (recalibrate GENERIC_TOKEN_MIN_ROWS) was dropped together with
-item 3 (rebuild the registry with rental housing). The measured margins are
-wide (see GENERIC_TOKEN_MIN_ROWS below). Read "pending tuning" in the comments
-that follow as "settled at this registry size", not as scheduled work. If the
-registry is ever rebuilt, re-derive these from freshly measured document
-frequencies rather than adjusting them by argument.
-
-STATUS 2026-09-16: the registry WAS rebuilt, so the sentence above was
-exercised rather than hypothetical. The 2026-09-16 BBL refresh took it from
-18,048 rows to 19,053, and every marked figure below was re-derived against
-the new file. Twelve of the twenty moved and are corrected in place with their
-superseded values kept readable beside them.
-
-None of the twelve changes a decision, and that is the reason no threshold
-moved with them. The seven brand tokens that GENERIC_TOKEN_MIN_ROWS actually
-adjudicates are unchanged at 2-7, against a floor of 15 and a generic
-vocabulary that still starts at 178+; the two neighborhood tokens that earn
-their list membership on frequency, SHAW and PETWORTH, sit at 11 and 4 and
-stay far under the floor. The twelve that moved are the ones already generic
-by a wide margin, where a few more rows change nothing, plus PETWORTH's move
-from 3 to 4 well inside the floor. GENERIC_TOKEN_MIN_ROWS therefore stays at
-15 on measurement, not on inertia. Twenty-eight OTHER tokens did cross the
-floor on this rebuild (CAMPUS 13->22, MIDDLE 13->19, ISLAND, DAVIS, CORNER,
-PLAZA and others), all in the became-generic direction; none is quoted here or
-decides a documented case, but that count is the honest measure of how much a
-5.6% registry growth moves an absolute frequency floor.
-
-STATUS 2026-09-07: that last sentence is now enforced rather than requested.
-tests/test_config_claims.py re-derives every figure marked `[df-claims]` below
-from data/reference/dc_businesses.csv via token_document_frequency -- the same
-call src/pipeline.py:149 makes -- and fails on any mismatch, so a registry
-rebuild goes red here instead of leaving the comments quietly stale. Nine of
-the twenty figures had drifted by the time that guard was written; each is
-corrected in place below with its original value left readable.
+GENERIC_TOKEN_MIN_ROWS is an absolute count, so registry growth moves words
+across it: the 2026-09-16 refresh (5.6% growth) pushed 28 tokens over the
+floor, none of them a token any documented case depends on. If the registry
+is rebuilt, re-derive the constants below from fresh frequencies rather than
+adjusting them by argument.
 """
 
 import os
