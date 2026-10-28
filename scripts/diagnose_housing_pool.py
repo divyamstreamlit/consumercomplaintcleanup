@@ -20,8 +20,16 @@ import pandas as pd
 
 sys.path.insert(0, ".")
 import scripts.build_reference_from_bbl as bbl  # noqa: E402
+from scripts.eval_against_labels import evaluate  # noqa: E402
 from scripts.eval_row import REFERENCE, load_targets, run_tier_a  # noqa: E402
 from src.entity_ids import licence_entity_ids  # noqa: E402
+
+# v1 expects the shipped design (housing reached through the residential lane);
+# v2 expects the housing licence itself, so it is only meaningful on the pool.
+TENANT_SUITES = (
+    "data/synthetic/tenant_cases_v1.csv",
+    "data/synthetic/tenant_cases_v2_housing_pool.csv",
+)
 
 TENANT_WORDS = r"\b(?:APARTMENTS?|APTS?|LANDLORD|RENT|RENTAL|LEASE|UNIT|TENANTS?|CONDO\w*)\b"
 
@@ -98,6 +106,17 @@ def main() -> int:
                         for p in targets["tier_a"]])
     tenantish = labels["entered_business_name"].fillna("").str.upper().str.contains(TENANT_WORDS)
     print(f"\nTier A rows whose entered name carries a tenant word: {int(tenantish.sum())}/{len(labels)}")
+
+    print(f"\n{'tenant suite':55s} {'base':>6s} {'pool':>6s}")
+    for path in TENANT_SUITES:
+        labels = pd.read_csv(path)
+        on_base = evaluate(labels, reference)
+        on_pool = evaluate(labels, pool)
+        print(f"{os.path.splitext(os.path.basename(path))[0]:55s} "
+              f"{int(on_base['pass'].sum()):>3d}/{len(labels):<2d} {int(on_pool['pass'].sum()):>3d}/{len(labels):<2d}")
+        for _, r in on_pool[~on_pool["pass"]].iterrows():
+            print(f"    {r['complaint_id']}: expected {r['expected_outcome']} {r['expected_entity_id'] if pd.notna(r['expected_entity_id']) else ''}"
+                  f" -> {r['confidence']} {r['entity_id'] if pd.notna(r['entity_id']) else ''}")
 
     if args.out:
         rows.to_csv(os.path.join(args.out, "shadow_rows.csv"), index=False)

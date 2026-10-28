@@ -53,6 +53,17 @@ rows, about 16,000 of them duplicates from a builder defect fixed
 2026-09-05. Its "WRatio ranking" trace does not reproduce on today's
 scorers either: WRatio ranks Target first for "Target on 14th".
 
+The script also scores two tenant label sets, neither part of Tier A.
+`tenant_cases_v1` encodes the shipped design: a housing landlord is NO_MATCH
+in the matcher and reaches the reviewer through the residential lane. It
+passes 24/24 on the shipped registry and 12/24 on the pool, where nine rows
+resolve to the landlord's own housing licence and three generic manager
+names fall to REVIEW. Those failures are D7 showing in the data, not
+matcher defects. `tenant_cases_v2_housing_pool` (five rows on large owners
+and managers) expects the housing licence and passes 4/5 on the pool. Its
+one failure is by design: T103 resolves HIGH on a licence address that has
+no quadrant.
+
 Adding expired licences as well costs 14 rows: 11 from expired storefronts,
 none from expired housing. None of the 14 picks an expired row; most fall
 to REVIEW. Expired licences therefore stay in the reviewer-triggered lane

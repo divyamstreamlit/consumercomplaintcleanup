@@ -1,0 +1,6 @@
+complaint_id,entered_business_name,entered_address,expected_entity_id,expected_outcome,test_category
+T101,Greystar,2140 L St NW apt 612,,REVIEW,property_manager_not_licensee
+T102,70 Eye Street Acquisition,70 I St SE,BL500124000447,HIGH,owner_llc_exact_name
+T103,Delta 2 Owner,1400 Florida Ave NE,BL500125000297,MEDIUM,registry_address_missing_quadrant
+T104,my landlord,808 Bladensburg Rd NE apt 3,,NO_MATCH,generic_tenant_phrase
+T105,Equity Residential,1210 Mass Ave NW,BL69001384,HIGH,large_owner_exact_name
