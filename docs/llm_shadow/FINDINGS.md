@@ -29,6 +29,25 @@ tenth, T007, Ultra picked a housing licensee where Super answered
 `ambiguous_party`; the same company holds both roles there, so Super's answer
 is the safer one. Super is therefore the default, and it is also the fastest.
 
+Super also stays the default against Claude Haiku 5.5. On 2026-10-29, Haiku
+answered the full shadow set (203 requests) at two `OAG_CLAUDE_EFFORT`
+settings:
+
+| On 124 rows with a known answer | Super (free) | Haiku, low | Haiku, medium |
+|---|---|---|---|
+| Correct pick | 103 | 76 | 71 |
+| Wrong pick | 0 | 0 | 0 |
+| None | 21 | 48 | 53 |
+| Unsupported picks, 57 answered held rows | 19 | 7 | 7 |
+| Reply tokens per request | not recorded | 254 | 503 |
+| Median seconds per request | not recorded | 2.3 | 3.4 |
+| Cost of the run | free | $0.052 | $0.077 |
+
+Neither model picked a wrong business. Haiku's losses are rows it declined,
+and more effort did not recover them. Haiku at low effort is the paid
+fallback when the free endpoint's 50-request daily limit or outages block a
+run. Requests average 1,308 input tokens.
+
 ## Rows with a known answer
 
 The positive control sent 124 Tier A rows that expect HIGH or MEDIUM with a

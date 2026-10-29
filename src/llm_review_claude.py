@@ -35,11 +35,15 @@ The SDK is imported lazily so `anthropic` is only needed when this provider
 is chosen.
 """
 
+import os
+
 from src.llm_review import REQUEST_TIMEOUT_SECONDS, HttpResult
 
 DEFAULT_MODEL = "claude-haiku-5-5"
 API_KEY_ENV = "ANTHROPIC_API_KEY"
 MODEL_ENV = "OAG_CLAUDE_MODEL"
+# low, medium, high, xhigh or max; unset leaves the model's default (medium).
+EFFORT_ENV = "OAG_CLAUDE_EFFORT"
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 FALLBACK_MODELS = frozenset({"claude-sonnet-5-5", "claude-opus-5-5", "claude-opus-5", "claude-fable-5-1"})
 # The SDK retries connection errors, 408, 409, 429 and 5xx with backoff. Two
@@ -82,6 +86,9 @@ def request_params(body: dict) -> dict:
         "messages": messages,
         "output_config": {"format": {"type": "json_schema", "schema": REPLY_SCHEMA}},
     }
+    effort = os.environ.get(EFFORT_ENV, "").strip()
+    if effort:
+        params["output_config"]["effort"] = effort
     if body["model"] in FALLBACK_MODELS:
         params["betas"] = [FALLBACK_BETA]
         params["fallbacks"] = "default"
@@ -123,5 +130,6 @@ def post(api_key: str, body: dict, timeout: int = REQUEST_TIMEOUT_SECONDS) -> Ht
         "choices": [{"message": {"content": text}}],
         "model": message.model,
         "stop_reason": message.stop_reason,
+        "usage": {"input_tokens": message.usage.input_tokens, "output_tokens": message.usage.output_tokens},
     }
     return HttpResult(200, data, note)
