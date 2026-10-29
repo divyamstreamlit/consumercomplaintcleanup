@@ -338,7 +338,25 @@ def _neutralise(candidate):
     return candidate
 
 
+def _withhold_shared_names(items: list) -> list:
+    """Withhold every party that shares a name with a withheld party.
+
+    One name can arrive as a sole proprietorship on a licence and with a blank
+    type on a Rent Registry filing; only the first reads as a person."""
+    withheld = {" ".join(i.real_name.lower().split()) for i in items if i.redacted}
+    return [
+        _withheld(item) if item.kind == "party" and not item.redacted
+        and " ".join(item.real_name.lower().split()) in withheld else item
+        for item in items
+    ]
+
+
+def _withheld(item: ShortlistItem) -> ShortlistItem:
+    return replace(item, redacted=True, shown_name=REDACTED_PARTY_NAME, shown_address="")
+
+
 def _label_items(items: list) -> list:
+    items = _withhold_shared_names(items)
     return [replace(item, label=_label(i)) for i, item in enumerate(items)]
 
 

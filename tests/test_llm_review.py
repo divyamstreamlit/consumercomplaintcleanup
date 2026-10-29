@@ -278,6 +278,19 @@ def test_housing_shortlist_is_capped_at_sixteen(reference_df, monkeypatch):
     assert "P. OWNER 15 LLC" in user and "Q. " not in user
 
 
+def test_a_name_withheld_once_is_withheld_everywhere_in_the_request(reference_df, monkeypatch):
+    """T015: one name came as a sole proprietor on a licence (withheld) and as a
+    Rent Registry manager with a blank type (read as corporate, sent)."""
+    licence = party(party_id="P1", party_name="Quill Property Management Co",
+                    entity_type="Sole Proprietorship")
+    filing = party(party_id="P2", party_name="QUILL PROPERTY  MANAGEMENT CO", entity_type="",
+                   party_role="property_manager")
+    http = Http(reply("none", "needs_research"))
+    run(frame(housing_row([licence, filing])), reference_df, http, monkeypatch)
+    body = json.dumps(http.calls[0]["body"]).lower()
+    assert "quill" not in body
+
+
 def test_only_held_rows_are_considered_by_default(reference_df, monkeypatch):
     resolved = storefront_row(confidence="HIGH", entity_id="B001")
     http = Http(reply("A"))
