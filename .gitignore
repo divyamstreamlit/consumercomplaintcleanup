@@ -4,12 +4,17 @@ __pycache__/
 .venv/
 output/
 .env
-data/raw/
+data/raw/*
+# The app geocodes from the current MAR snapshot, so it ships with the repo.
+!data/raw/snapshots/
+data/raw/snapshots/*
+!data/raw/snapshots/mar/
+data/raw/snapshots/mar/*
+!data/raw/snapshots/mar/CURRENT
+!data/raw/snapshots/mar/adoptions.jsonl
+!data/raw/snapshots/mar/20260925T003552Z/
 data/reference/dc_businesses_proposed.csv
 data/reference/dc_residential_relationships.csv
-data/reference/dc_residential_relationships.csv.gz
-data/reference/dc_rentregistry_relationships.csv.gz
-data/reference/dc_otr_owner_relationships.csv.gz
 data/cache/
 .pytest_cache/
 .claude/settings.local.json

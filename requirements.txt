@@ -1,8 +1,8 @@
-rapidfuzz>=3.6
-usaddress>=0.5.10
-pandas>=2.2
-pytest>=8.0
-streamlit>=1.35
-requests>=2.31
-python-calamine>=0.2
-anthropic>=1.13
+rapidfuzz==3.14.5
+usaddress==0.5.16
+pandas==3.0.3
+pytest==9.1.1
+streamlit==1.60.0
+requests==2.34.2
+python-calamine==0.8.2
+anthropic==1.13.0
