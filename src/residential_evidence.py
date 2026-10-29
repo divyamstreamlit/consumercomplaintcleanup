@@ -305,7 +305,7 @@ def resolve_residential_property(result_df: pd.DataFrame) -> pd.DataFrame:
     property gets that `property_id` (MAR, else SSL, else address key) and its
     kind. A routed row with no resolved entity is then raised to MEDIUM, never
     HIGH, when its entered name distinctively names one corporate party at that
-    property. `entity_id` is never set: the property is the result.
+    property, and otherwise to REVIEW, with the property to confirm. `entity_id` is never set: the property is the result.
     """
     out = result_df.copy()
     property_ids, kinds, party_ids = [], [], []
@@ -328,9 +328,11 @@ def resolve_residential_property(result_df: pd.DataFrame) -> pd.DataFrame:
             out.at[idx, "resolution_notes"] = "residential_party_match"
         elif property_id and routed and not _has_resolved_entity(row) \
                 and not str(row.get("resolution_notes") or ""):
-            # The storefront answer stays NO_MATCH or REVIEW, but the row is
-            # not empty: it names a property. Saying so keeps a reviewer from
-            # reading the storefront tier as "nothing found".
+            # No party is named, but the row names a property, so there is
+            # something to confirm: NO_MATCH rises to REVIEW (owner,
+            # 2026-10-29). tenant_cases_v1 scores the storefront output before
+            # this step, so its NO_MATCH labels still describe that lane.
+            out.at[idx, "confidence"] = "REVIEW"
             out.at[idx, "resolution_notes"] = "residential_property_only"
         property_ids.append(property_id)
         kinds.append(_property_kind(property_id))

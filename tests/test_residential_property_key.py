@@ -73,7 +73,7 @@ def test_generic_phrase_keeps_property_but_no_party():
     out = resolve_residential_property(pd.DataFrame([_row("my landlord", [_candidate("KLASCO LLC")])]))
     row = out.iloc[0]
     assert row.property_id == "mar:77271"
-    assert row.confidence == "NO_MATCH"
+    assert row.confidence == "REVIEW"
     assert row.residential_party_id == ""
 
 
@@ -91,8 +91,11 @@ def test_unrouted_row_gets_a_key_but_never_a_party():
     assert out.iloc[0].confidence == "REVIEW"
 
 
-def test_property_without_a_party_says_so_and_keeps_its_tier():
+def test_property_without_a_party_rises_to_review():
+    """Owner, 2026-10-29: a property to confirm is something to review. This
+    row kept NO_MATCH before that ruling."""
     out = resolve_residential_property(pd.DataFrame([_row("my landlord", [_candidate("KLASCO LLC")])]))
     row = out.iloc[0]
     assert row.resolution_notes == "residential_property_only"
-    assert row.confidence == "NO_MATCH"
+    assert row.confidence == "REVIEW"
+    assert row.entity_id is None

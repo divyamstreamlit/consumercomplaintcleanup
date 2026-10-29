@@ -100,7 +100,9 @@ else its SSL, else the safe address key. The owner ruled on 2026-10-27 to
 the property key as its result. It may also carry a named party at MEDIUM,
 never HIGH, but only when the entered name distinctively matches a
 corporate party on file at that property. A generic phrase ("my landlord")
-or a natural person never earns the party. Housing licences stay out of the
+or a natural person never earns the party. A routed row whose property
+resolved but whose name names no party is REVIEW, not NO_MATCH, because the
+property is there to confirm (owner, 2026-10-29: "Make them REVIEW"). Housing licences stay out of the
 storefront registry; `scripts/diagnose_housing_pool.py` shows the matcher
 would tolerate them, but D7 does not need them there.
 
