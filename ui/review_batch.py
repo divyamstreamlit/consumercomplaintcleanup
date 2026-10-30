@@ -33,26 +33,24 @@ from ui.data import (
 from ui.decision_controls import decision_controls
 
 EXAMPLE_CHOICE_KEY = "example_file_choice"
-DEMO_DEFAULT_SAMPLE = "sample_complaints.csv"
-# The files demo mode offers, in picker order. Each one's headers map
-# automatically, so no column-mapping screen appears. eval_stress_cases_v1_150.csv
-# is left out because its case_id/entered_name headers do not.
-DEMO_SAMPLES = (
-    DEMO_DEFAULT_SAMPLE,
-    "eval_dirty_cases_1.csv",
-    "eval_dirty_cases_2.csv",
-    "eval_dirty_cases_3.csv",
-    "api_test_cases.csv",
-    "tenant_cases_v1.csv",
-)
+DEMO_DIR = "data/demo"
+DEMO_DEFAULT_SAMPLE = "demo_complaints.csv"
+# The files demo mode offers, from DEMO_DIR rather than data/synthetic/ (whose
+# CSVs are protected label sets). demo_complaints.csv is 30 business rows from
+# sample_complaints.csv and 10 tenant rows from tenant_cases_v1.csv, so a
+# visitor sees every tier and the housing lane's property leads. Its headers
+# map automatically, so no column-mapping screen appears.
+DEMO_SAMPLES = (DEMO_DEFAULT_SAMPLE,)
 
 
 def pick_demo_source(slot):
     """Demo mode's picker: the curated DEMO_SAMPLES files, with no upload.
-    The default is sample_complaints.csv; the choice is kept under
+    The default is demo_complaints.csv; the choice is kept under
     EXAMPLE_CHOICE_KEY so it survives a switch of mode."""
-    present = {os.path.basename(path): path for path in glob.glob(SAMPLE_GLOB)}
-    samples = [present[name] for name in DEMO_SAMPLES if name in present]
+    samples = [
+        os.path.join(DEMO_DIR, name) for name in DEMO_SAMPLES
+        if os.path.exists(os.path.join(DEMO_DIR, name))
+    ]
     if not samples:
         return None, None
     names = [os.path.basename(path) for path in samples]
@@ -334,7 +332,20 @@ def review_batch(reference_df, reviewer, source_slot=None, name_error_slot=None)
         ]
         if not quick.empty:
             shortcut = st.container(key="shortcut")
-            shortcut.markdown(f"**Shortcut:** {len(quick)} rows are already matched and only need a glance.")
+            shortcut.markdown(f"**Shortcut:** {len(quick)} rows matched on their own. They need only a glance.")
+            # Side by side, so each match can be checked by eye before the
+            # checkbox below confirms them all.
+            shortcut.dataframe(
+                quick[["entered_business_name", "suggested_name", "entered_address", "suggested_address"]]
+                .rename(columns={
+                    "entered_business_name": "Complaint says",
+                    "suggested_name": "Matched to",
+                    "entered_address": "Complaint address",
+                    "suggested_address": "Registry address",
+                }),
+                hide_index=True,
+                width="stretch",
+            )
             if shortcut.checkbox(f"I've reviewed these {len(quick)} rows and they look right"):
                 named = bool(reviewer)
                 confirm_all = st.button(f"Confirm all {len(quick)}", disabled=not named)

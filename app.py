@@ -122,7 +122,7 @@ def main():
             "routed, but property-party leads will be empty."
         )
     else:
-        st.sidebar.caption("Residential property source loaded (reviewer leads only).")
+        st.sidebar.caption("Housing records loaded. They suggest leads; they never decide a match.")
 
     if mode == MODE_REVIEW:
         review_batch(reference_df, reviewer, source_slot=source_slot, name_error_slot=name_error_slot)

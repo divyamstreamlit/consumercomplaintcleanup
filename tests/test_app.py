@@ -1071,7 +1071,7 @@ def test_a_decision_is_blocked_until_the_reviewer_names_themselves(tmp_path, own
     decision_buttons = [b for b in at.button if b.label.startswith(("Confirm", "No match", "Dismiss"))]
     assert decision_buttons and all(b.disabled for b in decision_buttons)
     assert any(
-        "Add your reviewer name to enable Confirm." in m.value for m in at.markdown
+        "Enter your reviewer name to confirm." in m.value for m in at.markdown
     ), "the block must say why, next to Confirm"
     assert any(
         "Required before you can decide" in m.value for m in at.sidebar.markdown
@@ -1156,7 +1156,7 @@ def test_a_messy_excel_workbook_reaches_the_review_queue_without_mapping(own_sto
     assert not at.exception, [str(e) for e in at.exception]
     assert not at.warning or all("doesn't name" not in w.value for w in at.warning)
     captions = " ".join(c.value for c in at.caption)
-    assert "2 complaint(s) read" in captions and "placeholder" in captions
+    assert "Read 2 complaint(s)" in captions and "placeholder" in captions
 
 
 

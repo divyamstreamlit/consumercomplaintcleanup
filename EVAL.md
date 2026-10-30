@@ -170,3 +170,4 @@ One row per change to `src/`, `scripts/` or reference data, appended by
 | 158 | 2026-10-29 | Property-only tenant rows rise from NO_MATCH to REVIEW (R24) | 44/44 45/45 21/21 90/90 = 200/200 | wrong-merge 0.00% · missed-merge 0.90% · count-exact 99.24% · location 84.15% | none | Make them REVIEW |
 | 159 | 2026-10-29 | LLM review withholds every party sharing a withheld party's name | 44/44 45/45 21/21 90/90 = 200/200 | wrong-merge 0.00% · missed-merge 0.90% · count-exact 99.24% · location 84.15% | none | — |
 | 160 | 2026-10-29 | Opt-in OAG_CLAUDE_EFFORT; Claude replies report token usage | 44/44 45/45 21/21 90/90 = 200/200 | wrong-merge 0.00% · missed-merge 0.90% · count-exact 99.24% · location 84.15% | none | — |
+| 161 | 2026-10-29 | Demo: housing-mixed demo file in data/demo/, registry search by address, plainer review copy | 44/44 45/45 21/21 90/90 = 200/200 | wrong-merge 0.00% · missed-merge 0.90% · count-exact 99.24% · location 84.15% | none | — |

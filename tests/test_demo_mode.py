@@ -161,9 +161,12 @@ def test_demo_app_serves_synthetic_files_with_no_uploader_and_a_private_store(de
     assert not at.sidebar.file_uploader and not at.main.file_uploader
 
     picker = next(s for s in at.sidebar.selectbox if s.label == "Complaints file")
-    assert picker.value == "sample_complaints.csv"
-    assert list(picker.options) == list(DEMO_SAMPLES)
+    assert picker.value == "demo_complaints.csv"
+    assert list(picker.options) == list(DEMO_SAMPLES) == ["demo_complaints.csv"]
     assert len(at.main.dataframe) >= 1  # the default file was run and reviewed
+    # The shortcut's rows sit name beside name, address beside address.
+    glance = ["Complaint says", "Matched to", "Complaint address", "Registry address"]
+    assert any(list(frame.value.columns) == glance for frame in at.main.dataframe)
 
     # Decisions go to this session's temporary directory, never to output/.
     session_dir = at.session_state["demo_dir"]
@@ -176,8 +179,18 @@ def test_every_demo_sample_exists_and_maps_its_columns_automatically():
     """A demo file whose headers need the column-mapping screen would greet a
     visitor with a form that guesses wrong (eval_stress_cases_v1_150.csv did)."""
     for name in DEMO_SAMPLES:
-        header = pd.read_csv(os.path.join("data", "synthetic", name), nrows=0).columns
+        header = pd.read_csv(os.path.join("data", "demo", name), nrows=0).columns
         assert {"complaint_id", "entered_business_name", "entered_address"} <= set(header), name
+
+
+def test_the_demo_file_carries_business_and_housing_complaints():
+    """The demo shows the housing lane too, so its file mixes tenant rows
+    (from tenant_cases_v1.csv) with the business sample."""
+    df = pd.read_csv(os.path.join("data", "demo", "demo_complaints.csv"), dtype=str)
+    assert len(df) == 40
+    assert df["complaint_id"].is_unique
+    assert df["complaint_id"].str.startswith("T").sum() == 10
+    assert df["complaint_id"].str.startswith("C").sum() == 30
 
 
 def test_two_demo_sessions_do_not_share_a_directory(demo_on):

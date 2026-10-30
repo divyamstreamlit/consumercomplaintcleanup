@@ -70,8 +70,8 @@ BUCKET_LABELS = {
 
 BUCKET_BLURBS = {
     BUCKET_CONFIRM: (
-        "The tool found a likely business but held it back because something "
-        "about the address didn't line up. Confirm it or reject it."
+        "The tool found a likely business and held it back. The address did "
+        "not line up. Confirm the match or reject it."
     ),
     BUCKET_CHOOSE: (
         "Several registered businesses fit the name. Pick the one whose "
@@ -134,10 +134,10 @@ NOTE_EXPLANATIONS = {
         "typo or a different business entirely."
     ),
     "street_name_mismatch": (
-        "The complaint's street doesn't match the street this business is "
-        "registered on. Same-sounding DC street names (Maryland vs "
-        "Massachusetts, I St vs H St) are a common mix-up, but so is a "
-        "genuinely different business."
+        "The complaint names one street. The registry puts this business on "
+        "another. DC streets that sound alike, Maryland and Massachusetts, "
+        "I and H, are easy to confuse. So is a different business with the "
+        "same name."
     ),
     "suffix_conflict": (
         "The street name matches but the street type doesn't — the complaint "

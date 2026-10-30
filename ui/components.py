@@ -48,7 +48,7 @@ def require_reviewer(reviewer: str, action: str = "Confirm") -> bool:
     if reviewer:
         return True
     st.markdown(
-        f'<div class="disabled-reason">Add your reviewer name to enable {_safe(action)}.</div>',
+        f'<div class="disabled-reason">Enter your reviewer name to {_safe(action).lower()}.</div>',
         unsafe_allow_html=True,
     )
     return False
@@ -193,7 +193,7 @@ def render_column_mapping_ui(payload: bytes, source_name: str, key_prefix: str):
         notes.append(f"{report['placeholders_cleared']} placeholder value(s) such as “N/A” read as blank")
     if report["duplicate_ids"]:
         notes.append(f"{len(report['duplicate_ids'])} complaint ID(s) used more than once")
-    st.caption(f"{report['rows_kept']} complaint(s) read" + ("; " + "; ".join(notes) if notes else "") + ".")
+    st.caption(f"Read {report['rows_kept']} complaint(s)" + ("; " + "; ".join(notes) if notes else "") + ".")
     if frame.empty:
         raise intake_mod.IntakeError(f"{source_name} has no rows with a business name or an address.")
     return intake_mod.to_csv_bytes(frame)
@@ -361,7 +361,7 @@ def render_expired_lane(latest: dict, key: str = "single"):
     if found is None:
         st.caption(
             f"{len(expired_df):,} closed or lapsed licences from the same DC export. "
-            "Not searched unless you ask."
+            "The tool searches them only when you ask."
         )
         return
 

@@ -275,12 +275,17 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
         searched_name = ""
         searched_address = ""
         if chosen == "__none__":
-            query = st.text_input(
-                "Search the business registry by name", key=f"search-{key}",
+            name_col, address_col = st.columns(2)
+            query = name_col.text_input(
+                "Search the registry by name", key=f"search-{key}",
                 placeholder="e.g. Compass Coffee",
             )
-            if query:
-                hits = search_registry(query)
+            address_query = address_col.text_input(
+                "or by address", key=f"search-address-{key}",
+                placeholder="e.g. 1535 7th St NW",
+            )
+            if query or address_query:
+                hits = search_registry(query, address_query)
                 if hits:
                     labels = {
                         entity_id: f"{name} — {address or 'no address on file'}"
@@ -297,7 +302,7 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
                         match = next(h for h in hits if h[0] == picked)
                         searched_name, searched_address = match[1], match[2]
                 else:
-                    st.caption("No registry entries came close to that name.")
+                    st.caption("Nothing in the registry comes close.")
 
         # The same reviewer-triggered expired-licence search single lookup
         # offers (ARCHITECTURE.md D8). Storefront rows only: a closed shop

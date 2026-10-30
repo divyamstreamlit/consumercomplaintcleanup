@@ -19,7 +19,8 @@ from src.clean_names import normalize_name
 from src.config import demo_mode
 from src.expired_lane import EXPIRED_REFERENCE_PATH, load_expired_reference
 from src.pipeline import process_complaints_with_clusters
-from src.registry_search import normalized_name_index, search_registry_names
+from src.registry_search import normalized_address_index, normalized_name_index
+from src.registry_search import search_registry as search_registry_rows
 from src.residential_evidence import (
     attach_residential_evidence as attach_residential_evidence_with_index,
 )
@@ -335,12 +336,19 @@ def brand_groups(result: pd.DataFrame) -> pd.DataFrame:
     return frame.reset_index(drop=True)
 
 
-def search_registry(query: str, limit: int = 8):
-    """Top registry rows by name for a reviewer's manual search."""
-    if not normalize_name(query):
+@st.cache_resource
+def registry_address_choices(reference_path: str):
+    """Address index for the manual search, built once like registry_choices."""
+    return normalized_address_index(load_reference())
+
+
+def search_registry(name: str, address: str = "", limit: int = 8):
+    """Top registry rows by name, address or both for a reviewer's manual search."""
+    if not normalize_name(name or "") and not (address or "").strip():
         return []
-    return search_registry_names(
-        query, load_reference(), registry_choices(REFERENCE_PATH), limit=limit
+    return search_registry_rows(
+        name, address, load_reference(), registry_choices(REFERENCE_PATH),
+        registry_address_choices(REFERENCE_PATH), limit=limit,
     )
 
 

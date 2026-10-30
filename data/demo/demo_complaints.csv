@@ -1,0 +1,41 @@
+complaint_id,entered_business_name,entered_address
+C001,CVS Pharmacy,1403 14th St NW
+C002,cvs pharmacy #402,1403 14th st nw
+C003,C.V.S.,1403 14th St. NW
+C004,the CVS on 14th,14th St NW
+C005,CVS,655 Pennsylvania Ave SE
+C006,Walgreens,6-14th St NW
+C007,walgreens pharmacy,4400 Wisconsin Ave NW
+C008,Starbucks,1801 Connecticut Ave NW
+C009,starbucks coffee,50 Massachusetts Ave NE
+C010,Starbucks,2221 I St NW
+C011,the Starbucks near GWU,I St NW
+C012,Whole Foods,1440 P St NW
+C013,wholefoods market,2201 I St NW
+C014,Safeway,1701 Corcoran St NW
+C015,Trader Joes,1101 25th St NW
+C016,TARGET,3100 14th St NW
+C017,Home Depot,901 Rhode Island Ave NE
+C018,AcquiCore Consulting LLC,451 15th St NE
+C023,Baked by Yael LLC,3000 Connecticut Ave NW
+C025,Zion Kitchen and Trading,1805 Montana Ave NE
+C026,annie's hardware store,3405 8th St NE
+C028,BIGMO Gym,5509 14th St NW
+C033,Speedy Tax and Accounting Services,7315 Georgia Ave NW
+C034,Crypto Barber Shop,57 N St NW
+C035,Bestudioo LLC,5039 Fulton St NW
+C036,District Flora Shop,210 56th St NE
+C037,EL Studio,1319 Naylor Ct NW
+C038,Americas Auto,1200 Florida Ave NE
+C039,Bob's Random Corner Store,999 Nowhere Ln NW
+C040,XYZ Consulting Nonexistent,123 Fake St NW
+T001,"C.B. Thornton Realty, my landlord",715 55th St NE
+T003,my landlord,1510 Howard Rd SE
+T004,"Project 1 LLC, my landlord",150 Joliet St SW
+T005,"Franklin Group, the apartment management company",2317 Marion Barry Ave SE
+T006,"Adams Investment Properties, my landlord","2835 Gainesville St SE, Unit 304"
+T009,"Skyline Apartments Management, my landlord",2412 Elvans Rd SE
+T011,my landlord,1479 Howard Rd SE
+T013,Woodmont Crossing Apartments management company,
+T014,"919 Maryland Avenue NE LLC, my landlord",1620 C St NE
+T022,"Klasco, my landlord",427 7th St SE
