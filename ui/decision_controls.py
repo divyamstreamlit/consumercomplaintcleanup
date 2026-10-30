@@ -10,6 +10,7 @@ import streamlit as st
 
 from src.aliases import expand_business_alias, install_reviewer_aliases
 from src.clean_names import normalize_name
+from src.config import demo_mode
 from src.plain_labels import plain_role, plain_source, plain_text
 from src.residential import candidates_from_json
 from src.review import (
@@ -38,6 +39,13 @@ from ui.components import (
     residential_empty_reason,
 )
 from ui.data import REFERENCE_PATH, review_context, reviewer_alias_store, search_registry
+
+
+def nickname_teaching_enabled() -> bool:
+    """Off in demo mode. src/aliases.py holds taught nicknames process-wide,
+    so on a shared public server one visitor's nickname would reach another
+    visitor's run."""
+    return not demo_mode()
 
 
 def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1):
@@ -496,7 +504,8 @@ def decision_controls(row, reference_df, store, reviewer, cursor=0, queue_len=1)
         already_expanded = (
             expand_business_alias(entered_name) != entered_name if entered_name else False
         )
-        if selected_id and entered_name and selected_name and not already_expanded:
+        if (nickname_teaching_enabled() and selected_id and entered_name and selected_name
+                and not already_expanded):
             if normalize_name(entered_name) != normalize_name(selected_name):
                 with st.expander("Teach this nickname", expanded=False):
                     st.caption(

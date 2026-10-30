@@ -134,6 +134,17 @@ def test_sidebar_modes_drop_the_large_file_mode_only_in_demo_mode(monkeypatch):
     assert app.sidebar_modes() == ["Review a batch", "Look up one business"]
 
 
+def test_nickname_teaching_is_off_only_in_demo_mode(monkeypatch):
+    """Taught nicknames are process-global (src/aliases.py), so the public
+    demo must not offer teaching at all."""
+    from ui.decision_controls import nickname_teaching_enabled
+
+    monkeypatch.delenv(DEMO_MODE_ENV, raising=False)
+    assert nickname_teaching_enabled() is True
+    monkeypatch.setenv(DEMO_MODE_ENV, "1")
+    assert nickname_teaching_enabled() is False
+
+
 def _under(path: str, directory: str) -> bool:
     return os.path.commonpath([os.path.realpath(path), os.path.realpath(directory)]) == os.path.realpath(directory)
 
@@ -146,7 +157,7 @@ def test_demo_app_serves_synthetic_files_with_no_uploader_and_a_private_store(de
     assert not at.exception, [str(e) for e in at.exception]
 
     assert [o for o in at.sidebar.radio[0].options] == ["Review a batch", "Look up one business"]
-    assert any(c.value == app.DEMO_BANNER for c in at.sidebar.caption)
+    assert any(i.value == app.DEMO_BANNER for i in at.main.info)
     assert not at.sidebar.file_uploader and not at.main.file_uploader
 
     picker = next(s for s in at.sidebar.selectbox if s.label == "Complaints file")

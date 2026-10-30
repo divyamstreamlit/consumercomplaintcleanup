@@ -41,3 +41,6 @@ data/reference/registered_accommodations_*.csv
 data/reference/housing_accommodation*.csv
 data/reference/dslbd_id_report_proposed.csv
 data/reference/dc_dslbd_lapsed_proposed.csv
+
+# Streamlit secrets (API keys for a hosted deploy) never belong in git.
+.streamlit/secrets.toml

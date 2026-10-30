@@ -79,7 +79,7 @@ MODE_REVIEW = "Review a batch"
 MODE_LOOKUP = "Look up one business"
 MODE_BULK = "Clean a large file"
 
-DEMO_BANNER = "Demo on synthetic complaints and public DC registry data."
+DEMO_BANNER = "Demo on synthetic data. Not connected to real complaints."
 
 
 def sidebar_modes() -> list[str]:
@@ -96,8 +96,9 @@ def main():
 
     reference_df = load_reference()
 
+    # Above the masthead, so a visitor reads it before any result.
     if demo_mode():
-        st.sidebar.caption(DEMO_BANNER)
+        st.info(DEMO_BANNER)
     mode = st.sidebar.radio("What do you want to do?", sidebar_modes())
     # Keyed, so the name lives in st.session_state["reviewer_name"] and
     # survives reruns. Every decision is recorded under this name, and the
