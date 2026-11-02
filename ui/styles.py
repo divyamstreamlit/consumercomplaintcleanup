@@ -176,8 +176,13 @@ html, body, [class*="css"] {
 }
 
 /* --- Page and sidebar -------------------------------------------------- */
+/* Capped and centred in whatever space the sidebar leaves, so the page sits
+   in the middle of the window when the sidebar is closed and shifts right
+   when it opens. */
 [data-testid="stMainBlockContainer"] {
     padding: 24px 48px 48px;
+    max-width: 1280px;
+    margin: 0 auto;
 }
 
 [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] {
