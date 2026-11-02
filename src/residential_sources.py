@@ -95,3 +95,65 @@ def build_index(paths: tuple[str, ...] = RESIDENTIAL_SOURCE_PATHS, geocoder=None
 
     combined = frames[0] if len(frames) == 1 else pd.concat(frames, ignore_index=True)
     return ResidentialIndex(combined, geocoder=geocoder if geocoder is not None else load_mar_geocoder())
+
+
+# A pickled ResidentialIndex, geocoder included, built by
+# scripts/build_residential_index.py. Loading it takes about 1s where
+# build_index takes about 30s (measured 2026-11-02), which is the whole wait
+# a visitor sees after the hosted demo wakes.
+PREBUILT_INDEX_PATH = "data/reference/residential_index.pkl.gz"
+
+# The code that shapes the index. A change to any of them makes a prebuilt
+# file stale even when the sources are unchanged.
+_INDEX_CODE_PATHS: tuple[str, ...] = (
+    "src/residential.py",
+    "src/clean_addresses.py",
+    "src/clean_names.py",
+    "src/mar_geocode.py",
+    "src/residential_sources.py",
+)
+
+
+def prebuilt_key(paths: tuple[str, ...] = RESIDENTIAL_SOURCE_PATHS) -> str:
+    """Digest of everything a prebuilt index depends on: each source's bytes,
+    the adopted MAR snapshot, and the index code. File contents, not mtimes,
+    because a fresh clone gives every file a new mtime."""
+    import hashlib
+
+    digest = hashlib.sha256()
+    for path in (*paths, *_INDEX_CODE_PATHS):
+        digest.update(path.encode())
+        try:
+            with open(path, "rb") as handle:
+                digest.update(hashlib.sha256(handle.read()).digest())
+        except OSError:
+            digest.update(b"missing")
+    digest.update(str(current_snapshot(DEFAULT_SNAPSHOT_ROOT, MAR_ADDRESS_POINTS.name)).encode())
+    return digest.hexdigest()
+
+
+def save_prebuilt_index(index: ResidentialIndex, paths: tuple[str, ...] = RESIDENTIAL_SOURCE_PATHS,
+                        out_path: str = PREBUILT_INDEX_PATH) -> None:
+    import gzip
+    import pickle
+
+    with gzip.open(out_path, "wb", compresslevel=6) as handle:
+        pickle.dump({"key": prebuilt_key(paths), "index": index}, handle, protocol=pickle.HIGHEST_PROTOCOL)
+
+
+def load_or_build_index(paths: tuple[str, ...] = RESIDENTIAL_SOURCE_PATHS,
+                        prebuilt_path: str = PREBUILT_INDEX_PATH) -> ResidentialIndex | None:
+    """The prebuilt index when its key matches the current inputs, else a
+    fresh build_index. A stale or unreadable file is ignored, never used."""
+    import gzip
+    import pickle
+
+    if os.path.exists(prebuilt_path):
+        try:
+            with gzip.open(prebuilt_path, "rb") as handle:
+                stored = pickle.load(handle)
+            if stored.get("key") == prebuilt_key(paths):
+                return stored["index"]
+        except Exception:
+            pass
+    return build_index(paths)

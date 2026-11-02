@@ -80,6 +80,7 @@ MODE_LOOKUP = "Look up one business"
 MODE_BULK = "Clean a large file"
 
 DEMO_BANNER = "Demo on synthetic data. Not connected to real complaints."
+DEMO_REVIEWER = "Demo visitor"
 
 
 def sidebar_modes() -> list[str]:
@@ -103,9 +104,15 @@ def main():
     # Keyed, so the name lives in st.session_state["reviewer_name"] and
     # survives reruns. Every decision is recorded under this name, and the
     # decision buttons stay disabled until it is non-empty (ui/components.py).
-    reviewer = st.sidebar.text_input(
-        "Reviewer name", key="reviewer_name", placeholder="Recorded with each decision"
-    ).strip()
+    # The demo records decisions in a throwaway per-visitor store, so it asks
+    # for no name and records them under a fixed one.
+    if demo_mode():
+        st.session_state.reviewer_name = DEMO_REVIEWER
+        reviewer = DEMO_REVIEWER
+    else:
+        reviewer = st.sidebar.text_input(
+            "Reviewer name", key="reviewer_name", placeholder="Recorded with each decision"
+        ).strip()
     # Filled by review_batch with the field's error message while a queue is
     # open and the name is blank; CUSTOM_CSS then draws the field in red.
     name_error_slot = st.sidebar.empty()

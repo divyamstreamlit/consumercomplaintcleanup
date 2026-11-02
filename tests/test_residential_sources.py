@@ -122,3 +122,45 @@ def test_build_index_combines_both_sources_and_tags_candidates_by_source(tmp_pat
     candidates = index.lookup(mar_id="100")
     sources = sorted(candidate.source for candidate in candidates)
     assert sources == ["DC Basic Business License (BBL)", "DC Rent Registry"]
+
+
+def test_prebuilt_index_loads_when_its_key_matches(tmp_path):
+    from src.residential_sources import load_or_build_index, save_prebuilt_index
+
+    source = tmp_path / "source.csv.gz"
+    _write_csv(source, [_relationship()])
+    paths = (str(source),)
+    prebuilt = tmp_path / "index.pkl.gz"
+    save_prebuilt_index(build_index(paths, geocoder=object()), paths, str(prebuilt))
+
+    loaded = load_or_build_index(paths, str(prebuilt))
+    # Only the pickled index carries the placeholder geocoder; a rebuild loads the real one.
+    assert type(loaded.geocoder) is object
+    assert loaded.property_count == 1
+
+
+def test_stale_prebuilt_index_is_ignored(tmp_path):
+    from src.residential_sources import load_or_build_index, save_prebuilt_index
+
+    source = tmp_path / "source.csv.gz"
+    _write_csv(source, [_relationship()])
+    paths = (str(source),)
+    prebuilt = tmp_path / "index.pkl.gz"
+    save_prebuilt_index(build_index(paths, geocoder=object()), paths, str(prebuilt))
+
+    _write_csv(source, [_relationship(), _relationship(property_id="mar:200", mar_id="200",
+                                                       source_record_id="rec-2")])
+    rebuilt = load_or_build_index(paths, str(prebuilt))
+    assert type(rebuilt.geocoder) is not object
+    assert rebuilt.property_count == 2
+
+
+def test_unreadable_prebuilt_index_falls_back_to_a_build(tmp_path):
+    from src.residential_sources import load_or_build_index
+
+    source = tmp_path / "source.csv.gz"
+    _write_csv(source, [_relationship()])
+    prebuilt = tmp_path / "index.pkl.gz"
+    prebuilt.write_bytes(b"not a pickle")
+
+    assert load_or_build_index((str(source),), str(prebuilt)).property_count == 1

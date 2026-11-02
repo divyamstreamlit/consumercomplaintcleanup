@@ -192,8 +192,10 @@ html, body, [class*="css"] {
     }
 }
 
+/* Expanded only: a forced width on the collapsed sidebar keeps 320px of
+   empty space beside the page after Streamlit slides it off-screen. */
 @media (min-width: 768px) {
-    [data-testid="stSidebar"] {
+    [data-testid="stSidebar"][aria-expanded="true"] {
         width: 320px !important;
         min-width: 320px !important;
         max-width: 320px !important;

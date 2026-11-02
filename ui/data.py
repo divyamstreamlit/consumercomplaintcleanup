@@ -25,7 +25,7 @@ from src.residential_evidence import (
     attach_residential_evidence as attach_residential_evidence_with_index,
 )
 from src.residential_sources import RESIDENTIAL_SOURCE_PATHS
-from src.residential_sources import build_index as build_residential_index
+from src.residential_sources import load_or_build_index as build_residential_index
 from src.residential_sources import sources_version as residential_sources_version
 from src.review import ReviewContext, add_review_columns
 from src.reviewer_aliases import ReviewerAliasStore
@@ -203,9 +203,10 @@ def brand_merge_decisions_version() -> str:
     else:
         csv_part = "missing"
     version = f"{csv_part}:{review_service().brand_merge_version()}"
-    if demo_mode():
+    if demo_mode() and not version.endswith(":none"):
         # Each session's store counts its decisions from 1, so the count alone
-        # would let two visitors share one cached run.
+        # would let two visitors share one cached run. Before a visitor's
+        # first decision every run is identical, so visitors share it.
         version = f"{os.path.basename(demo_session_dir())}:{version}"
     return version
 
