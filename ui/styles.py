@@ -122,11 +122,23 @@ html, body, [class*="css"] {
 /* With the sidebar collapsed, its re-open button sits in the navy header's
    left gutter rather than over the first line of the page. */
 @media (min-width: 768px) {
+    /* The button's z-index only counts inside stHeader, so the header itself
+       must rise above the masthead (999992). It is transparent and passes
+       clicks through, so nothing else on the masthead is covered. */
+    [data-testid="stHeader"] {
+        z-index: 999993;
+    }
+
     [data-testid="stExpandSidebarButton"] {
         position: fixed;
-        top: 55px;
+        /* Centred in the 68px band: (68 - 28px button) / 2. */
+        top: 20px;
         left: 10px;
         z-index: 999993;
+        color: #FFFFFF;
+    }
+
+    [data-testid="stExpandSidebarButton"] [data-testid="stIconMaterial"] {
         color: #FFFFFF;
     }
 }
