@@ -204,8 +204,20 @@ html, body, [class*="css"] {
     }
 }
 
+/* The page keeps the width it has beside the open sidebar. With the sidebar
+   closed it centres in the window; opening the sidebar then fills the space
+   on the left. */
 @media (min-width: 768px) {
-    [data-testid="stSidebar"] {
+    [data-testid="stMainBlockContainer"] {
+        max-width: calc(100vw - 320px);
+        margin: 0 auto;
+    }
+}
+
+/* Open only: a forced width on the closed sidebar would keep 320px of empty
+   space beside the page after Streamlit slides it off-screen. */
+@media (min-width: 768px) {
+    [data-testid="stSidebar"][aria-expanded="true"] {
         width: 320px !important;
         min-width: 320px !important;
         max-width: 320px !important;
